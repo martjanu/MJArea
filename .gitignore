@@ -1,0 +1,98 @@
+# This .gitignore file should be placed at the root of your Unity project.
+
+############################
+# Unity generated folders
+############################
+
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Mm]emoryCaptures/
+[Rr]ecordings/
+
+############################
+# Asset meta data
+############################
+
+!/[Aa]ssets/**/*.meta
+!/[Pp]ackages/**/*.meta
+!/[Pp]rojectSettings/**/*.meta
+
+############################
+# Visual Studio / Rider
+############################
+
+.vs/
+.idea/
+.gradle/
+
+*.csproj
+*.unityproj
+*.sln
+*.suo
+*.tmp
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.VC.opendb
+
+############################
+# OS generated files
+############################
+
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+############################
+# Crash reports
+############################
+
+sysinfo.txt
+
+############################
+# Addressables
+############################
+
+/[Aa]ssets/AddressableAssetsData/*/*.bin*
+
+############################
+# StreamingAssets generated
+############################
+
+/[Aa]ssets/StreamingAssets/aa.meta
+/[Aa]ssets/StreamingAssets/aa/*
+
+############################
+# Auto-generated packages
+############################
+
+/Assets/AssetStoreTools*
+
+############################
+# Test results
+############################
+
+TestResults/
+
+############################
+# Documentation builds
+############################
+
+Documentation~
+
+############################
+# User-specific files
+############################
+
+.consulo/
+.idea/
