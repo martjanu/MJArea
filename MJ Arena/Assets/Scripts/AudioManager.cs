@@ -1,0 +1,135 @@
+using UnityEngine;
+
+namespace MJArena
+{
+    public enum Sfx { Jump, JumpHigh, Land, Crash, Tick, Go, Click, Back, RunResults, NewBest, Winner }
+    public enum Music { None, Menu, Game }
+
+    /// <summary>
+    /// All game audio: one-shot effects and two music tracks with a crossfade.
+    /// Created automatically on startup; clips live in Resources/Audio.
+    /// Volumes are saved in PlayerPrefs (0..1).
+    /// </summary>
+    public class AudioManager : MonoBehaviour
+    {
+        const string MusicKey = "MJArena.MusicVolume";
+        const string SfxKey = "MJArena.SfxVolume";
+        const float FadeSeconds = 1.2f;
+
+        static AudioManager inst;
+        static readonly string[] SfxFiles =
+            { "jump", "jump_high", "land", "crash", "tick", "go", "click", "back", "run_results", "new_best", "winner" };
+        static readonly float[] SfxGain =
+            { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f };
+
+        AudioClip[] clips;
+        AudioClip menuClip, gameClip;
+        readonly AudioSource[] music = new AudioSource[2];
+        AudioSource[] pool;
+        int nextVoice, activeMusic;
+        Music current = Music.None;
+
+        public static float MusicVolume
+        {
+            get { return PlayerPrefs.GetFloat(MusicKey, 0.7f); }
+            set { PlayerPrefs.SetFloat(MusicKey, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+        }
+
+        public static float SfxVolume
+        {
+            get { return PlayerPrefs.GetFloat(SfxKey, 0.8f); }
+            set { PlayerPrefs.SetFloat(SfxKey, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Boot() { Ensure(); }
+
+        static AudioManager Ensure()
+        {
+            if (inst == null)
+            {
+                var go = new GameObject("AudioManager");
+                DontDestroyOnLoad(go);
+                inst = go.AddComponent<AudioManager>();
+            }
+            return inst;
+        }
+
+        void Awake()
+        {
+            clips = new AudioClip[SfxFiles.Length];
+            for (int i = 0; i < SfxFiles.Length; i++) clips[i] = Resources.Load<AudioClip>("Audio/" + SfxFiles[i]);
+            menuClip = Resources.Load<AudioClip>("Audio/music_menu");
+            gameClip = Resources.Load<AudioClip>("Audio/music_game");
+
+            for (int i = 0; i < 2; i++)
+            {
+                var m = gameObject.AddComponent<AudioSource>();
+                m.loop = true;
+                m.playOnAwake = false;
+                m.volume = 0f;
+                m.priority = 0;
+                music[i] = m;
+            }
+            pool = new AudioSource[10];
+            for (int i = 0; i < pool.Length; i++)
+            {
+                var s = gameObject.AddComponent<AudioSource>();
+                s.playOnAwake = false;
+                pool[i] = s;
+            }
+        }
+
+        // ---------- effects ----------
+
+        public static void Play(Sfx sfx, float volume = 1f, float pitch = 0f)
+        {
+            var a = Ensure();
+            var clip = a.clips[(int)sfx];
+            if (clip == null) return;
+            float v = volume * SfxGain[(int)sfx] * SfxVolume;
+            if (v <= 0.001f) return;
+            var src = a.pool[a.nextVoice];
+            a.nextVoice = (a.nextVoice + 1) % a.pool.Length;
+            src.Stop();
+            src.clip = clip;
+            src.volume = v;
+            // small pitch variation so repeated jumps/landings don't sound robotic
+            src.pitch = pitch > 0f ? pitch : ((sfx == Sfx.Jump || sfx == Sfx.Land || sfx == Sfx.Click) ? Random.Range(0.95f, 1.05f) : 1f);
+            src.Play();
+        }
+
+        // ---------- music ----------
+
+        public static void SetMusic(Music m)
+        {
+            var a = Ensure();
+            if (a.current == m) return;
+            a.current = m;
+            if (m == Music.None) return;   // the playing track fades out in Update
+
+            var clip = m == Music.Menu ? a.menuClip : a.gameClip;
+            a.activeMusic = 1 - a.activeMusic;
+            var src = a.music[a.activeMusic];
+            src.clip = clip;
+            src.volume = 0f;
+            if (clip != null) src.Play();
+        }
+
+        float TrackGain { get { return current == Music.Menu ? 0.7f : 0.55f; } }
+
+        void Update()
+        {
+            float step = Time.unscaledDeltaTime / FadeSeconds;
+            for (int i = 0; i < 2; i++)
+            {
+                var src = music[i];
+                if (!src.isPlaying) continue;
+                bool active = i == activeMusic && current != Music.None;
+                float target = active ? MusicVolume * TrackGain : 0f;
+                src.volume = Mathf.MoveTowards(src.volume, target, step * Mathf.Max(0.05f, MusicVolume));
+                if (!active && src.volume <= 0.0001f) src.Stop();
+            }
+        }
+    }
+}

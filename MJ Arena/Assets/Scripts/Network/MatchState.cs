@@ -1,0 +1,249 @@
+using System.Collections.Generic;
+using Fusion;
+using UnityEngine;
+
+namespace MJArena.Net
+{
+    public enum MatchPhase { Waiting, Countdown, Running, RunResults, MatchOver }
+
+    /// <summary>
+    /// The match rules, run by the host (Photon "master client").
+    /// If the host leaves, Photon hands this object to another player automatically.
+    /// </summary>
+    public class MatchState : NetworkBehaviour
+    {
+        public static MatchState Instance { get; private set; }
+
+        public const int MaxPlayers = 15;
+        public const int MinRoomPlayers = 2;
+        public const int MaxRuns = 10;
+        /// <summary>Networked dictionary size; must be >= MaxPlayers.</summary>
+        const int Cap = 16;
+
+        [Header("Rules")]
+        public int runsPerMatch = 3;
+        public int minPlayersToStart = 2;
+        [Tooltip("Deaths closer than this (meters) count as the same moment.")]
+        public float sameMomentDistance = 0.15f;
+
+        [Header("Timing (seconds)")]
+        public float countdownSeconds = 3f;
+        public float resultsSeconds = 5f;
+        public float matchOverSeconds = 7f;
+
+        [Networked] public MatchPhase Phase { get; set; }
+        [Networked] public int RunNumber { get; set; }
+        /// <summary>Runs per match chosen when the room was created (0 = not set yet).</summary>
+        [Networked] public int Runs { get; set; }
+        public int RunsPerMatch { get { return Runs > 0 ? Runs : runsPerMatch; } }
+        [Networked] public int Seed { get; set; }
+        [Networked] public TickTimer Timer { get; set; }
+        [Networked] public PlayerRef Winner { get; set; }
+
+        /// <summary>Match points of everyone who started the match.</summary>
+        [Networked, Capacity(Cap)] public NetworkDictionary<PlayerRef, int> Totals => default;
+        /// <summary>Players in the current run. -1 while running, then points earned.</summary>
+        [Networked, Capacity(Cap)] public NetworkDictionary<PlayerRef, int> RunPoints => default;
+        /// <summary>Place (1 = first) in the last finished run.</summary>
+        [Networked, Capacity(Cap)] public NetworkDictionary<PlayerRef, int> RunPlaces => default;
+
+        public PlayerRef Host { get { return Object.StateAuthority; } }
+        public bool IsFinalRun { get { return RunNumber > RunsPerMatch; } }
+
+        public float SecondsLeft
+        {
+            get
+            {
+                float? t = Timer.RemainingTime(Runner);
+                return t.HasValue ? t.Value : 0f;
+            }
+        }
+
+        public override void Spawned()
+        {
+            Instance = this;
+            if (HasStateAuthority && Runs <= 0)
+            {
+                var game = MultiplayerGame.Instance;
+                Runs = Mathf.Clamp(game != null ? game.RoomRuns : runsPerMatch, 1, MaxRuns);
+            }
+        }
+
+        public override void Despawned(NetworkRunner runner, bool hasState)
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public bool IsParticipant(PlayerRef p) { return RunPoints.ContainsKey(p); }
+
+        public bool IsPresent(PlayerRef p)
+        {
+            foreach (var a in Runner.ActivePlayers) if (a == p) return true;
+            return false;
+        }
+
+        public int PresentPlayerCount()
+        {
+            int n = 0;
+            foreach (var np in NetPlayer.All) if (np != null && np.Object != null && np.Object.IsValid && IsPresent(np.Owner)) n++;
+            return n;
+        }
+
+        /// <summary>Everyone except the host has pressed READY.</summary>
+        public bool AllReady
+        {
+            get
+            {
+                foreach (var np in NetPlayer.All)
+                {
+                    if (np == null || np.Object == null || !np.Object.IsValid || !IsPresent(np.Owner)) continue;
+                    if (np.Owner == Host) continue;
+                    if (!np.Ready) return false;
+                }
+                return true;
+            }
+        }
+
+        public bool CanStart
+        {
+            get { return HasStateAuthority && Phase == MatchPhase.Waiting && PresentPlayerCount() >= minPlayersToStart && AllReady; }
+        }
+
+        // ---------- host actions ----------
+
+        public void StartMatch()
+        {
+            if (!CanStart) return;
+            Totals.Clear();
+            foreach (var np in NetPlayer.All)
+                if (np != null && np.Object != null && np.Object.IsValid && IsPresent(np.Owner) && Totals.Count < Cap)
+                    Totals.Set(np.Owner, 0);
+            RunNumber = 0;
+            Winner = PlayerRef.None;
+            BeginRun();
+        }
+
+        void BeginRun()
+        {
+            RunNumber++;
+            Seed = Random.Range(1, int.MaxValue);
+            RunPoints.Clear();
+            RunPlaces.Clear();
+            foreach (var p in Keys(Totals)) if (IsPresent(p)) RunPoints.Set(p, -1);
+            Phase = MatchPhase.Countdown;
+            Timer = TickTimer.CreateFromSeconds(Runner, countdownSeconds);
+        }
+
+        public override void FixedUpdateNetwork()
+        {
+            if (!HasStateAuthority) return;
+
+            switch (Phase)
+            {
+                case MatchPhase.Countdown:
+                    if (Timer.Expired(Runner)) { Phase = MatchPhase.Running; Timer = TickTimer.None; }
+                    break;
+                case MatchPhase.Running:
+                    CheckRunEnd();
+                    break;
+                case MatchPhase.RunResults:
+                    if (Timer.Expired(Runner)) AfterResults();
+                    break;
+                case MatchPhase.MatchOver:
+                    if (Timer.Expired(Runner)) { Phase = MatchPhase.Waiting; Timer = TickTimer.None; }
+                    break;
+            }
+        }
+
+        bool IsOut(PlayerRef p)
+        {
+            if (!IsPresent(p)) return true;
+            var np = NetPlayer.Find(p);
+            if (np == null) return true;
+            return np.RunId == RunNumber && np.Dead;
+        }
+
+        void CheckRunEnd()
+        {
+            var parts = Keys(RunPoints);
+            int alive = 0;
+            foreach (var p in parts) if (!IsOut(p)) alive++;
+            int keepGoingWhileAbove = parts.Count >= 2 ? 1 : 0;
+            if (alive <= keepGoingWhileAbove) FinishRun(parts);
+        }
+
+        struct Entry { public PlayerRef player; public float score; }
+
+        void FinishRun(List<PlayerRef> parts)
+        {
+            var entries = new List<Entry>();
+            foreach (var p in parts)
+            {
+                float score;
+                if (!IsPresent(p) || NetPlayer.Find(p) == null) score = -1f;          // left the game: 0 points
+                else if (!IsOut(p)) score = float.MaxValue;                           // last one standing
+                else score = NetPlayer.Find(p).DeathDistance;
+                entries.Add(new Entry { player = p, score = score });
+            }
+            entries.Sort((a, b) => b.score.CompareTo(a.score));
+
+            int n = entries.Count;
+            int place = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var e = entries[i];
+                bool sameAsPrevious = i > 0 && e.score >= 0f && entries[i - 1].score >= 0f
+                                      && Mathf.Abs(e.score - entries[i - 1].score) < sameMomentDistance;
+                if (!sameAsPrevious) place = i;
+
+                int pts = e.score < 0f ? 0 : PointsFor(place, n);
+                RunPlaces.Set(e.player, place + 1);
+                RunPoints.Set(e.player, pts);
+                int total;
+                if (Totals.TryGet(e.player, out total)) Totals.Set(e.player, total + pts);
+            }
+
+            Phase = MatchPhase.RunResults;
+            Timer = TickTimer.CreateFromSeconds(Runner, resultsSeconds);
+        }
+
+        /// <summary>Last place 0, next 2, then +1 each, and the winner gets +2 over second place.</summary>
+        public static int PointsFor(int placeIndex, int playerCount)
+        {
+            if (playerCount <= 1) return 0;
+            int fromLast = playerCount - 1 - placeIndex;
+            if (fromLast <= 0) return 0;
+            int pts = 1 + fromLast;
+            if (placeIndex == 0 && playerCount >= 3) pts += 1;
+            return pts;
+        }
+
+        void AfterResults()
+        {
+            if (RunNumber < RunsPerMatch) { BeginRun(); return; }
+
+            int best = int.MinValue, countBest = 0;
+            PlayerRef bestPlayer = PlayerRef.None;
+            foreach (var kv in Totals)
+            {
+                if (!IsPresent(kv.Key)) continue;
+                if (kv.Value > best) { best = kv.Value; countBest = 1; bestPlayer = kv.Key; }
+                else if (kv.Value == best) countBest++;
+            }
+
+            if (countBest == 0) { Phase = MatchPhase.Waiting; return; }
+            if (countBest > 1) { BeginRun(); return; }   // tie for first: final run
+
+            Winner = bestPlayer;
+            Phase = MatchPhase.MatchOver;
+            Timer = TickTimer.CreateFromSeconds(Runner, matchOverSeconds);
+        }
+
+        static List<PlayerRef> Keys(NetworkDictionary<PlayerRef, int> dict)
+        {
+            var list = new List<PlayerRef>();
+            foreach (var kv in dict) list.Add(kv.Key);
+            return list;
+        }
+    }
+}

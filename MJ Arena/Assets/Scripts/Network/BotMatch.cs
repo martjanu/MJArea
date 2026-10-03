@@ -1,0 +1,317 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MJArena.Net
+{
+    /// <summary>
+    /// Offline match against bots. Same rules and scoring as an online match
+    /// (runs, last one standing, PointsFor, final run on a tie), all on this device.
+    /// </summary>
+    public class BotMatch
+    {
+        public enum Phase { Countdown, Running, RunResults, MatchOver }
+
+        public class Participant
+        {
+            public string Name;
+            public Color Color;
+            public bool IsBot;
+            public RunnerController Runner;
+            public BotBrain Brain;
+            public int Total, RunPoints, RunPlace;
+            public bool Ran, Dead;
+            public float DeathDistance;
+            public float StartDelay;
+            public bool Started;
+        }
+
+        public const int MaxBots = 14;
+        /// <summary>Once you've crashed, the rest of the run plays this much faster (bots think in
+        /// FixedUpdate, so they behave exactly the same - only the waiting gets shorter).</summary>
+        public const float SpectateSpeed = 3f;
+        /// <summary>The runner the camera follows while you spectate (the leader), or null.</summary>
+        public Participant Watched { get; private set; }
+        public bool FastForward { get { return Time.timeScale > 1.01f && Spectating && !SimRunUntilAllDead; } }
+        const float StartGap = 0.22f, StartSpread = 0.04f;   // seconds: bots set off just after you
+        /// <summary>Tests only: a run lasts until every runner crashed (to measure how far bots get).</summary>
+        public static bool SimRunUntilAllDead;
+        public const string BotsKey = "MJArena.BotCount", RunsKey = "MJArena.BotRuns", DiffKey = "MJArena.BotDifficulty";
+
+        static readonly string[] Names =
+        {
+            "Tomas", "Eva", "Rokas", "Lina", "Matas", "Ema", "Lukas", "Gabija", "Jonas", "Ieva",
+            "Paulius", "Greta", "Dovydas", "Kotryna", "Marius", "Agne", "Nojus", "Ruta", "Simas", "Austeja",
+            "Leo", "Mia", "Max", "Zoe", "Alex", "Nina", "Oskar", "Sara",
+        };
+
+        static readonly Color[] Palette =
+        {
+            new Color(1f, 0.24f, 0.66f), new Color(1f, 0.82f, 0.24f), new Color(0.55f, 1f, 0.3f),
+            new Color(1f, 0.55f, 0.2f), new Color(0.65f, 0.45f, 1f), new Color(1f, 1f, 1f),
+            new Color(1f, 0.32f, 0.32f), new Color(0.4f, 1f, 0.72f), new Color(0.38f, 0.55f, 1f),
+            new Color(1f, 0.62f, 0.86f), new Color(1f, 0.78f, 0.58f), new Color(0.82f, 0.72f, 1f),
+            new Color(0.85f, 1f, 0.45f), new Color(0.78f, 0.36f, 1f), new Color(1f, 0.42f, 0.5f),
+        };
+
+        public readonly List<Participant> Players = new List<Participant>();
+        public Phase CurrentPhase { get; private set; }
+        public int RunNumber { get; private set; }
+        public int Runs { get; private set; }
+        public BotDifficulty Difficulty { get; private set; }
+        public Participant Winner { get; private set; }
+        public bool IsFinalRun { get { return RunNumber > Runs; } }
+        public float SecondsLeft { get { return Mathf.Max(0f, phaseEnd - Time.time); } }
+        public bool Finished { get; private set; }
+        public Participant Me { get { return Players[0]; } }
+
+        readonly MultiplayerGame game;
+        readonly List<GameObject> botObjects = new List<GameObject>();
+        float phaseEnd;
+        readonly float countdownSeconds = 3f, resultsSeconds = 5f, matchOverSeconds = 7f;
+        const float SameMomentDistance = 0.15f;
+
+        public BotMatch(MultiplayerGame g, int bots, int runs, BotDifficulty difficulty)
+        {
+            game = g;
+            Runs = Mathf.Clamp(runs, 1, MatchState.MaxRuns);
+            Difficulty = difficulty;
+            bots = Mathf.Clamp(bots, 1, MaxBots);
+
+            // same timing as online matches (values from the MatchState prefab)
+            var ms = g.matchPrefab != null ? g.matchPrefab.GetComponent<MatchState>() : null;
+            if (ms != null)
+            {
+                countdownSeconds = ms.countdownSeconds;
+                resultsSeconds = ms.resultsSeconds;
+                matchOverSeconds = ms.matchOverSeconds;
+            }
+
+            Players.Add(new Participant { Name = MultiplayerGame.LocalNick, Color = NeonUI_Cyan, IsBot = false, Runner = g.runner });
+
+            var names = new List<string>(Names);
+            var rnd = new System.Random();
+            for (int i = 0; i < bots; i++)
+            {
+                int k = rnd.Next(names.Count);
+                string name = names[k];
+                names.RemoveAt(k);
+
+                var go = Object.Instantiate(g.runner.gameObject, g.SpawnPoint, Quaternion.identity);
+                go.name = "Bot " + name;
+                botObjects.Add(go);
+                var r = go.GetComponent<RunnerController>();
+                r.level = g.level;
+                var brain = go.AddComponent<BotBrain>();
+                brain.Setup(r, g.level, difficulty, Talent(rnd), rnd.Next());
+                var vis = go.GetComponentInChildren<StickmanVisual>();
+                Color c = Palette[i % Palette.Length];
+                if (vis != null)
+                {
+                    // see-through and behind you, like other players online: your own runner stays easy to read
+                    vis.SetColor(c, 1.6f, 0.55f);
+                    vis.SetSortingOffset(-10);
+                }
+                Players.Add(new Participant { Name = name, Color = c, IsBot = true, Runner = r, Brain = brain });
+            }
+
+            // runners pass through each other
+            foreach (var a in Players)
+                foreach (var b in Players)
+                    if (a != b && a.Runner.Collider != null && b.Runner.Collider != null)
+                        Physics2D.IgnoreCollision(a.Runner.Collider, b.Runner.Collider, true);
+        }
+
+        static readonly Color NeonUI_Cyan = new Color(0.13f, 0.9f, 1f);
+
+        /// <summary>Each bot's personal skill: around 1, a few clearly better or worse (lower = fewer mistakes).</summary>
+        static float Talent(System.Random rnd)
+        {
+            double u1 = System.Math.Max(1e-6, rnd.NextDouble()), u2 = rnd.NextDouble();
+            double g = System.Math.Sqrt(-2.0 * System.Math.Log(u1)) * System.Math.Cos(2.0 * System.Math.PI * u2);
+            return Mathf.Clamp((float)System.Math.Exp(g * 0.35), 0.45f, 2.2f);
+        }
+
+        public void Begin()
+        {
+            foreach (var p in Players) p.Total = 0;
+            RunNumber = 0;
+            Winner = null;
+            BeginRun();
+        }
+
+        void BeginRun()
+        {
+            RunNumber++;
+            int seed = Random.Range(1, int.MaxValue);
+            for (int i = 0; i < Players.Count; i++)
+            {
+                var p = Players[i];
+                p.Runner.ResetAt(game.SpawnPoint);
+                // You get a head start and the bots set off one after another, so your own runner is
+                // never buried in the pack. Distance is measured from each runner's own start.
+                p.StartDelay = p.IsBot ? StartGap + (i - 1) * StartSpread : 0f;
+                p.Started = false;
+                p.Runner.SetHidden(false);
+                p.Dead = false;
+                p.Ran = true;
+                p.RunPoints = 0;
+                p.RunPlace = 0;
+                p.DeathDistance = 0f;
+                if (p.Brain != null) p.Brain.ResetForRun();
+            }
+            game.level.ClearInterestRange();
+            game.level.ResetTrack(seed);
+            game.cameraFollow.target = game.runner.transform;
+            game.cameraFollow.Snap();
+            CurrentPhase = Phase.Countdown;
+            phaseEnd = Time.time + countdownSeconds;
+        }
+
+        public int AliveCount
+        {
+            get { int n = 0; foreach (var p in Players) if (!p.Dead) n++; return n; }
+        }
+
+        public bool Spectating { get { return Me.Dead && CurrentPhase == Phase.Running; } }
+
+        float runStartTime;
+
+        void StartDueRunners()
+        {
+            foreach (var p in Players)
+                if (!p.Started && Time.time >= runStartTime + p.StartDelay)
+                {
+                    p.Started = true;
+                    p.Runner.StartRunning();
+                }
+        }
+
+        public void Tick()
+        {
+            switch (CurrentPhase)
+            {
+                case Phase.Countdown:
+                    if (Time.time >= phaseEnd)
+                    {
+                        runStartTime = Time.time;
+                        CurrentPhase = Phase.Running;
+                        StartDueRunners();
+                    }
+                    break;
+
+                case Phase.Running:
+                    StartDueRunners();
+                    foreach (var p in Players)
+                        if (!p.Dead && p.Runner.IsDead) { p.Dead = true; p.DeathDistance = Mathf.Max(0f, p.Runner.Distance); }
+                    int keepGoingWhileAbove = (Players.Count >= 2 && !SimRunUntilAllDead) ? 1 : 0;
+                    if (AliveCount <= keepGoingWhileAbove) { if (!SimRunUntilAllDead) SetSpeed(1f); Watched = null; FinishRun(); break; }
+                    UpdateCameraAndTrack();
+                    if (!SimRunUntilAllDead) SetSpeed(Me.Dead ? SpectateSpeed : 1f);
+                    break;
+
+                case Phase.RunResults:
+                case Phase.MatchOver:
+                    break;   // wait for the player to press NEXT (Continue)
+            }
+        }
+
+        void UpdateCameraAndTrack()
+        {
+            Participant leader = null;
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var p in Players)
+            {
+                if (p.Dead) continue;
+                float x = p.Runner.transform.position.x;
+                lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x);
+                if (leader == null || p.Runner.Distance > leader.Runner.Distance) leader = p;
+            }
+            if (leader != null) game.level.SetInterestRange(Mathf.Max(lo, hi - 400f), hi);
+
+            Watched = Me.Dead ? leader : null;
+            Transform target = !Me.Dead ? game.runner.transform : (leader != null ? leader.Runner.transform : game.cameraFollow.target);
+            if (game.cameraFollow.target != target)
+            {
+                game.cameraFollow.target = target;
+                game.cameraFollow.Snap();
+            }
+        }
+
+        struct Entry { public Participant p; public float score; }
+
+        void FinishRun()
+        {
+            var entries = new List<Entry>();
+            foreach (var p in Players)
+            {
+                float score = p.Dead ? p.DeathDistance : float.MaxValue;   // last one standing
+                if (!p.Dead) p.Runner.Halt();
+                entries.Add(new Entry { p = p, score = score });
+            }
+            entries.Sort((a, b) => b.score.CompareTo(a.score));
+
+            int n = entries.Count, place = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var e = entries[i];
+                bool same = i > 0 && Mathf.Abs(e.score - entries[i - 1].score) < SameMomentDistance;
+                if (!same) place = i;
+                int pts = MatchState.PointsFor(place, n);
+                e.p.RunPlace = place + 1;
+                e.p.RunPoints = pts;
+                e.p.Total += pts;
+            }
+            CurrentPhase = Phase.RunResults;
+            phaseEnd = Time.time + resultsSeconds;
+        }
+
+        /// <summary>The player pressed NEXT on the results card.</summary>
+        public void Continue()
+        {
+            if (CurrentPhase == Phase.RunResults) AfterResults();
+            else if (CurrentPhase == Phase.MatchOver) Finished = true;
+        }
+
+        /// <summary>What the results-card button should say.</summary>
+        public string ContinueLabel
+        {
+            get
+            {
+                if (CurrentPhase == Phase.MatchOver) return "DONE";
+                if (RunNumber < Runs) return "NEXT RUN";
+                return "CONTINUE";
+            }
+        }
+
+        void AfterResults()
+        {
+            if (RunNumber < Runs) { BeginRun(); return; }
+
+            int best = int.MinValue, countBest = 0;
+            Participant bestP = null;
+            foreach (var p in Players)
+            {
+                if (p.Total > best) { best = p.Total; countBest = 1; bestP = p; }
+                else if (p.Total == best) countBest++;
+            }
+            if (countBest > 1) { BeginRun(); return; }   // tie for first: final run
+
+            Winner = bestP;
+            CurrentPhase = Phase.MatchOver;
+            phaseEnd = Time.time + matchOverSeconds;
+        }
+
+        static void SetSpeed(float scale)
+        {
+            if (!Mathf.Approximately(Time.timeScale, scale)) Time.timeScale = scale;
+        }
+
+        public void Dispose()
+        {
+            if (!SimRunUntilAllDead) SetSpeed(1f);
+            Watched = null;
+            foreach (var go in botObjects) if (go != null) Object.Destroy(go);
+            botObjects.Clear();
+        }
+    }
+}
