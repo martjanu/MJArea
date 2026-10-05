@@ -849,9 +849,14 @@ namespace MJArena.UI
             bool watching = watched >= 0f;
             hudDistance.text = FormatDistance(watching ? watched : mine);
             hudDistance.color = watching ? NeonUI.Magenta : Color.white;
-            bool showMine = watching && mine > 0.5f;
+            // last one standing: the distance to beat (the finish line on the track)
+            float chase = game.ChaseTarget;
+            bool beat = !watching && chase >= 0f;
+            bool showMine = (watching && mine > 0.5f) || beat;
             if (hudMine.gameObject.activeSelf != showMine) hudMine.gameObject.SetActive(showMine);
-            if (showMine) hudMine.text = "YOU  " + FormatDistance(mine);
+            if (!showMine) return;
+            hudMine.text = beat ? "BEAT  " + FormatDistance(chase + MultiplayerGame.OutrunMargin) : "YOU  " + FormatDistance(mine);
+            hudMine.color = beat ? new Color(1f, 0.82f, 0.24f) : NeonUI.Muted;
         }
 
         static void FillRow(ResultRow r, string place, string name, Color nameColor, string pts, string total)
@@ -863,8 +868,139 @@ namespace MJArena.UI
             r.total.text = total;
         }
 
+        // ---------- mystery box HUD: what you have, what you just got, fog ----------
+
+        Text effectLabel, toastTitle, toastHint;
+        RectTransform fogRamp, fogSolid;
+        CanvasGroup fogGroup, toastGroup;
+        float toastAge = 99f, fogAge;
+        RunnerController boxRunner;
+        const float ToastSeconds = 2.4f, FogMeters = 8f;
+
+        void BuildBoxHud()
+        {
+            // fog goes behind every screen (first child of the canvas), the rest on top
+            var canvasT = root.parent;
+            var fog = NeonUI.Node("Fog", canvasT);
+            fog.SetAsFirstSibling();
+            NeonUI.Stretch(fog);
+            fogGroup = fog.gameObject.AddComponent<CanvasGroup>();
+            fogGroup.blocksRaycasts = false;
+            var rampTex = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int i = 0; i < 64; i++) rampTex.SetPixel(i, 0, new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, i / 63f)));
+            rampTex.Apply();
+            var rampSprite = Sprite.Create(rampTex, new Rect(0, 0, 64, 1), new Vector2(0.5f, 0.5f));
+            Color fogColor = new Color(0.13f, 0.13f, 0.19f, 0.985f);   // grey-blue smoke, hides the track
+            var ramp = NeonUI.Img(fog, "Ramp", rampSprite, fogColor, false);
+            ramp.raycastTarget = false;
+            fogRamp = ramp.rectTransform;
+            var solid = NeonUI.Img(fog, "Solid", null, fogColor, false);
+            solid.raycastTarget = false;
+            fogSolid = solid.rectTransform;
+            foreach (var rt in new[] { fogRamp, fogSolid })
+            {
+                rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(0f, 1f); rt.pivot = new Vector2(0f, 0.5f);
+                rt.offsetMin = new Vector2(0f, -Bleed); rt.offsetMax = new Vector2(0f, Bleed);
+            }
+            fog.gameObject.SetActive(false);
+
+            effectLabel = NeonUI.Label(root, "", NeonUI.Display, 15, Color.white, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(26, -76), new Vector2(420, 22));
+            effectLabel.gameObject.SetActive(false);
+
+            var toast = NeonUI.Node("BoxToast", root);
+            NeonUI.Place(toast, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 14), new Vector2(560, 64));
+            toastGroup = toast.gameObject.AddComponent<CanvasGroup>();
+            toastGroup.blocksRaycasts = false;
+            toastTitle = NeonUI.Label(toast, "", NeonUI.Display, 24, Color.white, TextAnchor.MiddleCenter,
+                NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, 0), new Vector2(560, 32));
+            Glow(toastTitle, Color.white);
+            toastHint = NeonUI.Label(toast, "", NeonUI.Body, 14, NeonUI.TextColor, TextAnchor.MiddleCenter,
+                NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -32), new Vector2(560, 22));
+            toast.gameObject.SetActive(false);
+        }
+
+        void OnBoxTaken(BoxEffect e)
+        {
+            toastAge = 0f;
+            Color c = BoxEffects.ColorOf(e);
+            int pts = boxRunner != null && game.Status != MultiplayerGame.State.Practice ? boxRunner.LastBoxPoints : 0;   // no points in practice
+            toastTitle.text = (pts > 0 ? "+" + pts + "   " : "") + BoxEffects.Title(e);
+            toastTitle.color = c;
+            foreach (var sh in toastTitle.GetComponents<Shadow>()) sh.effectColor = NeonUI.Alpha(c, 0.25f);   // glow in the effect's colour
+            toastHint.text = BoxEffects.Hint(e);
+            if (e == BoxEffect.Fog) fogAge = 0f;
+        }
+
+        void UpdateBoxHud()
+        {
+            if (effectLabel == null) return;
+            var r = game.runner;
+            if (r != boxRunner)
+            {
+                if (boxRunner != null) boxRunner.BoxTaken -= OnBoxTaken;
+                boxRunner = r;
+                if (r != null) r.BoxTaken += OnBoxTaken;
+            }
+            bool inRun = game.Status == MultiplayerGame.State.Practice || game.Status == MultiplayerGame.State.BotMatch
+                         || game.Status == MultiplayerGame.State.InRoom;
+            bool live = inRun && r != null && r.IsRunning && !r.IsDead;
+
+            // what you have right now
+            string status = "";
+            if (live)
+            {
+                switch (r.Effect)
+                {
+                    case BoxEffect.Fast: status = "SPEED x2  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
+                    case BoxEffect.Slow: status = "SLOW MOTION  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
+                    case BoxEffect.HighJumps: status = "SUPER JUMPS  x" + r.EffectJumpsLeft; break;
+                    case BoxEffect.LowJumps: status = "TINY JUMPS  x" + r.EffectJumpsLeft; break;
+                    case BoxEffect.Shield: status = "SHIELD"; break;
+                    case BoxEffect.DoubleJump: status = "DOUBLE JUMP  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
+                    case BoxEffect.Fog: status = "FOG  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
+                }
+                if (game.Status != MultiplayerGame.State.Practice && r.BonusPoints > 0)
+                    status += (status.Length > 0 ? "   " : "") + "+" + r.BonusPoints + " PT";
+            }
+            bool showStatus = status.Length > 0;
+            if (effectLabel.gameObject.activeSelf != showStatus) effectLabel.gameObject.SetActive(showStatus);
+            if (showStatus)
+            {
+                effectLabel.text = status;
+                effectLabel.color = r.Effect != BoxEffect.None ? BoxEffects.ColorOf(r.Effect) : BoxEffects.ColorOf(BoxEffect.DoublePoints);
+            }
+
+            // what you just got (bottom of the screen)
+            toastAge += Time.unscaledDeltaTime;
+            bool showToast = toastAge < ToastSeconds && inRun;
+            if (toastGroup.gameObject.activeSelf != showToast) toastGroup.gameObject.SetActive(showToast);
+            if (showToast) toastGroup.alpha = Mathf.Clamp01(Mathf.Min(toastAge / 0.12f, (ToastSeconds - toastAge) / 0.5f));
+
+            // fog: only ~8 m ahead of you is visible
+            bool fogOn = live && r.Effect == BoxEffect.Fog && Camera.main != null;
+            if (fogGroup.gameObject.activeSelf != fogOn) fogGroup.gameObject.SetActive(fogOn);
+            if (fogOn)
+            {
+                fogAge += Time.deltaTime;
+                fogGroup.alpha = Mathf.Clamp01(Mathf.Min(fogAge / 0.5f, r.EffectSecondsLeft / 0.6f));
+                var canvasRt = (RectTransform)root.parent;
+                Vector3 sp = Camera.main.WorldToScreenPoint(r.transform.position + new Vector3(FogMeters, 0f, 0f));
+                Vector2 local;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, sp, null, out local);
+                float x = local.x + canvasRt.rect.width * 0.5f;   // from the canvas' left edge
+                const float rampW = 140f;
+                fogRamp.anchoredPosition = new Vector2(x, 0f);
+                fogRamp.sizeDelta = new Vector2(rampW, fogRamp.sizeDelta.y);
+                fogSolid.anchoredPosition = new Vector2(x + rampW - 1f, 0f);
+                fogSolid.sizeDelta = new Vector2(Mathf.Max(0f, canvasRt.rect.width - x - rampW + Bleed), fogSolid.sizeDelta.y);
+            }
+            else fogAge = 0f;
+        }
+
         void BuildOverlays()
         {
+            BuildBoxHud();
             connectingOverlay = NeonUI.Node("Connecting", root);
             NeonUI.Stretch(connectingOverlay);
             var dim = NeonUI.Img(connectingOverlay, "Dim", null, NeonUI.Alpha(Color.black, 0.65f), false);
@@ -905,6 +1041,7 @@ namespace MJArena.UI
         void LateUpdate()
         {
             if (game == null) return;
+            UpdateBoxHud();
 
             connectingOverlay.gameObject.SetActive(game.Status == MultiplayerGame.State.Connecting);
 
@@ -1416,7 +1553,7 @@ namespace MJArena.UI
             {
                 var w = game.IsSpectating ? game.Watched : null;
                 bool ranThisRun = ms.IsParticipant(game.LocalPlayerRef);
-                ShowDistances(w != null ? game.level.DistanceOf(w.transform.position.x) : -1f, ranThisRun ? game.runner.Distance : -1f);
+                ShowDistances(w != null ? game.level.DistanceOf(w.DisplayPosition.x) : -1f, ranThisRun ? game.runner.Distance : -1f);
                 hudSpectate.text = w != null ? "WATCHING " + game.DisplayName(w.Owner).ToUpperInvariant() : "SPECTATING";
                 hudRun.text = runName;
                 int participants;
@@ -1474,7 +1611,7 @@ namespace MJArena.UI
                     bool hidden = (bool)np.Hidden || (isMe ? (game.runner.IsDead || game.IsSpectating) : (bool)np.Dead);
                     if (!hidden)
                     {
-                        Vector3 world = isMe ? game.runner.transform.position : np.transform.position;
+                        Vector3 world = isMe ? game.runner.transform.position : np.DisplayPosition;
                         float dir = isMe ? game.runner.GravityDir : ((bool)np.Flipped ? -1f : 1f);
                         if (PlaceNameTag(tag, cam, world, dir))
                         {

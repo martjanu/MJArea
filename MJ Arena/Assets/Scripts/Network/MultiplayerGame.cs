@@ -353,6 +353,8 @@ namespace MJArena.Net
         public void Leave()
         {
             leaving = true;
+            ChaseTarget = -1f;
+            ShowChaseLine(-1f);
             if (Bots != null)
             {
                 Bots.Dispose();
@@ -426,11 +428,28 @@ namespace MJArena.Net
             if ((phase == MatchPhase.Countdown || phase == MatchPhase.Running) && localRunId != ms.RunNumber)
                 PrepareRun(ms.RunNumber, ms.Seed, !participant, me);
 
-            if (phase == MatchPhase.Running && participant && startedRunId != ms.RunNumber && !runner.IsDead)
+            // Start on the countdown's own end tick (the same moment on every machine) instead of
+            // waiting for the host's "Running" to arrive over the network - otherwise whoever hears
+            // it later starts later and trails behind everyone for the whole run.
+            bool go = phase == MatchPhase.Running || (phase == MatchPhase.Countdown && ms.Timer.Expired(net));
+            if (go && participant && localRunId == ms.RunNumber && startedRunId != ms.RunNumber && !runner.IsDead)
             {
                 startedRunId = ms.RunNumber;
                 runner.StartRunning();
             }
+
+            // last one standing: outrun the furthest crash to win the run
+            ChaseTarget = phase == MatchPhase.Running ? OnlineChaseTarget(ms) : -1f;
+            if (ChaseTarget >= 0f && participant && runner.IsRunning && !runner.IsDead && !me.Outran
+                && runner.Distance > ChaseTarget + OutrunMargin)
+            {
+                runner.Freeze();
+                me.ReportOutran();
+            }
+            // run over while we're still standing (we won it): stay put instead of running on and crashing
+            if ((phase == MatchPhase.RunResults || phase == MatchPhase.MatchOver) && runner.IsRunning && !runner.IsDead)
+                runner.Freeze();
+            ShowChaseLine(ChaseTarget);
 
             if (phase == MatchPhase.Waiting && lastPhase != MatchPhase.Waiting)
             {
@@ -504,6 +523,49 @@ namespace MJArena.Net
                 NetPlayer.Local.ReportDeath(Mathf.Max(0f, runner.Distance));
         }
 
+        // ---------- last one standing: outrun the furthest crash ----------
+
+        /// <summary>Must be this much past the furthest crash to win (same as "same moment" for ties).</summary>
+        public const float OutrunMargin = 0.2f;
+        /// <summary>Distance the last runner standing has to beat, or -1 when it isn't that moment.</summary>
+        public float ChaseTarget { get; set; }
+
+        float OnlineChaseTarget(MatchState ms)
+        {
+            int parts = 0, alive = 0;
+            float best = 0f;
+            foreach (var kv in ms.RunPoints)
+            {
+                parts++;
+                var np = NetPlayer.Find(kv.Key);
+                bool present = np != null && ms.IsPresent(kv.Key);
+                bool thisRun = present && np.RunId == ms.RunNumber;
+                bool dead = !present || (thisRun && np.Dead);
+                if (!dead) alive++;
+                else if (thisRun) best = Mathf.Max(best, np.DeathDistance);
+            }
+            return parts >= 2 && alive == 1 ? best : -1f;
+        }
+
+        LineRenderer chaseLine;
+
+        /// <summary>A glowing finish line across the track at that distance (negative hides it).</summary>
+        public void ShowChaseLine(float distance)
+        {
+            bool on = distance >= 0f && level != null;
+            if (!on) { if (chaseLine != null && chaseLine.gameObject.activeSelf) chaseLine.gameObject.SetActive(false); return; }
+            if (chaseLine == null)
+            {
+                var go = new GameObject("ChaseLine");
+                chaseLine = NeonDraw.Line(go.transform, "Line", NeonDraw.Hdr(new Color(1f, 0.82f, 0.24f), 2.2f), 0.14f, false,
+                    new[] { new Vector3(0f, -60f, 0f), new Vector3(0f, 60f, 0f) }, 5);
+                chaseLine.useWorldSpace = false;
+            }
+            if (!chaseLine.gameObject.activeSelf) chaseLine.gameObject.SetActive(true);
+            chaseLine.transform.parent.position = new Vector3(level.XOf(distance + OutrunMargin), level.baseGroundY, 0f);
+            if (!chaseLine.transform.parent.gameObject.activeSelf) chaseLine.transform.parent.gameObject.SetActive(true);
+        }
+
         /// <summary>The player the camera follows while you spectate (the leader), or null.</summary>
         public NetPlayer Watched { get; private set; }
         public PlayerRef LocalPlayerRef { get { return net != null ? net.LocalPlayer : PlayerRef.None; } }
@@ -532,8 +594,8 @@ namespace MJArena.Net
             foreach (var np in NetPlayer.All)
             {
                 if (np == null || np == NetPlayer.Local || np.Object == null || !np.Object.IsValid) continue;
-                if (np.Dead || np.Hidden || np.RunId != ms.RunNumber) continue;
-                float x = np.transform.position.x;
+                if (np.Dead || np.Hidden || !np.Running || np.RunId != ms.RunNumber) continue;
+                float x = np.DisplayPosition.x;
                 if (!any) { lo = hi = x; any = true; }
                 else { lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x); }
             }
@@ -552,16 +614,16 @@ namespace MJArena.Net
                 {
                     if (np == null || np == NetPlayer.Local || np.Object == null || !np.Object.IsValid) continue;
                     if (np.Dead || np.Hidden || np.RunId != ms.RunNumber) continue;
-                    if (leader == null || np.transform.position.x > leader.transform.position.x) leader = np;
+                    if (leader == null || np.DisplayPosition.x > leader.DisplayPosition.x) leader = np;
                 }
-                if (leader != null) target = leader.transform;
+                if (leader != null) target = leader.DisplayTransform;
             }
 
             // while watching someone, show the track the way THEY see it (their buttons, fallen platforms)
             NetPlayer watched = null;
             if (target != runner.transform)
                 foreach (var np in NetPlayer.All)
-                    if (np != null && np.transform == target) { watched = np; break; }
+                    if (np != null && np.DisplayTransform == target) { watched = np; break; }
             Watched = watched;
             if (watched != null) { var w = watched; TrackSwitch.Mirror = id => w.HasSwitch(id); }
             else TrackSwitch.Mirror = null;

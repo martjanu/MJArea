@@ -2,7 +2,8 @@ using UnityEngine;
 
 namespace MJArena
 {
-    public enum Sfx { Jump, JumpHigh, Land, Crash, Tick, Go, Click, Back, RunResults, NewBest, Winner }
+    public enum Sfx { Jump, JumpHigh, Land, Crash, Tick, Go, Click, Back, RunResults, NewBest, Winner,
+        FxPoint, FxFast, FxSlow, FxHigh, FxLow, FxShield, FxDouble, FxFog, FxTeleport, Explosion }
     public enum Music { None, Menu, Game }
 
     /// <summary>
@@ -18,9 +19,11 @@ namespace MJArena
 
         static AudioManager inst;
         static readonly string[] SfxFiles =
-            { "jump", "jump_high", "land", "crash", "tick", "go", "click", "back", "run_results", "new_best", "winner" };
+            { "jump", "jump_high", "land", "crash", "tick", "go", "click", "back", "run_results", "new_best", "winner",
+              "fx_point", "fx_fast", "fx_slow", "fx_high", "fx_low", "fx_shield", "fx_double", "fx_fog", "fx_teleport", "fx_explosion" };
         static readonly float[] SfxGain =
-            { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f };
+            { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f,
+              0.7f, 0.7f, 0.7f, 0.65f, 0.65f, 0.7f, 0.65f, 0.7f, 0.7f, 0.95f };
 
         AudioClip[] clips;
         AudioClip menuClip, gameClip;

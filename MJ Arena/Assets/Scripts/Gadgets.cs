@@ -120,6 +120,8 @@ namespace MJArena
     public class JumpOrb : MonoBehaviour
     {
         public float jumpVelocity = 13f;
+        /// <summary>Pink orb: tapping it blows you up (a trap at the end of an orb chain).</summary>
+        public bool explosive;
         readonly HashSet<RunnerController> usedBy = new HashSet<RunnerController>();
         float flash;
         Transform ring;

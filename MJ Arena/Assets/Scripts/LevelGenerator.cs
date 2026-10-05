@@ -87,6 +87,11 @@ namespace MJArena
             public bool lowHop;      // a short hop is required (a long hold is the mistake)
             public bool inAir;       // pressed in mid-air on purpose (jump orb)
             public System.Func<float> dynamicHold;   // computed when pressing (moving platforms)
+            // a mystery box near this jump: press at boxX / hold boxHold instead to grab it (riskier)
+            public MysteryBox box;
+            public float boxX, boxHold;
+            /// <summary>Not needed to survive: a jump that only grabs a box floating over plain ground.</summary>
+            public bool optional;
         }
 
         public readonly List<BotHint> Hints = new List<BotHint>();
@@ -211,6 +216,7 @@ namespace MJArena
 
         /// <summary>Distance from the start of the track at world x.</summary>
         public float DistanceOf(float x) { return x - startX; }
+        public float XOf(float distance) { return startX + distance; }
 
         public float DifficultyAt(float distance)
         {
@@ -232,6 +238,7 @@ namespace MJArena
             hasRange = false;
             switchId = 0;
             Hints.Clear();
+            nextBoxAt = boxFromDistance;
             pendingDrop = 0f;
             pendingOffset = 0f;
             lastRunLevel = 0f;
@@ -266,6 +273,9 @@ namespace MJArena
             float rx = runner.transform.position.x;
             float lo = hasRange ? rangeMin : rx;
             float hi = hasRange ? rangeMax : rx;
+            // Never remove the ground under our own runner while it's in the run - whatever the
+            // others are doing (a stale far-away position used to delete the track and kill you).
+            if (!runner.IsDead && !runner.IsHidden) { lo = Mathf.Min(lo, rx); hi = Mathf.Max(hi, rx); }
 
             int guard = 0;
             while (cursorX < hi + buildAhead && guard++ < 40) BuildNext();
@@ -298,6 +308,13 @@ namespace MJArena
 
         void BuildNext()
         {
+            float sectionStart = cursorX;
+            BuildSection();
+            TryPlaceBox(sectionStart, cursorX);
+        }
+
+        void BuildSection()
+        {
             float d = DifficultyAt(Dist(cursorX));
             float wGap = 1f, wUp = 0.6f, wDown = 0.5f;
             float wFloat = 0.25f + 0.5f * d, wMove = 0.15f + 0.6f * d;
@@ -311,7 +328,12 @@ namespace MJArena
             float roll = R(0f, wGap + wUp + wDown + wFloat + wMove + wPad + wOrb + wButton + wSpeed + wWind + wGravity + wLow);
 
             if ((roll -= wPad) < 0f) PadWall();
-            else if ((roll -= wOrb) < 0f) { if (Chance(0.5f)) OrbGap(); else OrbTrap(); }
+            else if ((roll -= wOrb) < 0f)
+            {
+                float k = R(0f, 1f);
+                if (d > 0.3f && k < 0.5f) OrbChain(k < 0.25f);   // 3 orbs over a huge gap (or the pink-orb trap)
+                else if (Chance(0.5f)) OrbGap(); else OrbTrap();
+            }
             else if ((roll -= wButton) < 0f) { if (Chance(0.5f)) ButtonDoor(); else ButtonSpikes(); }
             else if ((roll -= wSpeed) < 0f) { if (Chance(0.5f)) SpeedGap(); else SpeedTrap(); }
             else if ((roll -= wWind) < 0f) { if (Chance(0.5f)) WindLift(); else WindTrap(); }
@@ -458,6 +480,44 @@ namespace MJArena
             HintPress(sx - v * 0.3f, FullHold);
             HintAvoidTap(ox - 0.7f);                   // do NOT tap the orb
             cursorX += lead + sw + after;
+        }
+
+        /// <summary>
+        /// Huge gap with three orbs in a row: tap each one (a fresh jump every time) to get across.
+        /// Trap version: the third orb is PINK and blows you up - two orbs are enough, the ground
+        /// comes back under it, so don't tap the last one.
+        /// </summary>
+        void OrbChain(bool trap)
+        {
+            float top = GroundTop, v = SpeedAt(Dist(cursorX));
+            const float lead = 4f;
+            Ground(lead);
+            float edge = cursorX + lead;
+            float y = top + 0.9f + 2.2f;
+            float x1 = edge + v * 0.4f, step = v * 0.66f, x2 = x1 + step, x3 = x2 + step;
+            MakeOrb(new Vector2(x1, y));
+            MakeOrb(new Vector2(x2, y));
+            MakeOrb(new Vector2(x3, y), trap);
+            HintPress(edge - 0.9f, FullHold);
+            AddHint(new BotHint { kind = HintKind.Press, x = x1 - 0.7f, x2 = x1 - 0.7f, hold = 0.05f, inAir = true });
+            AddHint(new BotHint { kind = HintKind.Press, x = x2 - 0.7f, x2 = x2 - 0.7f, hold = 0.05f, inAir = true });
+            float landing;
+            if (trap)
+            {
+                HintAvoidTap(x3 - 0.7f);                // do NOT tap the pink one
+                cursorX = x2 + v * 0.3f;               // two orbs land you here (one is not enough)
+                landing = x2 + v * 0.85f;
+            }
+            else
+            {
+                AddHint(new BotHint { kind = HintKind.Press, x = x3 - 0.7f, x2 = x3 - 0.7f, hold = 0.05f, inAir = true });
+                cursorX = x3 + v * 0.45f;              // two orbs fall short, three land ~0.4 v past this edge
+                landing = x3 + v * 0.85f;
+            }
+            // the landing ground belongs to this section: flat until well after you touch down
+            float len = landing - cursorX + v * 0.6f + 2f;
+            Ground(len);
+            cursorX += len;
         }
 
         // ---- buttons ----
@@ -873,20 +933,20 @@ namespace MJArena
             Track(go, left + w);
         }
 
-        void MakeOrb(Vector2 center)
+        void MakeOrb(Vector2 center, bool explosive = false)
         {
-            var go = new GameObject("JumpOrb");
+            var go = new GameObject(explosive ? "PinkOrb" : "JumpOrb");
             go.transform.SetParent(transform, false);
             go.transform.position = center;
             var ring = new GameObject("Ring");
             ring.transform.SetParent(go.transform, false);
-            Color c = NeonDraw.Hdr(orbColor, padGlow);
+            Color c = NeonDraw.Hdr(explosive ? hazardColor : orbColor, explosive ? hazardGlow : padGlow);
             NeonDraw.Line(ring.transform, "Outer", c, lineWidth, true, NeonDraw.CirclePoints(Vector2.zero, 0.45f, 18), 7);
             NeonDraw.Line(ring.transform, "Inner", c, lineWidth * 0.7f, true, NeonDraw.CirclePoints(Vector2.zero, 0.22f, 4), 7);
             var col = go.AddComponent<CircleCollider2D>();
             col.isTrigger = true;
             col.radius = 1.1f;
-            go.AddComponent<JumpOrb>();
+            go.AddComponent<JumpOrb>().explosive = explosive;
             Track(go, center.x + 1f);
         }
 
@@ -1074,6 +1134,306 @@ namespace MJArena
             col.radius = radius * 0.8f;
             go.AddComponent<Hazard>();
             return go;
+        }
+    
+        // =====================================================================
+        // Mystery boxes: high risk, high value. Never on the safe line - grabbing one takes
+        // a riskier jump (a full jump where a hop is enough, or a late take-off).
+        // =====================================================================
+
+        // tuned in code (not saved in the scene), so changes here always apply
+        [System.NonSerialized] public float boxChance = 1f;   // 0 = no boxes (tests)
+        [System.NonSerialized] public float boxFromDistance = 40f;
+        [System.NonSerialized] public Color boxColor = new Color(0.95f, 0.55f, 1f);
+
+        float nextBoxAt;   // track distance from which the next box may go (one every ~40-60 m)
+
+        void TryPlaceBox(float x0, float x1)
+        {
+            if (runner == null || boxChance <= 0f || Dist(x1) < nextBoxAt) return;
+            float from = Mathf.Max(x0, XOf(nextBoxAt));
+            float placedX;
+            bool risky = Chance(0.5f);
+            bool ok = risky ? (PlaceRiskyBox(from, x1, out placedX) || PlacePlainBox(from, x1, out placedX))
+                            : (PlacePlainBox(from, x1, out placedX) || PlaceRiskyBox(from, x1, out placedX));
+            if (ok) nextBoxAt = Dist(placedX) + R(26f, 40f);   // + the wait for a fitting spot -> ~40-60 m apart
+        }
+
+        /// <summary>By an obstacle, off the safe line: grabbing it takes a riskier jump.</summary>
+        bool PlaceRiskyBox(float x0, float x1, out float placedX)
+        {
+            placedX = 0f;
+            var cands = new List<BotHint>();
+            foreach (var h in Hints)
+                if (h.kind == HintKind.Press && !h.inAir && !h.lowHop && !h.optional && h.dynamicHold == null && h.box == null && h.x >= x0 && h.x <= x1)
+                    cands.Add(h);
+            while (cands.Count > 0)
+            {
+                var h = cands[rng.Next(cands.Count)];
+                cands.Remove(h);
+                float gTop = GroundTopAt(h.x);
+                if (float.IsNaN(gTop) || !Mathf.Approximately(gTop, GroundTopAt(h.x - 1.5f))) continue;   // must be running on flat ground
+                float v = SpeedAt(Dist(h.x));
+                if (!PathClear(h.x, h.hold, v, gTop)) continue;   // our model of this spot doesn't fit: skip it
+                Vector2 pos; float takeX, takeHold;
+                float tFull, apexFull = Apex(FullHold, v, out tFull), tPlan, apexPlan = Apex(h.hold, v, out tPlan);
+                takeHold = -1f;
+                // (a normal jump must clearly miss it: the head stays below the box -> > 1.6 m higher apex)
+                if (Chance(0.5f) && apexFull - apexPlan > 1.6f)
+                {
+                    // high above the jump: only a full-height jump grabs it
+                    pos = new Vector2(h.x + v * tFull, gTop + 0.9f + apexFull - 0.15f);
+                    takeX = h.x;
+                    if (PathWindowClear(takeX, FullHold, v, gTop)) takeHold = FullHold;
+                }
+                else
+                {
+                    // a normal take-off is ~2 m up by then (clearly above it); taking off ~0.16 s late runs through it
+                    pos = new Vector2(h.x + v * 0.26f, gTop + 0.9f);
+                    takeX = h.x + v * 0.16f;
+                    for (float hold = h.hold; hold <= FullHold + 0.001f; hold += 0.06f)
+                        if (PathWindowClear(takeX, hold, v, gTop)) { takeHold = hold; break; }
+                }
+                if (takeHold < 0f) continue;   // high risk is fine, impossible is not
+                if (BlockedAt(new Rect(pos.x - 0.6f, pos.y - 0.6f, 1.2f, 1.2f))) continue;
+                if (NearSpecial(pos.x, 12f)) continue;   // not where gravity is flipped, wind lifts or a pad launches you
+                h.box = MakeMysteryBox(pos);
+                h.boxX = takeX;
+                h.boxHold = takeHold;
+                placedX = pos.x;
+                return true;
+            }
+            return false;
+        }
+
+        const float PlainBoxHold = 0.15f;      // a short hop reaches a box floating over plain ground
+        const float PlainBoxHeight = 2.6f;     // its centre above the ground: you run underneath it if you don't jump
+
+        /// <summary>Floating over a plain stretch: jump if you want it, run underneath if you don't.</summary>
+        bool PlacePlainBox(float x0, float x1, out float placedX)
+        {
+            placedX = 0f;
+            float start = x0 + R(0f, 2f);
+            for (float x = start; x <= x1; x += 0.75f)
+            {
+                float gTop = GroundTopAt(x);
+                if (float.IsNaN(gTop)) continue;
+                float v = SpeedAt(Dist(x));
+                float tApex;
+                Apex(PlainBoxHold, v, out tApex);
+                float takeoff = x - v * tApex;
+                // flat ground from before the take-off to after the landing
+                bool flat = true;
+                for (float sx = takeoff - 1f; sx <= x + v * 0.45f; sx += 0.5f)
+                {
+                    float t2 = GroundTopAt(sx);
+                    if (float.IsNaN(t2) || Mathf.Abs(t2 - gTop) > 0.01f) { flat = false; break; }
+                }
+                if (!flat) continue;
+                // nothing to jump here anyway (we must be on the ground, not mid-jump over something)
+                bool busy = false;
+                foreach (var h in Hints)
+                    if (h.x2 >= takeoff - v * 0.6f && h.x <= x + v * 0.5f) { busy = true; break; }
+                if (busy) continue;
+                var pos = new Vector2(x, gTop + PlainBoxHeight);
+                if (BlockedAt(new Rect(pos.x - 0.6f, pos.y - 0.6f, 1.2f, 1.2f))) continue;
+                if (BlockedAt(new Rect(takeoff - 1f, gTop + 0.05f, x + v * 0.6f - takeoff + 1f, 2.2f), true)) continue;   // a clear stretch
+                if (NearSpecial(x, 12f)) continue;
+                if (!PathWindowClear(takeoff, PlainBoxHold, v, gTop)) continue;
+                var box = MakeMysteryBox(pos);
+                AddHint(new BotHint { kind = HintKind.Press, x = takeoff, x2 = takeoff, hold = PlainBoxHold, optional = true, box = box, boxX = takeoff, boxHold = PlainBoxHold });
+                placedX = x;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Can a jump from takeX (on ground at gTop) with this hold land safely? Simulates the arc and checks
+        /// the runner's body against everything solid or dangerous, then the landing spot.
+        /// </summary>
+        bool PathClear(float takeX, float hold, float v, float gTop)
+        {
+            float gUp = Mathf.Abs(Physics2D.gravity.y) * runner.gravityScale;
+            float gDown = gUp * runner.fallGravityMultiplier;
+            float y = 0f, vy = runner.jumpVelocity, t = 0f, holdEff = hold + 0.02f;
+            const float dt = 0.01f;
+            bool cut = false;
+            for (int i = 0; i < 400; i++)
+            {
+                if (!cut && t >= holdEff && vy > 0f) { vy *= runner.jumpCutMultiplier; cut = true; }
+                vy -= (vy < 0f ? gDown : gUp) * dt;
+                y += vy * dt;
+                t += dt;
+                float x = takeX + v * t;
+                if (i % 3 == 0 && BlockedAt(new Rect(x - 0.25f, gTop + y + 0.12f, 0.5f, 1.6f), true)) return false;
+                if (vy < 0f)
+                {
+                    float gt = GroundTopAt(x, true);
+                    if (!float.IsNaN(gt) && gTop + y <= gt + 0.02f && gTop + y >= gt - 0.4f)
+                        return !BlockedAt(new Rect(x - 0.25f, gt + 0.1f, Mathf.Max(1.5f, v * 0.15f), 1.6f), true);   // room to land
+                    if (gTop + y < KillY + 2f) return false;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Safe even when you take off a little early or late (~0.06 s either way): risky, not pixel-perfect.</summary>
+        bool PathWindowClear(float takeX, float hold, float v, float gTop)
+        {
+            float w = v * 0.06f;
+            return PathClear(takeX, hold, v, gTop) && PathClear(takeX - w, hold, v, gTop) && PathClear(takeX + w, hold, v, gTop);
+        }
+
+        bool NearSpecial(float x, float range)
+        {
+            for (int i = pieces.Count - 1; i >= 0; i--)
+            {
+                var go = pieces[i].go;
+                if (go == null) continue;
+                if (go.name == "Ceiling" || go.name == "CeilingSlab")
+                {
+                    // the stretch you run upside down: the whole ceiling, plus room either side
+                    var bc = go.GetComponent<BoxCollider2D>();
+                    if (bc != null)
+                    {
+                        float c0 = go.transform.position.x + bc.offset.x, hw = bc.size.x * 0.5f;
+                        if (x > c0 - hw - range && x < c0 + hw + range) return true;
+                    }
+                    continue;
+                }
+                if (Mathf.Abs(go.transform.position.x - x) > range + 10f) continue;
+                if (go.GetComponentInChildren<GravityGate>() == null && go.GetComponentInChildren<WindZone2D>() == null
+                    && go.GetComponentInChildren<JumpPad>() == null) continue;
+                var col = go.GetComponentInChildren<Collider2D>();
+                float cx = col != null ? col.transform.TransformPoint(col.offset).x : go.transform.position.x;
+                if (Mathf.Abs(cx - x) < range) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Highest feet height of a jump with this hold, and when it's reached.</summary>
+        float Apex(float hold, float v, out float tApex)
+        {
+            float best = 0f; tApex = 0f;
+            for (float t = 0.02f; t < 1f; t += 0.02f)
+            {
+                float y = FeetAt(hold, v, v * t);
+                if (y < -1f) break;
+                if (y > best) { best = y; tApex = t; }
+            }
+            return best;
+        }
+
+        MysteryBox MakeMysteryBox(Vector2 center)
+        {
+            var go = new GameObject("MysteryBox");
+            go.transform.SetParent(transform, false);
+            go.transform.position = center;
+            var body = new GameObject("Body");
+            body.transform.SetParent(go.transform, false);
+            Color c = NeonDraw.Hdr(boxColor, 2.4f);
+            const float s = 0.8f;
+            NeonDraw.Fill(body.transform, "Fill", Vector2.zero, new Vector2(s, s), groundFill, 8);
+            NeonDraw.Line(body.transform, "Outline", c, lineWidth, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(s, s)), 9);
+            var q = new[]
+            {
+                new Vector3(-0.15f, 0.13f), new Vector3(-0.12f, 0.21f), new Vector3(-0.04f, 0.25f), new Vector3(0.06f, 0.25f),
+                new Vector3(0.14f, 0.2f), new Vector3(0.16f, 0.11f), new Vector3(0.1f, 0.04f), new Vector3(0.02f, 0f),
+                new Vector3(0f, -0.05f), new Vector3(0f, -0.1f),
+            };
+            NeonDraw.Line(body.transform, "Q", c, lineWidth * 0.9f, false, q, 9);
+            NeonDraw.Line(body.transform, "Dot", c, lineWidth * 1.1f, false, new[] { new Vector3(0f, -0.18f), new Vector3(0f, -0.21f) }, 9);
+            var col = go.AddComponent<BoxCollider2D>();
+            col.isTrigger = true;
+            col.size = new Vector2(0.95f, 0.95f);
+            var box = go.AddComponent<MysteryBox>();
+            Track(go, center.x + 1f);
+            return box;
+        }
+
+        /// <summary>Top of the ground under x (NaN over a gap). Computed from the pieces we built.</summary>
+        public float GroundTopAt(float x, bool platformsToo = false)
+        {
+            float best = float.NaN;
+            for (int i = pieces.Count - 1; i >= 0; i--)
+            {
+                var go = pieces[i].go;
+                if (go == null) continue;
+                if (go.name != "Ground" && !(platformsToo && go.name == "FloatingPlatform")) continue;
+                var bc = go.GetComponent<BoxCollider2D>();
+                if (bc == null) continue;
+                Vector2 c = (Vector2)go.transform.position + bc.offset;
+                if (x < c.x - bc.size.x * 0.5f || x > c.x + bc.size.x * 0.5f) continue;
+                float top = c.y + bc.size.y * 0.5f;
+                if (float.IsNaN(best) || top > best) best = top;
+            }
+            return best;
+        }
+
+        /// <summary>Is anything solid, dangerous or moving inside this area?</summary>
+        bool BlockedAt(Rect r, bool runnerPath = false)
+        {
+            for (int i = pieces.Count - 1; i >= 0; i--)
+            {
+                var go = pieces[i].go;
+                if (go == null || pieces[i].endX < r.xMin - 12f || go.transform.position.x > r.xMax + 20f) continue;
+                if (go.GetComponentInChildren<MovingPlatform>() != null)
+                {
+                    if (Mathf.Abs(go.transform.position.x - r.center.x) < 6f) return true;
+                    continue;
+                }
+                foreach (var col in go.GetComponentsInChildren<Collider2D>(true))
+                {
+                    bool counts = !col.isTrigger || col.GetComponentInParent<Hazard>() != null
+                                  || (!runnerPath && (col.GetComponentInParent<MysteryBox>() != null || col.GetComponentInParent<JumpOrb>() != null));
+                    if (!counts) continue;
+                    Rect cr;
+                    var t = col.transform;
+                    if (col is BoxCollider2D)
+                    {
+                        var b = (BoxCollider2D)col;
+                        Vector2 c = t.TransformPoint(b.offset);
+                        Vector2 sz = Vector2.Scale(b.size, new Vector2(Mathf.Abs(t.lossyScale.x), Mathf.Abs(t.lossyScale.y)));
+                        cr = new Rect(c - sz * 0.5f, sz);
+                    }
+                    else if (col is CircleCollider2D)
+                    {
+                        var cc = (CircleCollider2D)col;
+                        Vector2 c = t.TransformPoint(cc.offset);
+                        float rad = cc.GetComponentInParent<JumpOrb>() != null ? 0.6f : cc.radius * Mathf.Abs(t.lossyScale.x);
+                        cr = new Rect(c.x - rad, c.y - rad, rad * 2f, rad * 2f);
+                    }
+                    else cr = new Rect(col.bounds.min, col.bounds.size);
+                    if (cr.Overlaps(r)) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// A safe place to put a runner (teleport): flat ground, nothing around, searching forward
+        /// from x for up to range meters. Returns the runner's centre position.
+        /// </summary>
+        public bool FindSafeSpot(float x, float range, out Vector3 spot)
+        {
+            spot = Vector3.zero;
+            for (float cx = x; cx < x + range; cx += 0.5f)
+            {
+                float top = GroundTopAt(cx);
+                if (float.IsNaN(top)) continue;
+                bool flat = true;
+                for (float dx = -1f; dx <= 3f; dx += 0.5f)
+                {
+                    float t2 = GroundTopAt(cx + dx);
+                    if (float.IsNaN(t2) || Mathf.Abs(t2 - top) > 0.01f) { flat = false; break; }
+                }
+                if (!flat) continue;
+                if (BlockedAt(new Rect(cx - 1f, top + 0.05f, 4.5f, 2.6f))) continue;
+                spot = new Vector3(cx, top + 0.92f, 0f);
+                return true;
+            }
+            return false;
         }
     }
 }

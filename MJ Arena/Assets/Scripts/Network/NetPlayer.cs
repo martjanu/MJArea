@@ -24,6 +24,10 @@ namespace MJArena.Net
         [Networked] public NetworkBool Ready { get; set; }
         /// <summary>Running upside down (gravity gate).</summary>
         [Networked] public NetworkBool Flipped { get; set; }
+        /// <summary>Last one standing who ran past the furthest crash: won the run and stopped.</summary>
+        [Networked] public NetworkBool Outran { get; set; }
+        /// <summary>Extra points from mystery boxes this run.</summary>
+        [Networked] public int Bonus { get; set; }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
         [Networked] public int SwitchCount { get; set; }
@@ -56,6 +60,15 @@ namespace MJArena.Net
 
         RunnerController localRunner;
         bool ghostShattered;
+        float lead;   // how far the ghost is drawn ahead of the (delayed) network position
+
+        /// <summary>
+        /// Other players arrive a little late over the network, so their ghost would trail behind where
+        /// they really are. While they run we draw them ahead by speed x that delay (capped).
+        /// </summary>
+        public Vector3 DisplayPosition { get { return transform.position + new Vector3(lead, 0f, 0f); } }
+        public Transform DisplayTransform { get { return ghost != null && !HasStateAuthority ? ghost.transform : transform; } }
+        const float MaxLeadSeconds = 0.4f;
 
         public PlayerRef Owner { get { return Object.StateAuthority; } }
         public string NickText { get { return Nick.ToString(); } }
@@ -100,11 +113,23 @@ namespace MJArena.Net
             Grounded = localRunner.IsGrounded;
             Speed = localRunner.CurrentSpeed;
             Flipped = localRunner.GravityDir < 0f;
+            Bonus = localRunner.BonusPoints;
         }
 
         public override void Render()
         {
             if (HasStateAuthority || ghost == null) return;
+
+            float target = 0f;
+            if (Running && !Dead && !Hidden)
+            {
+                float delay = Mathf.Clamp((float)(Runner.LocalRenderTime - Runner.RemoteRenderTime), 0f, MaxLeadSeconds);
+                target = Speed * delay;
+            }
+            // ease in/out so a sudden change (start, stop) doesn't make the ghost jump
+            lead = Mathf.MoveTowards(lead, target, Mathf.Max(2f, Speed) * 2f * Time.deltaTime);
+            if (Dead) lead = 0f;   // crashed: show the wreck exactly where it happened
+            ghost.transform.localPosition = new Vector3(lead, 0f, 0f);
 
             bool show = !Hidden;
             if (ghost.gameObject.activeSelf != show) ghost.gameObject.SetActive(show);
@@ -136,6 +161,8 @@ namespace MJArena.Net
             Hidden = hidden;
             Running = false;
             Flipped = false;
+            Outran = false;
+            Bonus = 0;
             SwitchCount = 0;
             if (localRunner != null) transform.position = localRunner.transform.position;
         }
@@ -171,6 +198,11 @@ namespace MJArena.Net
             int n = Mathf.Min(SwitchCount, SwitchCapacity);
             for (int i = 0; i < n; i++) if (Switches[i] == id) return true;
             return false;
+        }
+
+        public void ReportOutran()
+        {
+            if (HasStateAuthority) Outran = true;
         }
 
         public void ReportDeath(float distance)

@@ -15,6 +15,9 @@ namespace MJArena.Dev
     {
         public static bool Done;
         public static string Report = "";
+        /// <summary>Run only cases whose name contains this (null = all), each this many times.</summary>
+        public static string Only;
+        public static int Repeat = 1;
 
         struct Case
         {
@@ -51,11 +54,64 @@ namespace MJArena.Dev
             return float.NaN;
         }
 
+        /// <summary>Orbs (normal or pink) within range of x, sorted by x.</summary>
+        static List<Transform> Orbs(float x0, float x1)
+        {
+            var l = new List<Transform>();
+            foreach (Transform t in G.level.transform)
+                if ((t.name == "JumpOrb" || t.name == "PinkOrb") && t.position.x >= x0 && t.position.x <= x1) l.Add(t);
+            l.Sort((a, b) => a.position.x.CompareTo(b.position.x));
+            return l;
+        }
+
+        /// <summary>First orb of a 3-orb chain; pinkLast = the trap version.</summary>
+        static List<Transform> Chain(bool pinkLast)
+        {
+            foreach (Transform t in G.level.transform)
+            {
+                if (t.name != "JumpOrb" || t.position.x < 60f) continue;
+                float step = V(t.position.x) * 0.66f;
+                if (Orbs(t.position.x - step - 1f, t.position.x - 0.5f).Count > 0) continue;   // not the first
+                var c = Orbs(t.position.x - 0.5f, t.position.x + step * 2f + 1f);
+                if (c.Count == 3 && (c[2].name == "PinkOrb") == pinkLast) return c;
+            }
+            return null;
+        }
+
         List<Case> Cases()
         {
             var list = new List<Case>();
-            Func<Transform, bool> orbGap = t => !Near("CeilingSpikes", t.position.x, 8f);
-            Func<Transform, bool> orbTrap = t => Near("CeilingSpikes", t.position.x, 8f);
+            Func<Transform, bool> single = t => Orbs(t.position.x - 15f, t.position.x + 15f).Count == 1;
+            Func<Transform, bool> orbGap = t => !Near("CeilingSpikes", t.position.x, 8f) && single(t);
+            Func<Transform, bool> orbTrap = t => Near("CeilingSpikes", t.position.x, 8f) && single(t);
+
+            // ---- three orbs over a huge gap, and the pink-orb trap
+            foreach (int taps in new[] { 3, 2 })
+            {
+                int n = taps;
+                list.Add(new Case { name = "OrbChain " + n + " taps", expectPass = n == 3, make = () =>
+                {
+                    var c = Chain(false); if (c == null) return new Setup { ground = float.NaN };
+                    float v = V(c[0].position.x), edge = c[0].position.x - v * 0.4f;
+                    var pr = new List<float> { edge - 0.9f, 0.4f };
+                    for (int i = 0; i < n; i++) { pr.Add(c[i].position.x - 0.7f); pr.Add(0.05f); }
+                    var s = S(edge - 8f, Gy(edge - 2f), c[2].position.x + v * 0.82f + 2f, pr.ToArray());   // just past the landing
+                    return s ?? new Setup { ground = float.NaN };
+                }});
+            }
+            foreach (bool tapPink in new[] { false, true })
+            {
+                bool tp = tapPink;
+                list.Add(new Case { name = "PinkOrbTrap " + (tp ? "tap all 3 (pink explodes)" : "tap 2, skip pink"), expectPass = !tp, make = () =>
+                {
+                    var c = Chain(true); if (c == null) return new Setup { ground = float.NaN };
+                    float v = V(c[0].position.x), edge = c[0].position.x - v * 0.4f;
+                    var pr = new List<float> { edge - 0.9f, 0.4f, c[0].position.x - 0.7f, 0.05f, c[1].position.x - 0.7f, 0.05f };
+                    if (tp) { pr.Add(c[2].position.x - 0.7f); pr.Add(0.05f); }
+                    var s = S(edge - 8f, Gy(edge - 2f), c[2].position.x + v * 0.16f + 2f, pr.ToArray());   // just past the landing
+                    return s ?? new Setup { ground = float.NaN };
+                }});
+            }
 
             // ---- jump orb
             foreach (bool tap in new[] { true, false })
@@ -249,7 +305,13 @@ namespace MJArena.Dev
         {
             var sb = new StringBuilder();
             int ok = 0, total = 0;
-            foreach (var c in Cases())
+            float boxChance = G.level.boxChance;
+            G.level.boxChance = 0f;   // the track itself is tested here; boxes are tested in BoxCheck
+            var all = new List<Case>();
+            foreach (var c0 in Cases())
+                if (string.IsNullOrEmpty(Only) || c0.name.Contains(Only))
+                    for (int k = 0; k < Mathf.Max(1, Repeat); k++) all.Add(c0);
+            foreach (var c in all)
             {
                 // fresh random track for every case
                 G.Leave();
@@ -286,6 +348,7 @@ namespace MJArena.Dev
                 yield return new WaitForSeconds(0.2f);
             }
             G.Leave();
+            G.level.boxChance = boxChance;
             Report = ok + "/" + total + " as expected\n" + sb;
             Done = true;
             Destroy(gameObject);

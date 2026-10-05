@@ -18,12 +18,14 @@ namespace MJArena
 #if ENABLE_INPUT_SYSTEM
         // Touches are read through EnhancedTouch: unlike Touchscreen.primaryTouch it reports every finger
         // and keeps a touch that began and ended within one frame (a very quick tap), so no tap is lost.
-        // A touch whose release was missed (seen in the Device Simulator) can't block later taps either:
-        // every new touch id counts as a fresh press.
-        static readonly System.Collections.Generic.HashSet<int> seenTouches = new System.Collections.Generic.HashSet<int>();
-        static readonly System.Collections.Generic.List<int> liveTouches = new System.Collections.Generic.List<int>();
+        // A touch is identified by its id AND start time: the Device Simulator (and some phones)
+        // reuse the same id, and a touch whose release got lost can stay "active" forever.
+        static readonly System.Collections.Generic.HashSet<double> seenTouches = new System.Collections.Generic.HashSet<double>();
+        static readonly System.Collections.Generic.HashSet<double> liveTouches = new System.Collections.Generic.HashSet<double>();
         static int cachedFrame = -1;
         static bool touchPressed, touchHeld;
+        /// <summary>Nobody holds a jump this long: an older "held" touch is a stuck one and is ignored.</summary>
+        const double MaxHoldSeconds = 1.5;
 
         static void PollTouches()
         {
@@ -37,16 +39,19 @@ namespace MJArena
             if (!UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.enabled)
                 UnityEngine.InputSystem.EnhancedTouch.EnhancedTouchSupport.Enable();
 
+            double now = UnityEngine.InputSystem.LowLevel.InputState.currentTime;   // same clock as touch.startTime
             liveTouches.Clear();
             foreach (var t in UnityEngine.InputSystem.EnhancedTouch.Touch.activeTouches)
             {
-                liveTouches.Add(t.touchId);
+                double key = t.startTime * 1000.0 + t.touchId;   // unique per touch, even with reused ids
+                liveTouches.Add(key);
                 var ph = t.phase;
-                if (seenTouches.Add(t.touchId) && (continuous || ph == UnityEngine.InputSystem.TouchPhase.Began))
+                if (seenTouches.Add(key) && (continuous || ph == UnityEngine.InputSystem.TouchPhase.Began))
                     touchPressed = true;   // a touch we haven't seen yet = new press
-                if (ph != UnityEngine.InputSystem.TouchPhase.Ended && ph != UnityEngine.InputSystem.TouchPhase.Canceled) touchHeld = true;
+                bool down = ph != UnityEngine.InputSystem.TouchPhase.Ended && ph != UnityEngine.InputSystem.TouchPhase.Canceled;
+                if (down && now - t.startTime < MaxHoldSeconds) touchHeld = true;
             }
-            seenTouches.IntersectWith(liveTouches);   // forget finished touches (ids get reused)
+            seenTouches.IntersectWith(liveTouches);   // forget finished touches
         }
 #endif
 

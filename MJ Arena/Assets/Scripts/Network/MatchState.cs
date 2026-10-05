@@ -167,9 +167,17 @@ namespace MJArena.Net
         {
             var parts = Keys(RunPoints);
             int alive = 0;
-            foreach (var p in parts) if (!IsOut(p)) alive++;
-            int keepGoingWhileAbove = parts.Count >= 2 ? 1 : 0;
-            if (alive <= keepGoingWhileAbove) FinishRun(parts);
+            PlayerRef last = PlayerRef.None;
+            foreach (var p in parts) if (!IsOut(p)) { alive++; last = p; }
+            if (alive == 0) { FinishRun(parts); return; }
+            if (parts.Count < 2) return;   // alone in the run: go until you crash
+            // The last one standing has to outrun the furthest crash; their own client reports
+            // when they're past it (NetPlayer.Outran) - or they crash and are ranked by distance.
+            if (alive == 1)
+            {
+                var np = NetPlayer.Find(last);
+                if (np != null && np.Outran) FinishRun(parts);
+            }
         }
 
         struct Entry { public PlayerRef player; public float score; }
@@ -197,6 +205,7 @@ namespace MJArena.Net
                 if (!sameAsPrevious) place = i;
 
                 int pts = e.score < 0f ? 0 : PointsFor(place, n);
+                if (e.score >= 0f) { var bnp = NetPlayer.Find(e.player); if (bnp != null && bnp.RunId == RunNumber) pts += bnp.Bonus; }   // mystery box points
                 RunPlaces.Set(e.player, place + 1);
                 RunPoints.Set(e.player, pts);
                 int total;

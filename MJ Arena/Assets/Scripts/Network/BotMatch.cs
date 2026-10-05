@@ -203,8 +203,15 @@ namespace MJArena.Net
                     StartDueRunners();
                     foreach (var p in Players)
                         if (!p.Dead && p.Runner.IsDead) { p.Dead = true; p.DeathDistance = Mathf.Max(0f, p.Runner.Distance); }
-                    int keepGoingWhileAbove = (Players.Count >= 2 && !SimRunUntilAllDead) ? 1 : 0;
-                    if (AliveCount <= keepGoingWhileAbove) { if (!SimRunUntilAllDead) SetSpeed(1f); Watched = null; FinishRun(); break; }
+                    if (AliveCount == 0 || (Players.Count >= 2 && !SimRunUntilAllDead && LastOneOutran()))
+                    {
+                        if (!SimRunUntilAllDead) SetSpeed(1f);
+                        Watched = null;
+                        game.ChaseTarget = -1f;
+                        game.ShowChaseLine(-1f);
+                        FinishRun();
+                        break;
+                    }
                     UpdateCameraAndTrack();
                     if (!SimRunUntilAllDead) SetSpeed(Me.Dead ? SpectateSpeed : 1f);
                     break;
@@ -213,6 +220,27 @@ namespace MJArena.Net
                 case Phase.MatchOver:
                     break;   // wait for the player to press NEXT (Continue)
             }
+        }
+
+        /// <summary>
+        /// Last one standing has to outrun the furthest crash to win the run (otherwise they're
+        /// ranked by where they crash). Shows the finish line meanwhile.
+        /// </summary>
+        bool LastOneOutran()
+        {
+            Participant last = null;
+            int alive = 0;
+            float best = 0f;
+            foreach (var p in Players)
+            {
+                if (!p.Dead) { alive++; last = p; }
+                else best = Mathf.Max(best, p.DeathDistance);
+            }
+            game.ChaseTarget = alive == 1 ? best : -1f;
+            game.ShowChaseLine(game.ChaseTarget);
+            if (alive != 1 || !last.Started || last.Runner.Distance <= best + MultiplayerGame.OutrunMargin) return false;
+            last.Runner.Freeze();
+            return true;
         }
 
         void UpdateCameraAndTrack()
@@ -245,7 +273,7 @@ namespace MJArena.Net
             foreach (var p in Players)
             {
                 float score = p.Dead ? p.DeathDistance : float.MaxValue;   // last one standing
-                if (!p.Dead) p.Runner.Halt();
+                if (!p.Dead) p.Runner.Freeze();
                 entries.Add(new Entry { p = p, score = score });
             }
             entries.Sort((a, b) => b.score.CompareTo(a.score));
@@ -256,7 +284,7 @@ namespace MJArena.Net
                 var e = entries[i];
                 bool same = i > 0 && Mathf.Abs(e.score - entries[i - 1].score) < SameMomentDistance;
                 if (!same) place = i;
-                int pts = MatchState.PointsFor(place, n);
+                int pts = MatchState.PointsFor(place, n) + e.p.Runner.BonusPoints;   // + mystery box points
                 e.p.RunPlace = place + 1;
                 e.p.RunPoints = pts;
                 e.p.Total += pts;
@@ -308,6 +336,8 @@ namespace MJArena.Net
 
         public void Dispose()
         {
+            game.ChaseTarget = -1f;
+            game.ShowChaseLine(-1f);
             if (!SimRunUntilAllDead) SetSpeed(1f);
             Watched = null;
             foreach (var go in botObjects) if (go != null) Object.Destroy(go);

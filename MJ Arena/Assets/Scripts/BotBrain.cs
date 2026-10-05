@@ -14,13 +14,15 @@ namespace MJArena
     {
         // chance of a mistake per obstacle, before talent and track difficulty (tuned by simulation)
         public static float EasyRampMeters = 200f, EasyRampMax = 5f;   // Easy: shakier with distance (sim: 14 bots, winner ~620 m)
-        public static float EasyRate = 0.03f, NormalRate = 0.013f, HardRate = 0.0105f;
+        public static float EasyRate = 0.03f, NormalRate = 0.012f, HardRate = 0.0095f;   // calibrated with mystery boxes on the track
 
         public RunnerController runner;
         public LevelGenerator level;
         public BotDifficulty difficulty = BotDifficulty.Normal;
         /// <summary>1 = average for the level. Lower = better (fewer mistakes). Fixed for a whole match.</summary>
         public float talent = 1f;
+        /// <summary>How often this bot goes for a mystery box (it never knows what's inside).</summary>
+        public float greed = 0.5f;
         /// <summary>For tests: no mistakes and no timing noise.</summary>
         public bool perfect;
         /// <summary>Debug: where the last press happened.</summary>
@@ -52,6 +54,10 @@ namespace MJArena
             difficulty = diff;
             talent = talentValue;
             rng = new System.Random(seed);
+            // better bots are more careful with mystery boxes
+            greed = diff == BotDifficulty.Easy ? Mathf.Lerp(0.25f, 0.6f, Rand())
+                  : diff == BotDifficulty.Normal ? Mathf.Lerp(0.04f, 0.18f, Rand())
+                  : Mathf.Lerp(0.02f, 0.1f, Rand());
             r.input = this;
             r.isLocalPlayer = false;
         }
@@ -76,6 +82,10 @@ namespace MJArena
         public bool IsHeld() { return Time.time < holdUntil; }
 
         float Rand() { return (float)rng.NextDouble(); }
+        /// <summary>For tests: perfect bots ignore boxes (so the track itself is what's tested).</summary>
+        public bool perfectSkipsBoxes;
+        /// <summary>Fog (box): can't see far -> three times as many mistakes.</summary>
+        float FogFactor { get { return runner != null && runner.Effect == BoxEffect.Fog ? 3f : 1f; } }
         float Gauss()
         {
             float u1 = Mathf.Max(1e-6f, Rand()), u2 = Rand();
@@ -91,10 +101,10 @@ namespace MJArena
                 // Easy bots keep getting shakier the further they go, so even the best one rarely
                 // gets far: a decent run beats them.
                 float ramp = Mathf.Clamp(dist / EasyRampMeters, 0f, EasyRampMax);
-                return Rate * talent * (0.3f + 1.4f * ramp);
+                return Rate * talent * (0.3f + 1.4f * ramp) * FogFactor;
             }
             float d = level.DifficultyAt(dist);
-            return Rate * talent * (0.2f + 1.4f * d);   // few mistakes early on, more as the track gets hard
+            return Rate * talent * (0.2f + 1.4f * d) * FogFactor;   // few mistakes early on, more as the track gets hard
         }
 
         void Plan(LevelGenerator.BotHint h, float v)
@@ -105,7 +115,19 @@ namespace MJArena
             {
                 case LevelGenerator.HintKind.Press:
                 {
+                    if (h.optional)
+                    {
+                        // a box floating over plain ground: hop for it, or just run underneath
+                        if (h.box != null && !perfectSkipsBoxes && Rand() < greed)
+                        {
+                            float nx = perfect ? 0f : Mathf.Clamp(Gauss() * TimingSigma, -2.5f * TimingSigma, 2.5f * TimingSigma) * v;
+                            events.Add(new Event { x = h.boxX + nx, hold = h.boxHold, hint = h });
+                        }
+                        return;
+                    }
                     float x = h.x, hold = h.hold;
+                    // a mystery box by this jump: go for it? (riskier jump, unknown prize)
+                    if (h.box != null && !perfectSkipsBoxes && Rand() < greed) { x = h.boxX; hold = h.boxHold; }
                     if (mistake && h.lowHop) hold = 0.42f;                          // held too long
                     else if (mistake)
                     {
@@ -153,9 +175,15 @@ namespace MJArena
             }
             scanned = i;
 
+            // jumped far ahead (teleport): forget what we planned for the stretch we skipped
+            float stale = Mathf.Max(6f, v * 0.6f);
+            for (int k = events.Count - 1; k >= 0; k--) if (x - events[k].x > stale) events.RemoveAt(k);
+
             // press when we get there
             int next = -1;
             for (int k = 0; k < events.Count; k++) if (next < 0 || events[k].x < events[next].x) next = k;
+            // SPEED x2 / SLOW: the arcs are the same in space, only time runs faster/slower for us
+            float speedK = runner.Effect == BoxEffect.Fast ? 2f : runner.Effect == BoxEffect.Slow ? 0.5f : 1f;
             if (next >= 0 && x >= events[next].x)
             {
                 var e = events[next];
@@ -167,6 +195,9 @@ namespace MJArena
                 }
                 events.RemoveAt(next);
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
+                hold /= speedK;                                                                    // same arc in space = hold scaled in time
+                if (!e.air && runner.Effect == BoxEffect.HighJumps) hold *= 0.5f;                 // super jump: tap lighter
+                else if (!e.air && runner.Effect == BoxEffect.LowJumps) hold = Mathf.Max(hold, 0.42f);   // tiny jump: hold it all
                 pressPending = true;
                 holdUntil = Time.time + hold;
                 LastPressX = x; LastPressHold = hold; LastPlannedX = e.x;

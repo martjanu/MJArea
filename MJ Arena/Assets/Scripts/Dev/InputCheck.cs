@@ -97,6 +97,32 @@ namespace MJArena.Dev
             Touch(6, UnityEngine.InputSystem.TouchPhase.Ended);
             yield return CountPresses(2, grab);
 
+            // 5. the same touch id used again for the next tap (Device Simulator does this) still counts
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began);
+            yield return CountPresses(2, grab);
+            int r1 = p;
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended);
+            yield return CountPresses(2, grab);
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Began);
+            yield return CountPresses(2, grab);
+            int r2 = p;
+            Touch(1, UnityEngine.InputSystem.TouchPhase.Ended);
+            yield return CountPresses(2, grab);
+            Check("same id reused for every tap", r1 == 1 && r2 == 1, "first=" + r1 + " second=" + r2);
+
+            // 6. a stuck touch (release lost) stops counting as "held" and doesn't block new taps
+            Touch(7, UnityEngine.InputSystem.TouchPhase.Began);
+            yield return new WaitForSecondsRealtime(1.8f);
+            yield return CountPresses(2, grab);
+            bool stuckHeld = h;
+            Touch(8, UnityEngine.InputSystem.TouchPhase.Began);
+            yield return CountPresses(2, grab);
+            int afterStuck = p;
+            Touch(8, UnityEngine.InputSystem.TouchPhase.Ended);
+            Touch(7, UnityEngine.InputSystem.TouchPhase.Ended);
+            yield return CountPresses(2, grab);
+            Check("stuck touch ignored", !stuckHeld && afterStuck == 1, "stuckHeld=" + stuckHeld + " newTap=" + afterStuck);
+
             if (added) InputSystem.RemoveDevice(ts);
             Report = passed + "/" + total + "\n" + log;
             Done = true;
