@@ -14,14 +14,16 @@ namespace MJArena
     {
         // chance of a mistake per obstacle, before talent and track difficulty (tuned by simulation)
         public static float EasyRampMeters = 200f, EasyRampMax = 5f;   // Easy: shakier with distance (sim: 14 bots, winner ~620 m)
-        public static float EasyRate = 0.03f, NormalRate = 0.012f, HardRate = 0.0095f;   // calibrated with mystery boxes on the track
+        // calibrated with the helpful mystery boxes on the track (second life / safety net keep bots going longer)
+        // sim, 14 bots: Normal mean ~800 m, Easy winner ~650 m
+        public static float EasyRate = 0.033f, NormalRate = 0.0145f, HardRate = 0.0105f;
 
         public RunnerController runner;
         public LevelGenerator level;
         public BotDifficulty difficulty = BotDifficulty.Normal;
         /// <summary>1 = average for the level. Lower = better (fewer mistakes). Fixed for a whole match.</summary>
         public float talent = 1f;
-        /// <summary>How often this bot goes for a mystery box (it never knows what's inside).</summary>
+        /// <summary>How often this bot goes for a mystery box (it never knows what's inside; it's a risky jump).</summary>
         public float greed = 0.5f;
         /// <summary>For tests: no mistakes and no timing noise.</summary>
         public bool perfect;
@@ -36,6 +38,7 @@ namespace MJArena
         readonly List<Event> events = new List<Event>();
         readonly HashSet<LevelGenerator.BotHint> seen = new HashSet<LevelGenerator.BotHint>();
         int scanned;
+        float lastX = float.MinValue;
         bool pressPending;
         float holdUntil = -1f;
         System.Random rng;
@@ -68,6 +71,7 @@ namespace MJArena
             events.Clear();
             seen.Clear();
             scanned = 0;
+            lastX = float.MinValue;
             pressPending = false;
             holdUntil = -1f;
         }
@@ -160,6 +164,10 @@ namespace MJArena
             float x = runner.transform.position.x;
             float v = Mathf.Max(1f, runner.CurrentSpeed);
 
+            // sent back (second life): read the stretch ahead again from scratch
+            if (x < lastX - 2f) { events.Clear(); seen.Clear(); scanned = 0; pressPending = false; holdUntil = -1f; }
+            lastX = x;
+
             // read what's coming up (~40 m ahead)
             var hints = level.Hints;
             int i = Mathf.Max(0, scanned - 8);
@@ -182,8 +190,6 @@ namespace MJArena
             // press when we get there
             int next = -1;
             for (int k = 0; k < events.Count; k++) if (next < 0 || events[k].x < events[next].x) next = k;
-            // SPEED x2 / SLOW: the arcs are the same in space, only time runs faster/slower for us
-            float speedK = runner.Effect == BoxEffect.Fast ? 2f : runner.Effect == BoxEffect.Slow ? 0.5f : 1f;
             if (next >= 0 && x >= events[next].x)
             {
                 var e = events[next];
@@ -195,9 +201,6 @@ namespace MJArena
                 }
                 events.RemoveAt(next);
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
-                hold /= speedK;                                                                    // same arc in space = hold scaled in time
-                if (!e.air && runner.Effect == BoxEffect.HighJumps) hold *= 0.5f;                 // super jump: tap lighter
-                else if (!e.air && runner.Effect == BoxEffect.LowJumps) hold = Mathf.Max(hold, 0.42f);   // tiny jump: hold it all
                 pressPending = true;
                 holdUntil = Time.time + hold;
                 LastPressX = x; LastPressHold = hold; LastPlannedX = e.x;

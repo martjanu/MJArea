@@ -56,6 +56,61 @@ namespace MJArena.Dev
             result(max - y0);
         }
 
+        /// <summary>Spikes on long flat ground with nothing else around.</summary>
+        static bool FlatSpikes(Transform t)
+        {
+            var hz = t.GetComponent<Hazard>();
+            if (hz == null || hz.requires != null) return false;   // button spikes are harmless until armed
+            float gy = TestPilot.GroundY(t.position.x - 1f);
+            if (float.IsNaN(gy) || Mathf.Abs(gy - t.position.y) > 0.05f) return false;
+            for (float dx = -14f; dx <= 4f; dx += 0.5f)
+            {
+                float g2 = TestPilot.GroundY(t.position.x + dx);
+                if (float.IsNaN(g2) || Mathf.Abs(g2 - gy) > 0.05f) return false;   // flat ground, no gap or step
+            }
+            var hits = Physics2D.OverlapBoxAll(new Vector2(t.position.x - 4f, gy + 1.2f), new Vector2(20f, 2f), 0f);
+            foreach (var hcol in hits)
+            {
+                if (hcol.transform.IsChildOf(t)) continue;
+                if (!hcol.isTrigger && hcol.name != "Ground") return false;   // no walls / blocks
+                if (hcol.GetComponentInParent<Hazard>() != null || hcol.GetComponentInParent<MysteryBox>() != null) return false;
+            }
+            return true;
+        }
+
+        /// <summary>A plain pit (2-8 m wide) with flat, empty ground before and after it.</summary>
+        static bool FindPit(float fromX, out float ps, out float pe, out float gy)
+        {
+            ps = pe = gy = 0f;
+            for (float x = fromX; x < fromX + 1500f; x += 0.25f)
+            {
+                float a = TestPilot.GroundY(x - 0.25f);
+                if (float.IsNaN(a) || !float.IsNaN(TestPilot.GroundY(x))) continue;
+                float e = x;
+                while (e < x + 12f && float.IsNaN(TestPilot.GroundY(e))) e += 0.25f;
+                float w = e - x;
+                float b = TestPilot.GroundY(e + 0.3f);
+                if (w < 3.5f || w > 10f || float.IsNaN(b)) continue;
+                bool flat = true;
+                for (float dx = -8f; dx <= -0.5f && flat; dx += 0.5f) { float g = TestPilot.GroundY(x + dx); flat = !float.IsNaN(g) && Mathf.Abs(g - a) < 0.05f; }
+                for (float dx = 0.5f; dx <= 5f && flat; dx += 0.5f) { float g = TestPilot.GroundY(e + dx); flat = !float.IsNaN(g) && Mathf.Abs(g - b) < 0.05f; }
+                if (!flat) continue;
+                bool clear = true;
+                foreach (var c in Physics2D.OverlapBoxAll(new Vector2((x - 8f + e + 5f) * 0.5f, Mathf.Max(a, b) + 2.5f), new Vector2(e + 13f - x, 6f), 0f))
+                {
+                    if (c.name == "Ground") continue;
+                    if (c.GetComponentInParent<RunnerController>() != null || c.GetComponentInParent<MysteryBox>() != null) continue;
+                    clear = false; break;
+                }
+                foreach (var c in Physics2D.OverlapBoxAll(new Vector2((x + e) * 0.5f, a), new Vector2(e - x + 20f, 40f), 0f))
+                    if (c.GetComponentInParent<MovingPlatform>() != null || c.name == "FloatingPlatform") { clear = false; break; }
+                if (!clear) continue;
+                ps = x; pe = e; gy = a;
+                return true;
+            }
+            return false;
+        }
+
         IEnumerator Run()
         {
             float boxChance = G.level.boxChance;
@@ -69,59 +124,11 @@ namespace MJArena.Dev
             float normal = h;
             Check("normal jump", normal > 2f && normal < 3f, "height " + normal.ToString("0.00"));
 
-            // super / tiny jumps
+            // a new box replaces the effect; boxes give no points
             yield return FreshRun();
-            r.ApplyEffect(BoxEffect.HighJumps);
-            yield return JumpHeight(0.45f, v => h = v);
-            Check("super jump ~x2 height", Mathf.Abs(h / normal - 2f) < 0.25f, "height " + h.ToString("0.00") + " (x" + (h / normal).ToString("0.00") + "), jumps left " + r.EffectJumpsLeft);
-
-            yield return FreshRun();
-            r.ApplyEffect(BoxEffect.LowJumps);
-            yield return JumpHeight(0.45f, v => h = v);
-            Check("tiny jump ~x0.5 height", Mathf.Abs(h / normal - 0.5f) < 0.12f, "height " + h.ToString("0.00") + " (x" + (h / normal).ToString("0.00") + "), jumps left " + r.EffectJumpsLeft);
-            yield return JumpHeight(0.45f, v => h = v);
-            yield return JumpHeight(0.45f, v => h = v);
-            yield return JumpHeight(0.45f, v => h = v);
-            Check("tiny jumps end after 3", r.Effect == BoxEffect.None && h > 2f, "4th jump " + h.ToString("0.00") + ", effect " + r.Effect);
-
-            // speed
-            yield return FreshRun();
-            float baseSpeed = r.CurrentSpeed;
-            r.ApplyEffect(BoxEffect.Fast);
-            yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
-            Check("speed x2", Mathf.Abs(r.CurrentSpeed / baseSpeed - 2f) < 0.1f, r.CurrentSpeed.ToString("0.0") + " vs " + baseSpeed.ToString("0.0"));
-            r.ApplyEffect(BoxEffect.Slow);
-            yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
-            Check("slow x0.5 (and it replaced speed)", Mathf.Abs(r.CurrentSpeed / baseSpeed - 0.5f) < 0.06f, r.CurrentSpeed.ToString("0.0") + " vs " + baseSpeed.ToString("0.0"));
-
-            // same arc in space at any speed: full-jump height and length don't change
-            foreach (var eff in new[] { BoxEffect.Fast, BoxEffect.Slow })
-            {
-                yield return FreshRun();
-                r.ApplyEffect(eff);
-                float x0 = 0f, len = 0f;
-                while (!r.IsGrounded) yield return new WaitForFixedUpdate();
-                x0 = r.transform.position.x;
-                yield return JumpHeight(eff == BoxEffect.Fast ? 0.25f : 1f, v => h = v);
-                len = r.transform.position.x - x0;
-                Check((eff == BoxEffect.Fast ? "speed x2" : "slow") + ": full jump same height", Mathf.Abs(h / normal - 1f) < 0.1f, "height " + h.ToString("0.00") + " vs " + normal.ToString("0.00") + ", length " + len.ToString("0.0") + " m");
-            }
-
-            // points: +1, +2, +3, +4, +5, +5 ... per box this run; DOUBLE POINTS doubles that box's points
-            yield return FreshRun();
-            {
-                var got = new System.Collections.Generic.List<int>();
-                foreach (var e in new[] { BoxEffect.Shield, BoxEffect.Fog, BoxEffect.HighJumps, BoxEffect.Slow, BoxEffect.Shield, BoxEffect.Shield })
-                { r.OpenBox(e); got.Add(r.LastBoxPoints); }
-                Check("box points 1,2,3,4,5,5", string.Join(",", got.ConvertAll(i => i.ToString()).ToArray()) == "1,2,3,4,5,5" && r.BonusPoints == 20,
-                    "got " + string.Join(",", got.ConvertAll(i => i.ToString()).ToArray()) + " total " + r.BonusPoints);
-                Check("new box replaces the effect", r.Effect == BoxEffect.Shield, "effect " + r.Effect);
-                r.OpenBox(BoxEffect.DoublePoints);
-                Check("DOUBLE POINTS doubles that box", r.LastBoxPoints == 10 && r.BonusPoints == 30 && r.Effect == BoxEffect.None,
-                    "+" + r.LastBoxPoints + " total " + r.BonusPoints + ", effect " + r.Effect);
-            }
-            yield return FreshRun();
-            Check("points start again next run", r.BonusPoints == 0 && r.BoxesTaken == 0, "bonus " + r.BonusPoints);
+            r.OpenBox(BoxEffect.Fog);
+            r.OpenBox(BoxEffect.Shield);
+            Check("new box replaces the effect", r.Effect == BoxEffect.Shield && r.BoxesTaken == 2, "effect " + r.Effect + ", boxes " + r.BoxesTaken);
 
             // double jump
             yield return FreshRun();
@@ -155,22 +162,7 @@ namespace MJArena.Dev
             foreach (bool shield in new[] { true, false })
             {
                 yield return FreshRun();
-                System.Func<Transform, bool> flatSpikes = t =>
-                {
-                    var hz = t.GetComponent<Hazard>();
-                    if (hz == null || hz.requires != null) return false;   // button spikes are harmless until armed
-                    float gy = TestPilot.GroundY(t.position.x - 1f);
-                    if (float.IsNaN(gy) || Mathf.Abs(gy - t.position.y) > 0.05f) return false;
-                    for (float dx = -6f; dx <= 4f; dx += 0.5f)
-                    {
-                        float g2 = TestPilot.GroundY(t.position.x + dx);
-                        if (float.IsNaN(g2) || Mathf.Abs(g2 - gy) > 0.05f) return false;   // flat ground, no gap or step
-                    }
-                    var hits = Physics2D.OverlapBoxAll(new Vector2(t.position.x, gy + 1.2f), new Vector2(12f, 2f), 0f);
-                    foreach (var hcol in hits) if (!hcol.isTrigger && hcol.name != "Ground") return false;   // no walls / blocks
-                    return true;
-                };
-                var sp = TestPilot.Find("Spikes", 30f, flatSpikes);
+                var sp = TestPilot.Find("Spikes", 30f, FlatSpikes);
                 if (sp == null) { Check("shield vs spikes", false, "no spikes found"); continue; }
                 float end = sp.position.x + 3f;
                 TestPilot.Run(sp.position.x - 6f, TestPilot.GroundY(sp.position.x - 1f), end);
@@ -204,14 +196,121 @@ namespace MJArena.Dev
             {
                 var mk = typeof(LevelGenerator).GetMethod("MakeMysteryBox", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 var box = (MysteryBox)mk.Invoke(G.level, new object[] { new Vector2(r.transform.position.x + 4f, r.transform.position.y) });
-                int bonus0 = r.BonusPoints;
                 BoxEffect got = BoxEffect.None; bool fired = false;
                 System.Action<BoxEffect> h2 = e => { got = e; fired = true; };
                 r.BoxTaken += h2;
                 float t0 = Time.time;
                 while (!fired && Time.time - t0 < 2f) yield return new WaitForFixedUpdate();
                 r.BoxTaken -= h2;
-                Check("running into a box opens it (+1 for the first)", fired && box.TakenBy(r) && r.BonusPoints - bonus0 == (got == BoxEffect.DoublePoints ? 2 : 1), "got " + got + " +" + (r.BonusPoints - bonus0));
+                Check("running into a box opens it", fired && box.TakenBy(r) && r.BoxesTaken == 1, "got " + got);
+            }
+
+            // safety net: run into a pit without jumping -> bounce out and carry on; without it you fall
+            foreach (bool net in new[] { true, true, true, true, true, true, false })
+            {
+                yield return FreshRun();
+                float ps, pe, gy;
+                if (!FindPit(r.transform.position.x + 20f, out ps, out pe, out gy)) { Check("safety net", false, "no plain pit found"); break; }
+                TestPilot.Run(ps - 8f, gy, pe + 6f);
+                if (net) r.ApplyEffect(BoxEffect.SafetyNet);
+                bool saved = false; string why = "";
+                float savedX = 0f, savedY = 0f;
+                System.Action<BoxEffect> sv = e => { saved = true; savedX = r.transform.position.x - ps; savedY = r.transform.position.y - gy; };
+                System.Action<string> dv = e => why = e + " at " + (r.transform.position.x - ps).ToString("0.0") + "/" + (r.transform.position.y - gy).ToString("0.0");
+                r.Saved += sv; r.Died += dv;
+                float t0 = Time.time;
+                while (!r.IsDead && r.transform.position.x < pe + 6f && Time.time - t0 < 5f) yield return new WaitForFixedUpdate();
+                r.Saved -= sv; r.Died -= dv;
+                if (saved) why += " (net at " + savedX.ToString("0.0") + "/" + savedY.ToString("0.0") + ")";
+                bool passed = r.transform.position.x >= pe + 1f && (!r.IsDead || r.transform.position.y > gy);   // out of the pit (a crash further on doesn't count)
+                Check(net ? "safety net: bounce out of a pit" : "no net: the pit kills", passed == net && saved == net,
+                    "pit " + (pe - ps).ToString("0.0") + " m, " + (passed ? "passed" : "died " + why) + ", saved " + saved + ", effect after " + r.Effect);
+            }
+
+            // second life: crash into spikes -> back 10 m, alive, effect gone; the next crash is for real
+            yield return FreshRun();
+            {
+                var sp = TestPilot.Find("Spikes", 30f, FlatSpikes);
+                if (sp == null) Check("second life", false, "no spikes found");
+                else
+                {
+                    TestPilot.Run(sp.position.x - 6f, TestPilot.GroundY(sp.position.x - 1f), sp.position.x + 3f);
+                    r.ApplyEffect(BoxEffect.SecondLife);
+                    bool saved = false; float xHit = 0f, xBack = 0f;
+                    System.Action<BoxEffect> sv = e => { saved = true; xBack = r.transform.position.x; };
+                    r.Saved += sv;
+                    float t0 = Time.time;
+                    while (!saved && !r.IsDead && Time.time - t0 < 3f) { xHit = r.transform.position.x; yield return new WaitForFixedUpdate(); }
+                    r.Saved -= sv;
+                    yield return new WaitForSeconds(0.3f);
+                    bool aliveAfter = !r.IsDead;
+                    Check("second life: back ~10 m, alive", saved && aliveAfter && xHit - xBack > 6f && xHit - xBack < 14f && r.Effect == BoxEffect.None,
+                        "saved " + saved + ", back " + (xHit - xBack).ToString("0.0") + " m, alive " + aliveAfter + ", effect " + r.Effect);
+                    t0 = Time.time;
+                    while (!r.IsDead && Time.time - t0 < 4f) yield return new WaitForFixedUpdate();
+                    Check("second life is used up", r.IsDead, r.IsDead ? "died the 2nd time" : "still alive");
+                }
+            }
+
+            // second life also catches a fall into a pit
+            yield return FreshRun();
+            {
+                float ps, pe, gy;
+                if (!FindPit(r.transform.position.x + 20f, out ps, out pe, out gy)) Check("second life vs pit", false, "no pit");
+                else
+                {
+                    TestPilot.Run(ps - 8f, gy, pe + 6f);
+                    r.ApplyEffect(BoxEffect.SecondLife);
+                    bool saved = false;
+                    System.Action<BoxEffect> sv = e => saved = true;
+                    r.Saved += sv;
+                    float t0 = Time.time;
+                    while (!saved && !r.IsDead && Time.time - t0 < 3f) yield return new WaitForFixedUpdate();
+                    r.Saved -= sv;
+                    yield return new WaitForSeconds(0.2f);
+                    Check("second life vs pit", saved && !r.IsDead && r.transform.position.x < ps, "saved " + saved + ", x " + (r.transform.position.x - ps).ToString("0.0") + " from the pit");
+                }
+            }
+
+            // glide: holding in the air -> falls no faster than the glide speed, stays up much longer
+            {
+                float normalAir = 0f, glideAir = 0f, fastestFall = 0f;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    yield return FreshRun();
+                    if (pass == 1) r.ApplyEffect(BoxEffect.Glide);
+                    while (!r.IsGrounded) yield return new WaitForFixedUpdate();
+                    GameInput.SimulatePress(2.5f);
+                    float t0 = Time.time, fall = 0f;
+                    while (r.IsGrounded && Time.time - t0 < 0.3f) yield return new WaitForFixedUpdate();
+                    while (!r.IsGrounded && !r.IsDead && Time.time - t0 < 3f)
+                    {
+                        fall = Mathf.Max(fall, -r.GetComponent<Rigidbody2D>().linearVelocity.y);
+                        yield return new WaitForFixedUpdate();
+                    }
+                    if (pass == 0) normalAir = Time.time - t0; else { glideAir = Time.time - t0; fastestFall = fall; }
+                }
+                Check("glide: slow fall while holding", fastestFall <= BoxEffects.GlideFallSpeed + 0.3f && glideAir > normalAir + 0.4f,
+                    "air " + normalAir.ToString("0.00") + "s -> " + glideAir.ToString("0.00") + "s, fastest fall " + fastestFall.ToString("0.0") + " m/s");
+            }
+
+            // jump guide: the arc it draws lands where a full jump really lands
+            yield return FreshRun();
+            {
+                r.ApplyEffect(BoxEffect.JumpGuide);
+                while (!r.IsGrounded) yield return new WaitForFixedUpdate();
+                yield return null; yield return null;
+                var pts = new Vector3[64]; bool deadly;
+                int n = r.PredictJump(pts, out deadly);
+                float predicted = n > 1 ? pts[n - 1].x : float.NaN;
+                bool drawn = FindFirstObjectByType<JumpGuide>() != null;
+                GameInput.SimulatePress(0.6f);
+                float t0 = Time.time;
+                while (r.IsGrounded && Time.time - t0 < 0.3f) yield return new WaitForFixedUpdate();
+                while (!r.IsGrounded && !r.IsDead && Time.time - t0 < 2f) yield return new WaitForFixedUpdate();
+                float landed = r.transform.position.x;
+                Check("jump guide: predicted landing = real landing", drawn && !deadly && Mathf.Abs(predicted - landed) < 0.8f,
+                    "drawn " + drawn + ", predicted " + predicted.ToString("0.0") + " vs landed " + landed.ToString("0.0") + ", deadly " + deadly);
             }
 
             // pink orb explodes when tapped (the chain trap is tested in TestSuite too)

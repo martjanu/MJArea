@@ -284,7 +284,7 @@ namespace MJArena.Net
                 var e = entries[i];
                 bool same = i > 0 && Mathf.Abs(e.score - entries[i - 1].score) < SameMomentDistance;
                 if (!same) place = i;
-                int pts = MatchState.PointsFor(place, n) + e.p.Runner.BonusPoints;   // + mystery box points
+                int pts = MatchState.PointsFor(place, n);
                 e.p.RunPlace = place + 1;
                 e.p.RunPoints = pts;
                 e.p.Total += pts;

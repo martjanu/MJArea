@@ -26,8 +26,9 @@ namespace MJArena.Net
         [Networked] public NetworkBool Flipped { get; set; }
         /// <summary>Last one standing who ran past the furthest crash: won the run and stopped.</summary>
         [Networked] public NetworkBool Outran { get; set; }
-        /// <summary>Extra points from mystery boxes this run.</summary>
-        [Networked] public int Bonus { get; set; }
+        /// <summary>Mystery box effect right now (BoxEffect) and how much of it is left (0..1) - for the badge over the ghost.</summary>
+        [Networked] public byte EffectId { get; set; }
+        [Networked] public float EffectLeft { get; set; }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
         [Networked] public int SwitchCount { get; set; }
@@ -99,8 +100,11 @@ namespace MJArena.Net
             }
         }
 
+        EffectBadge badge;
+
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (badge != null) Destroy(badge.gameObject);
             All.Remove(this);
             if (Local == this) Local = null;
         }
@@ -113,7 +117,8 @@ namespace MJArena.Net
             Grounded = localRunner.IsGrounded;
             Speed = localRunner.CurrentSpeed;
             Flipped = localRunner.GravityDir < 0f;
-            Bonus = localRunner.BonusPoints;
+            EffectId = (byte)(localRunner.IsRunning && !localRunner.IsDead ? localRunner.Effect : BoxEffect.None);
+            EffectLeft = localRunner.EffectFraction;
         }
 
         public override void Render()
@@ -137,6 +142,11 @@ namespace MJArena.Net
             var sc = ghost.transform.localScale;
             float wantY = Mathf.Abs(sc.y) * (Flipped ? -1f : 1f);
             if (!Mathf.Approximately(sc.y, wantY)) ghost.transform.localScale = new Vector3(sc.x, wantY, sc.z);
+
+            // the box effect this player has right now, over its head
+            bool badgeOn = show && !Dead && Running && EffectId != 0;
+            if (badgeOn && badge == null) badge = EffectBadge.Create(ghost.transform);
+            if (badge != null) badge.Show(badgeOn ? (BoxEffect)EffectId : BoxEffect.None, EffectLeft, Flipped);
 
             if (Dead && !ghostShattered)
             {
@@ -162,7 +172,8 @@ namespace MJArena.Net
             Running = false;
             Flipped = false;
             Outran = false;
-            Bonus = 0;
+            EffectId = 0;
+            EffectLeft = 0f;
             SwitchCount = 0;
             if (localRunner != null) transform.position = localRunner.transform.position;
         }

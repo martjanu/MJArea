@@ -205,7 +205,6 @@ namespace MJArena.Net
                 if (!sameAsPrevious) place = i;
 
                 int pts = e.score < 0f ? 0 : PointsFor(place, n);
-                if (e.score >= 0f) { var bnp = NetPlayer.Find(e.player); if (bnp != null && bnp.RunId == RunNumber) pts += bnp.Bonus; }   // mystery box points
                 RunPlaces.Set(e.player, place + 1);
                 RunPoints.Set(e.player, pts);
                 int total;

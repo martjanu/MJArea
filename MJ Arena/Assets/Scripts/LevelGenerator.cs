@@ -59,6 +59,8 @@ namespace MJArena
 
         public int CurrentSeed { get; private set; }
         public float KillY { get { return baseGroundY + minLevel - 7f; } }
+        /// <summary>Safety net (box) catches a runner whose centre falls below this: lower than any ground.</summary>
+        public float NetY { get { return baseGroundY + minLevel - 2.2f; } }
         /// <summary>Upside-down runners die above this.</summary>
         public float KillTopY { get { return baseGroundY + maxLevel + 16f; } }
 

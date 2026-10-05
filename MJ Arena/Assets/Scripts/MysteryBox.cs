@@ -3,40 +3,47 @@ using UnityEngine;
 
 namespace MJArena
 {
-    /// <summary>What a mystery box gave you besides its points. Only one effect at a time: a new box replaces
-    /// the old one. Points always come: +1 for the first box of the run, +2 for the second ... up to +5 each.</summary>
-    public enum BoxEffect { None, DoublePoints, Fast, Slow, HighJumps, LowJumps, Shield, DoubleJump, Fog, Teleport }
+    /// <summary>What a mystery box gave you. Boxes give no points - only a (mostly helpful) effect.
+    /// One effect at a time: a new box replaces the old one.</summary>
+    public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SafetyNet, SecondLife, Glide, JumpGuide }
 
     public static class BoxEffects
     {
         public static readonly BoxEffect[] All =
         {
-            BoxEffect.DoublePoints, BoxEffect.Fast, BoxEffect.Slow, BoxEffect.HighJumps, BoxEffect.LowJumps,
-            BoxEffect.Shield, BoxEffect.DoubleJump, BoxEffect.Fog, BoxEffect.Teleport
+            BoxEffect.Shield, BoxEffect.DoubleJump, BoxEffect.Fog, BoxEffect.Teleport,
+            BoxEffect.SafetyNet, BoxEffect.SecondLife, BoxEffect.Glide, BoxEffect.JumpGuide
         };
 
-        public const float FastSeconds = 5f, SlowSeconds = 5f, DoubleJumpSeconds = 8f, FogSeconds = 5f;
-        public const int JumpCount = 3;
+        /// <summary>Every effect lasts this long (or until it's used up / the next box).</summary>
+        public const float EffectSeconds = 30f;
         public const float TeleportMeters = 25f;
-        public const int MaxBoxPoints = 5;
+        /// <summary>Second life: you come back this far behind where you crashed.</summary>
+        public const float SecondLifeBack = 10f;
+        /// <summary>Glide: the slowest you fall while holding the button.</summary>
+        public const float GlideFallSpeed = 2.2f;
 
-        /// <summary>Points for the n-th box of a run (1-based): 1, 2, 3, 4, 5, 5, 5...</summary>
-        public static int PointsFor(int nth) { return Mathf.Clamp(nth, 1, MaxBoxPoints); }
+        /// <summary>A random box effect, except the given one (e.g. TELEPORT when there's nowhere to land).</summary>
+        public static BoxEffect RandomExcept(BoxEffect not)
+        {
+            BoxEffect e;
+            do e = All[Random.Range(0, All.Length)]; while (e == not);
+            return e;
+        }
 
         /// <summary>Short message shown when you get it.</summary>
         public static string Title(BoxEffect e)
         {
             switch (e)
             {
-                case BoxEffect.DoublePoints: return "DOUBLE POINTS";
-                case BoxEffect.Fast: return "SPEED x2";
-                case BoxEffect.Slow: return "SLOW MOTION";
-                case BoxEffect.HighJumps: return "3 SUPER JUMPS";
-                case BoxEffect.LowJumps: return "3 TINY JUMPS";
                 case BoxEffect.Shield: return "SHIELD";
                 case BoxEffect.DoubleJump: return "DOUBLE JUMP";
                 case BoxEffect.Fog: return "FOG";
                 case BoxEffect.Teleport: return "TELEPORT +25 m";
+                case BoxEffect.SafetyNet: return "SAFETY NET";
+                case BoxEffect.SecondLife: return "SECOND LIFE";
+                case BoxEffect.Glide: return "GLIDE";
+                case BoxEffect.JumpGuide: return "JUMP GUIDE";
             }
             return "";
         }
@@ -46,15 +53,14 @@ namespace MJArena
         {
             switch (e)
             {
-                case BoxEffect.DoublePoints: return "This box's points are doubled";
-                case BoxEffect.Fast: return "Everything twice as fast for 5 seconds";
-                case BoxEffect.Slow: return "Slow motion for 5 seconds - more time to react";
-                case BoxEffect.HighJumps: return "Your next 3 jumps go twice as high";
-                case BoxEffect.LowJumps: return "Your next 3 jumps are half as high";
-                case BoxEffect.Shield: return "Survives one hit by spikes, saws or a door";
-                case BoxEffect.DoubleJump: return "Tap again in the air - for 8 seconds";
-                case BoxEffect.Fog: return "You can't see far for 5 seconds";
+                case BoxEffect.Shield: return "Survives one hit by spikes, saws or a door - 30 seconds";
+                case BoxEffect.DoubleJump: return "Tap again in the air - for 30 seconds";
+                case BoxEffect.Fog: return "You can't see far for 30 seconds";
                 case BoxEffect.Teleport: return "Jumped 25 m ahead";
+                case BoxEffect.SafetyNet: return "Fall into a pit and bounce back out - 30 seconds";
+                case BoxEffect.SecondLife: return "Crash and come back 10 m behind - 30 seconds";
+                case BoxEffect.Glide: return "Hold in the air to float down - for 30 seconds";
+                case BoxEffect.JumpGuide: return "Shows where a full jump lands - for 30 seconds";
             }
             return "";
         }
@@ -63,15 +69,14 @@ namespace MJArena
         {
             switch (e)
             {
-                case BoxEffect.DoublePoints: return new Color(1f, 0.82f, 0.24f);
-                case BoxEffect.Fast: return new Color(0.13f, 0.9f, 1f);
-                case BoxEffect.Slow: return new Color(0.65f, 0.45f, 1f);
-                case BoxEffect.HighJumps: return new Color(0.55f, 1f, 0.3f);
-                case BoxEffect.LowJumps: return new Color(1f, 0.55f, 0.2f);
                 case BoxEffect.Shield: return new Color(0.5f, 0.9f, 1f);
                 case BoxEffect.DoubleJump: return new Color(0.4f, 1f, 0.72f);
                 case BoxEffect.Fog: return new Color(0.82f, 0.84f, 0.95f);
                 case BoxEffect.Teleport: return new Color(1f, 0.4f, 0.9f);
+                case BoxEffect.SafetyNet: return new Color(0.55f, 1f, 0.3f);
+                case BoxEffect.SecondLife: return new Color(1f, 0.36f, 0.42f);
+                case BoxEffect.Glide: return new Color(0.65f, 0.75f, 1f);
+                case BoxEffect.JumpGuide: return new Color(1f, 0.82f, 0.24f);
             }
             return Color.white;
         }
@@ -80,15 +85,14 @@ namespace MJArena
         {
             switch (e)
             {
-                case BoxEffect.DoublePoints: return Sfx.FxPoint;
-                case BoxEffect.Fast: return Sfx.FxFast;
-                case BoxEffect.Slow: return Sfx.FxSlow;
-                case BoxEffect.HighJumps: return Sfx.FxHigh;
-                case BoxEffect.LowJumps: return Sfx.FxLow;
                 case BoxEffect.Shield: return Sfx.FxShield;
                 case BoxEffect.DoubleJump: return Sfx.FxDouble;
                 case BoxEffect.Fog: return Sfx.FxFog;
                 case BoxEffect.Teleport: return Sfx.FxTeleport;
+                case BoxEffect.SafetyNet: return Sfx.FxNet;
+                case BoxEffect.SecondLife: return Sfx.FxLife;
+                case BoxEffect.Glide: return Sfx.FxGlide;
+                case BoxEffect.JumpGuide: return Sfx.FxGuide;
             }
             return Sfx.Click;
         }

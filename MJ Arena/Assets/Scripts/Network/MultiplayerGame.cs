@@ -454,6 +454,7 @@ namespace MJArena.Net
             if (phase == MatchPhase.Waiting && lastPhase != MatchPhase.Waiting)
             {
                 localRunId = -1;
+                startedRunId = -1;   // a new match restarts at run 1 - without this nobody would start running
                 runner.ResetAt(SpawnPoint);
                 runner.SetHidden(false);
                 level.ResetTrack(0);

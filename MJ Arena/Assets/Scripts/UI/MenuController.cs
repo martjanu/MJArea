@@ -821,9 +821,11 @@ namespace MJArena.UI
         void LayoutResults(float top, int rowCount, bool showMine, bool showButton)
         {
             float bottom = showButton ? 50f : 36f;           // NEXT button or the countdown text
-            float pinned = showMine ? 38f : 0f;
             float rowsHeight = rowCount * 32f;
             float maxHeight = ((RectTransform)resultsCard.parent).rect.height - 16f;
+            // the pinned copy of your row is only needed when the list has to scroll - otherwise you'd see yourself twice
+            if (showMine && top + rowsHeight + 8f + bottom <= maxHeight) showMine = false;
+            float pinned = showMine ? 38f : 0f;
             float height = Mathf.Min(top + rowsHeight + 8f + pinned + bottom, maxHeight);
             resultsCard.sizeDelta = new Vector2(520, height);
             resultsList.offsetMax = new Vector2(-8, -top);
@@ -924,12 +926,22 @@ namespace MJArena.UI
         {
             toastAge = 0f;
             Color c = BoxEffects.ColorOf(e);
-            int pts = boxRunner != null && game.Status != MultiplayerGame.State.Practice ? boxRunner.LastBoxPoints : 0;   // no points in practice
-            toastTitle.text = (pts > 0 ? "+" + pts + "   " : "") + BoxEffects.Title(e);
+            toastTitle.text = BoxEffects.Title(e);
             toastTitle.color = c;
             foreach (var sh in toastTitle.GetComponents<Shadow>()) sh.effectColor = NeonUI.Alpha(c, 0.25f);   // glow in the effect's colour
             toastHint.text = BoxEffects.Hint(e);
             if (e == BoxEffect.Fog) fogAge = 0f;
+        }
+
+        /// <summary>SAFETY NET / SECOND LIFE just saved you.</summary>
+        void OnSaved(BoxEffect e)
+        {
+            toastAge = 0f;
+            Color c = BoxEffects.ColorOf(e);
+            toastTitle.text = e == BoxEffect.SafetyNet ? "SAVED BY THE NET!" : "SECOND LIFE!";
+            toastTitle.color = c;
+            foreach (var sh in toastTitle.GetComponents<Shadow>()) sh.effectColor = NeonUI.Alpha(c, 0.25f);
+            toastHint.text = e == BoxEffect.SafetyNet ? "Bounced back out of the pit" : "Back 10 m - keep going";
         }
 
         void UpdateBoxHud()
@@ -938,9 +950,9 @@ namespace MJArena.UI
             var r = game.runner;
             if (r != boxRunner)
             {
-                if (boxRunner != null) boxRunner.BoxTaken -= OnBoxTaken;
+                if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; }
                 boxRunner = r;
-                if (r != null) r.BoxTaken += OnBoxTaken;
+                if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; }
             }
             bool inRun = game.Status == MultiplayerGame.State.Practice || game.Status == MultiplayerGame.State.BotMatch
                          || game.Status == MultiplayerGame.State.InRoom;
@@ -952,23 +964,20 @@ namespace MJArena.UI
             {
                 switch (r.Effect)
                 {
-                    case BoxEffect.Fast: status = "SPEED x2  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
-                    case BoxEffect.Slow: status = "SLOW MOTION  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
-                    case BoxEffect.HighJumps: status = "SUPER JUMPS  x" + r.EffectJumpsLeft; break;
-                    case BoxEffect.LowJumps: status = "TINY JUMPS  x" + r.EffectJumpsLeft; break;
-                    case BoxEffect.Shield: status = "SHIELD"; break;
-                    case BoxEffect.DoubleJump: status = "DOUBLE JUMP  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
-                    case BoxEffect.Fog: status = "FOG  " + r.EffectSecondsLeft.ToString("0.0") + "s"; break;
+                    case BoxEffect.None:
+                    case BoxEffect.Teleport: break;
+                    default:
+                        string name = r.Effect == BoxEffect.Glide && r.Gliding ? "GLIDING" : BoxEffects.Title(r.Effect);
+                        status = name + "  " + r.EffectSecondsLeft.ToString("0.0") + "s";
+                        break;
                 }
-                if (game.Status != MultiplayerGame.State.Practice && r.BonusPoints > 0)
-                    status += (status.Length > 0 ? "   " : "") + "+" + r.BonusPoints + " PT";
             }
             bool showStatus = status.Length > 0;
             if (effectLabel.gameObject.activeSelf != showStatus) effectLabel.gameObject.SetActive(showStatus);
             if (showStatus)
             {
                 effectLabel.text = status;
-                effectLabel.color = r.Effect != BoxEffect.None ? BoxEffects.ColorOf(r.Effect) : BoxEffects.ColorOf(BoxEffect.DoublePoints);
+                effectLabel.color = BoxEffects.ColorOf(r.Effect);
             }
 
             // what you just got (bottom of the screen)
