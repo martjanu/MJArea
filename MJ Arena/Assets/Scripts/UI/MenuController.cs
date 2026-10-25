@@ -73,6 +73,8 @@ namespace MJArena.UI
             public RectTransform box, filled, empty, avatar;
             public Text name, status;
             public Button kick;
+            public Button addBots;
+            public Text waiting;
             public PlayerRef player;
         }
 
@@ -707,13 +709,20 @@ namespace MJArena.UI
                 slot.kick.onClick.AddListener(() =>
                 {
                     var target = NetPlayer.Find(captured.player);
-                    if (target != null) target.RPC_Kick();
+                    if (target == null) return;
+                    if (target.IsBot) game.RemoveBot(target);   // bots live on the host: just remove them
+                    else target.RPC_Kick();
                 });
 
                 slot.empty = NeonUI.Node("Empty", slot.box);
                 NeonUI.Stretch(slot.empty);
-                var waiting = NeonUI.Label(slot.empty, "Waiting for player...", NeonUI.Body, 14, NeonUI.Muted, TextAnchor.MiddleCenter);
-                NeonUI.Stretch(waiting.rectTransform);
+                slot.waiting = NeonUI.Label(slot.empty, "Waiting for player...", NeonUI.Body, 14, NeonUI.Muted, TextAnchor.MiddleCenter);
+                NeonUI.Stretch(slot.waiting.rectTransform);
+                // host only, in the first empty slot: fill the rest of the room with bots
+                slot.addBots = NeonUI.Button(slot.empty, "+ ADD BOTS", ButtonStyle.Secondary, 15,
+                    NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(170, 40));
+                slot.addBots.onClick.AddListener(() => game.AddBots());
+                slot.addBots.gameObject.SetActive(false);
                 slots[i] = slot;
             }
 
@@ -933,6 +942,17 @@ namespace MJArena.UI
             if (e == BoxEffect.Fog) fogAge = 0f;
         }
 
+        /// <summary>You crossed the finish line.</summary>
+        void OnCrossed()
+        {
+            toastAge = 0f;
+            Color c = new Color(1f, 0.82f, 0.24f);
+            toastTitle.text = "FINISH!";
+            toastTitle.color = c;
+            foreach (var sh in toastTitle.GetComponents<Shadow>()) sh.effectColor = NeonUI.Alpha(c, 0.25f);
+            toastHint.text = "3 km - you made it to the line";
+        }
+
         /// <summary>SECOND LIFE just saved you.</summary>
         void OnSaved(BoxEffect e)
         {
@@ -950,9 +970,9 @@ namespace MJArena.UI
             var r = game.runner;
             if (r != boxRunner)
             {
-                if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; }
+                if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; }
                 boxRunner = r;
-                if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; }
+                if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; }
             }
             bool inRun = game.Status == MultiplayerGame.State.Practice || game.Status == MultiplayerGame.State.BotMatch
                          || game.Status == MultiplayerGame.State.InRoom;
@@ -1236,6 +1256,9 @@ namespace MJArena.UI
                 if (!filled)
                 {
                     NeonUI.SetBoxColors(slot.box, NeonUI.Alpha(NeonUI.Surface, 0.5f), NeonUI.Alpha(NeonUI.Border, 0.6f), 0f);
+                    bool showAdd = iAmHost && i == players.Count && ms.Phase == MatchPhase.Waiting;
+                    if (slot.addBots.gameObject.activeSelf != showAdd) slot.addBots.gameObject.SetActive(showAdd);
+                    if (slot.waiting.gameObject.activeSelf == showAdd) slot.waiting.gameObject.SetActive(!showAdd);
                     continue;
                 }
 
@@ -1244,8 +1267,8 @@ namespace MJArena.UI
                 bool isHost = ms != null && np.Owner == ms.Host;
                 slot.player = np.Owner;
                 slot.name.text = game.DisplayName(np.Owner) + (isMe ? " (you)" : "");
-                Color statusColor = isHost ? NeonUI.Yellow : (np.Ready ? NeonUI.Cyan : NeonUI.Muted);
-                slot.status.text = isHost ? "HOST" : (np.Ready ? "READY" : "NOT READY");
+                Color statusColor = isHost ? NeonUI.Yellow : (np.IsBot ? NeonUI.Magenta : (np.Ready ? NeonUI.Cyan : NeonUI.Muted));
+                slot.status.text = isHost ? "HOST" : (np.IsBot ? "BOT" : (np.Ready ? "READY" : "NOT READY"));
                 slot.status.color = statusColor;
                 Tint(slot.avatar, isMe ? NeonUI.Cyan : np.PlayerColor);
                 NeonUI.SetBoxColors(slot.box, NeonUI.Surface, (np.Ready && !isHost) ? NeonUI.Alpha(NeonUI.Cyan, 0.6f) : NeonUI.Border, 0f);
@@ -1291,7 +1314,7 @@ namespace MJArena.UI
         // solo practice
         // =====================================================================
 
-        Text practiceDistance, practiceBest, practiceCountdown, crashDistance, crashBest, practiceNameTag;
+        Text practiceDistance, practiceBest, practiceCountdown, crashDistance, crashBest, practiceNameTag, crashTitle;
         RectTransform practiceCountdownRoot, crashCard;
 
         void BuildPractice()
@@ -1325,9 +1348,9 @@ namespace MJArena.UI
 
             crashCard = NeonUI.Box(s, "Crashed", NeonUI.Alpha(NeonUI.Surface, 0.94f), NeonUI.Magenta, 0.2f);
             NeonUI.Place(crashCard, NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(380, 230));
-            var title = NeonUI.Label(crashCard, "CRASHED", NeonUI.Display, 26, NeonUI.Magenta, TextAnchor.MiddleCenter,
+            crashTitle = NeonUI.Label(crashCard, "CRASHED", NeonUI.Display, 26, NeonUI.Magenta, TextAnchor.MiddleCenter,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -18), new Vector2(340, 32));
-            Glow(title, NeonUI.Magenta);
+            Glow(crashTitle, NeonUI.Magenta);
             crashDistance = NeonUI.Label(crashCard, "", NeonUI.Display, 44, Color.white, TextAnchor.MiddleCenter,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -56), new Vector2(340, 54));
             crashBest = NeonUI.Label(crashCard, "", NeonUI.Display, 16, NeonUI.Muted, TextAnchor.MiddleCenter,
@@ -1363,6 +1386,9 @@ namespace MJArena.UI
             if (crashed)
             {
                 crashDistance.text = Mathf.FloorToInt(game.PracticeDistance) + " m";
+                bool fin = game.runner != null && game.runner.Finished;
+                crashTitle.text = fin ? "FINISH!" : "CRASHED";
+                crashTitle.color = fin ? NeonUI.Yellow : NeonUI.Magenta;
                 crashBest.text = game.PracticeNewBest ? "NEW BEST!" : "BEST " + Mathf.FloorToInt(game.PracticeBest) + " m";
                 crashBest.color = game.PracticeNewBest ? NeonUI.Yellow : NeonUI.Muted;
                 if (EnterPressed()) game.RestartPractice();

@@ -21,6 +21,8 @@ namespace MJArena.Net
             public int Total, RunPoints, RunPlace;
             public bool Ran, Dead;
             public float DeathDistance;
+            public int FinishOrder;   // 1 = crossed the finish line first, 0 = didn't
+            public float FinishTime;
             public float StartDelay;
             public bool Started;
         }
@@ -37,7 +39,7 @@ namespace MJArena.Net
         public static bool SimRunUntilAllDead;
         public const string BotsKey = "MJArena.BotCount", RunsKey = "MJArena.BotRuns", DiffKey = "MJArena.BotDifficulty";
 
-        static readonly string[] Names =
+        public static readonly string[] Names =
         {
             "Tomas", "Eva", "Rokas", "Lina", "Matas", "Ema", "Lukas", "Gabija", "Jonas", "Ieva",
             "Paulius", "Greta", "Dovydas", "Kotryna", "Marius", "Agne", "Nojus", "Ruta", "Simas", "Austeja",
@@ -124,7 +126,7 @@ namespace MJArena.Net
         static readonly Color NeonUI_Cyan = new Color(0.13f, 0.9f, 1f);
 
         /// <summary>Each bot's personal skill: around 1, a few clearly better or worse (lower = fewer mistakes).</summary>
-        static float Talent(System.Random rnd)
+        public static float Talent(System.Random rnd)
         {
             double u1 = System.Math.Max(1e-6, rnd.NextDouble()), u2 = rnd.NextDouble();
             double g = System.Math.Sqrt(-2.0 * System.Math.Log(u1)) * System.Math.Cos(2.0 * System.Math.PI * u2);
@@ -157,8 +159,10 @@ namespace MJArena.Net
                 p.RunPoints = 0;
                 p.RunPlace = 0;
                 p.DeathDistance = 0f;
+                p.FinishOrder = 0;
                 if (p.Brain != null) p.Brain.ResetForRun();
             }
+            finishers = 0;
             game.level.ClearInterestRange();
             game.level.ResetTrack(seed);
             game.cameraFollow.target = game.runner.transform;
@@ -167,12 +171,14 @@ namespace MJArena.Net
             phaseEnd = Time.time + countdownSeconds;
         }
 
+        /// <summary>Still running: not crashed and not past the finish line.</summary>
         public int AliveCount
         {
-            get { int n = 0; foreach (var p in Players) if (!p.Dead) n++; return n; }
+            get { int n = 0; foreach (var p in Players) if (!p.Dead && p.FinishOrder == 0) n++; return n; }
         }
+        int finishers;
 
-        public bool Spectating { get { return Me.Dead && CurrentPhase == Phase.Running; } }
+        public bool Spectating { get { return (Me.Dead || Me.FinishOrder > 0) && CurrentPhase == Phase.Running; } }
 
         float runStartTime;
 
@@ -202,8 +208,11 @@ namespace MJArena.Net
                 case Phase.Running:
                     StartDueRunners();
                     foreach (var p in Players)
+                    {
                         if (!p.Dead && p.Runner.IsDead) { p.Dead = true; p.DeathDistance = Mathf.Max(0f, p.Runner.Distance); }
-                    if (AliveCount == 0 || (Players.Count >= 2 && !SimRunUntilAllDead && LastOneOutran()))
+                        if (p.FinishOrder == 0 && p.Runner.Finished) { p.FinishOrder = ++finishers; p.FinishTime = Time.time; }
+                    }
+                    if (AliveCount == 0 || (Players.Count >= 2 && !SimRunUntilAllDead && finishers == 0 && LastOneOutran()))
                     {
                         if (!SimRunUntilAllDead) SetSpeed(1f);
                         Watched = null;
@@ -213,7 +222,7 @@ namespace MJArena.Net
                         break;
                     }
                     UpdateCameraAndTrack();
-                    if (!SimRunUntilAllDead) SetSpeed(Me.Dead ? SpectateSpeed : 1f);
+                    if (!SimRunUntilAllDead) SetSpeed(Me.Dead || Me.FinishOrder > 0 ? SpectateSpeed : 1f);
                     break;
 
                 case Phase.RunResults:
@@ -233,8 +242,8 @@ namespace MJArena.Net
             float best = 0f;
             foreach (var p in Players)
             {
-                if (!p.Dead) { alive++; last = p; }
-                else best = Mathf.Max(best, p.DeathDistance);
+                if (!p.Dead && p.FinishOrder == 0) { alive++; last = p; }
+                else if (p.Dead) best = Mathf.Max(best, p.DeathDistance);
             }
             game.ChaseTarget = alive == 1 ? best : -1f;
             game.ShowChaseLine(game.ChaseTarget);
@@ -262,11 +271,11 @@ namespace MJArena.Net
             if (leader != null) game.level.SetInterestRange(Mathf.Max(lo, hi - 400f), hi);
 
             // spectating: lock onto one bot (the leader at first); tap / click = the next one by distance
-            if (Me.Dead)
+            if (Me.Dead || Me.FinishOrder > 0)
             {
                 if (spectateSince < 0f) spectateSince = Time.time;
                 spectateList.Clear();
-                foreach (var p in Players) if (!p.Dead && p.IsBot) spectateList.Add(p);
+                foreach (var p in Players) if (!p.Dead && p.FinishOrder == 0 && p.IsBot) spectateList.Add(p);
                 spectateList.Sort((a, b) => b.Runner.Distance.CompareTo(a.Runner.Distance));
                 if (spectateList.Count > 0)
                 {
@@ -278,7 +287,7 @@ namespace MJArena.Net
                 else Watched = null;
             }
             else { Watched = null; spectateSince = -1f; }
-            Transform target = !Me.Dead ? game.runner.transform : (Watched != null ? Watched.Runner.transform : game.cameraFollow.target);
+            Transform target = !(Me.Dead || Me.FinishOrder > 0) ? game.runner.transform : (Watched != null ? Watched.Runner.transform : game.runner.transform);
             if (game.cameraFollow.target != target)
             {
                 game.cameraFollow.target = target;
@@ -293,8 +302,8 @@ namespace MJArena.Net
             var entries = new List<Entry>();
             foreach (var p in Players)
             {
-                float score = p.Dead ? p.DeathDistance : float.MaxValue;   // last one standing
-                if (!p.Dead) p.Runner.Freeze();
+                float score = p.FinishOrder > 0 ? 1e9f - p.FinishTime : (p.Dead ? p.DeathDistance : 1e8f);   // finishers by time, then the last one standing, then by crash distance
+                if (!p.Dead && p.FinishOrder == 0) p.Runner.Freeze();
                 entries.Add(new Entry { p = p, score = score });
             }
             entries.Sort((a, b) => b.score.CompareTo(a.score));
@@ -303,7 +312,7 @@ namespace MJArena.Net
             for (int i = 0; i < n; i++)
             {
                 var e = entries[i];
-                bool same = i > 0 && Mathf.Abs(e.score - entries[i - 1].score) < SameMomentDistance;
+                bool same = i > 0 && Mathf.Abs(e.score - entries[i - 1].score) < SameMomentDistance;   // crashes within 0.15 m, or crossings within 0.15 s
                 if (!same) place = i;
                 int pts = MatchState.PointsFor(place, n);
                 e.p.RunPlace = place + 1;

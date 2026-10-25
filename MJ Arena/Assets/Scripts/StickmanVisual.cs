@@ -78,6 +78,9 @@ namespace MJArena
             running = isRunning;
         }
 
+        /// <summary>Victory dance (after crossing the finish line).</summary>
+        public bool Dancing { get; set; }
+
         void LateUpdate()
         {
             if (shattered) return;
@@ -97,7 +100,17 @@ namespace MJArena
             head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR));
 
             float tB, kB, tF, kF, aB, eB, aF, eF;
-            if (!running)
+            if (Dancing)
+            {
+                // arms up and waving, feet stepping side to side
+                phase += dt * Mathf.PI * 2f * 1.6f;
+                float s = Mathf.Sin(phase), c = Mathf.Cos(phase);
+                tF = 0.25f + s * 0.25f; kF = Mathf.Max(0f, s) * 0.9f;
+                tB = -0.25f + s * 0.25f; kB = Mathf.Max(0f, -s) * 0.9f;
+                aF = 2.6f + c * 0.35f; eF = -0.9f - c * 0.5f;
+                aB = -2.6f + c * 0.35f; eB = 0.9f - c * 0.5f;
+            }
+            else if (!running)
             {
                 tB = -0.12f; kB = 0f; tF = 0.12f; kF = 0f;
                 aB = -0.15f; eB = 0.2f; aF = 0.15f; eF = 0.2f;

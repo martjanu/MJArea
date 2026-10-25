@@ -28,6 +28,18 @@ namespace MJArena.Net
         [Networked] public NetworkBool Outran { get; set; }
         /// <summary>Mystery box effect right now (BoxEffect) and how much of it is left (0..1) - for the badge over the ghost.</summary>
         [Networked] public byte EffectId { get; set; }
+        /// <summary>Bots added by the host: 1, 2, 3... (0 = a real player). The host runs them like bot-match bots.</summary>
+        [Networked] public int BotId { get; set; }
+        public bool IsBot { get { return BotId != 0; } }
+        /// <summary>Fake PlayerRefs for bots, so match rules can key on them like on real players.</summary>
+        public const int BotRefBase = 1000;
+        public static PlayerRef BotRef(int botId) { return PlayerRef.FromEncoded(BotRefBase + botId); }
+        public static bool IsBotRef(PlayerRef p) { return p.RawEncoded >= BotRefBase; }
+        BotBrain botBrain;
+        float botStartAt = -1f;
+        /// <summary>Tick when this player crossed the finish line (0 = not yet). Earlier tick = better place.</summary>
+        [Networked] public int FinishTick { get; set; }
+        public bool Finished { get { return FinishTick != 0; } }
         [Networked] public float EffectLeft { get; set; }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
@@ -73,6 +85,8 @@ namespace MJArena.Net
         float deadSince = -1f;
         LineRenderer shieldBubble;
         GameObject ghostIce;
+        bool ghostIceCracked;
+        bool heardFinish;
         byte lastEffect;
         /// <summary>How far behind you (in metres) other players are drawn: base + a bit more per player.
         /// Replaying their real path that far back keeps their jumps on the obstacles.</summary>
@@ -95,7 +109,7 @@ namespace MJArena.Net
             return slot;
         }
 
-        public PlayerRef Owner { get { return Object.StateAuthority; } }
+        public PlayerRef Owner { get { return IsBot ? BotRef(BotId) : Object.StateAuthority; } }
         public string NickText { get { return Nick.ToString(); } }
         public Color PlayerColor { get { return Palette[Mathf.Abs(Owner.PlayerId) % Palette.Length]; } }
 
@@ -110,7 +124,14 @@ namespace MJArena.Net
             All.Add(this);
             if (ghost == null) ghost = GetComponentInChildren<StickmanVisual>(true);
 
-            if (HasStateAuthority)
+            if (HasStateAuthority && IsBot)
+            {
+                // the host runs this bot: its own runner on the host's track, driven by a BotBrain
+                MakeBotRunner();
+                if (ghost != null) ghost.gameObject.SetActive(false);
+                Ready = true;
+            }
+            else if (HasStateAuthority)
             {
                 Local = this;
                 Nick = MultiplayerGame.LocalNick;
@@ -142,8 +163,65 @@ namespace MJArena.Net
             return trail[trail.Count - 1];
         }
 
+        void MakeBotRunner()
+        {
+            var game = MultiplayerGame.Instance;
+            if (game == null || game.runner == null) return;
+            var go = Instantiate(game.runner.gameObject, game.SpawnPoint, Quaternion.identity);
+            go.name = "NetBot " + NickText;
+            localRunner = go.GetComponent<RunnerController>();
+            localRunner.level = game.level;
+            localRunner.isLocalPlayer = false;
+            botBrain = go.AddComponent<BotBrain>();
+            var rnd = new System.Random(BotId * 7919 + 17);
+            botBrain.Setup(localRunner, game.level, BotDifficulty.Normal, BotMatch.Talent(rnd), rnd.Next());
+            var vis = go.GetComponentInChildren<StickmanVisual>();
+            if (vis != null) { vis.SetColor(PlayerColor, ghostGlow, ghostAlpha); vis.SetSortingOffset(-10); }
+            // runners pass through each other
+            foreach (var other in FindObjectsByType<RunnerController>(FindObjectsSortMode.None))
+                if (other != localRunner && other.Collider != null && localRunner.Collider != null)
+                    Physics2D.IgnoreCollision(other.Collider, localRunner.Collider, true);
+            localRunner.ResetAt(game.SpawnPoint);
+            localRunner.SetHidden(true);   // shown when a run starts
+        }
+
+        /// <summary>Host: a new run - put the bot at the start of the (already rebuilt) track.</summary>
+        public void PrepareBotRun(int runId, Vector3 spawn, float startDelay)
+        {
+            if (!HasStateAuthority || !IsBot) return;
+            if (localRunner == null) MakeBotRunner();
+            if (localRunner == null) return;
+            localRunner.ResetAt(spawn);
+            localRunner.SetHidden(false);
+            if (botBrain != null) botBrain.ResetForRun();
+            ResetForRun(runId, false);
+            botStartAt = Time.time + startDelay;
+            botStarted = false;
+        }
+        bool botStarted;
+
+        /// <summary>Host: the countdown is over - the bot sets off (a moment after the humans, like in bot match).</summary>
+        public void BotGo()
+        {
+            if (!HasStateAuthority || !IsBot || localRunner == null || botStarted) return;
+            if (Time.time < botStartAt) return;
+            botStarted = true;
+            localRunner.StartRunning();
+        }
+
+        /// <summary>Host: hide the bot between matches.</summary>
+        public void BotToLobby()
+        {
+            if (!HasStateAuthority || !IsBot || localRunner == null) return;
+            localRunner.ResetAt(MultiplayerGame.Instance != null ? MultiplayerGame.Instance.SpawnPoint : Vector3.zero);
+            localRunner.SetHidden(true);
+            ResetForRun(0, false);
+            Ready = true;
+        }
+
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            if (localRunner != null && IsBot) Destroy(localRunner.gameObject);
             if (badge != null) Destroy(badge.gameObject);
             All.Remove(this);
             if (Local == this) Local = null;
@@ -151,13 +229,24 @@ namespace MJArena.Net
 
         public override void FixedUpdateNetwork()
         {
-            if (!HasStateAuthority || localRunner == null) return;
+            if (!HasStateAuthority) return;
+            if (IsBot && localRunner == null) MakeBotRunner();   // host changed: the new host takes the bot over
+            if (localRunner == null) return;
+            if (IsBot)
+            {
+                // the bot reports its own crash / outrun (a human's runner does this through MultiplayerGame)
+                if (localRunner.IsDead && !Dead) { Dead = true; DeathDistance = Mathf.Max(0f, localRunner.Distance); }
+                var g = MultiplayerGame.Instance;
+                if (g != null && g.ChaseTarget >= 0f && localRunner.IsRunning && !localRunner.IsDead && !Outran
+                    && localRunner.Distance > g.ChaseTarget + MultiplayerGame.OutrunMargin) { localRunner.Freeze(); Outran = true; }
+            }
             transform.position = localRunner.transform.position;
             Running = localRunner.IsRunning;
             Grounded = localRunner.IsGrounded;
             Speed = localRunner.CurrentSpeed;
             Flipped = localRunner.GravityDir < 0f;
             EffectId = (byte)(localRunner.IsRunning && !localRunner.IsDead ? localRunner.Effect : BoxEffect.None);
+            if (localRunner.Finished && FinishTick == 0) FinishTick = Runner.Tick;
             EffectLeft = localRunner.EffectFraction;
         }
 
@@ -196,6 +285,9 @@ namespace MJArena.Net
             bool show = !Hidden;
             if (ghost.gameObject.activeSelf != show) ghost.gameObject.SetActive(show);
             ghost.SetState(shown.grounded, Speed, Running || (Dead && !wreckReached));
+            ghost.Dancing = Finished && !Running && !Dead;
+            if (Finished && !heardFinish) { heardFinish = true; AudioManager.Play(Sfx.Finish, 0.5f); }   // someone crossed the line
+            if (!Finished) heardFinish = false;
             var sc = ghost.transform.localScale;
             float wantY = Mathf.Abs(sc.y) * (shown.flipped ? -1f : 1f);
             if (!Mathf.Approximately(sc.y, wantY)) ghost.transform.localScale = new Vector3(sc.x, wantY, sc.z);
@@ -214,13 +306,25 @@ namespace MJArena.Net
             bool iceOn = show && !Dead && EffectId == (byte)BoxEffect.Freeze && Speed < 0.1f;
             if (iceOn && ghostIce == null)
             {
+                ghostIceCracked = false;
                 ghostIce = new GameObject("Ice");
                 ghostIce.transform.SetParent(ghost.transform, false);
                 var ic = BoxEffects.ColorOf(BoxEffect.Freeze);
                 NeonDraw.Fill(ghostIce.transform, "Fill", new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f), new Color(ic.r, ic.g, ic.b, 0.22f), 5);
                 NeonDraw.Line(ghostIce.transform, "Edge", NeonDraw.Hdr(ic, 1.6f, 0.8f), 0.06f, true, NeonDraw.RectPoints(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f)), 12);
             }
-            if (!iceOn && ghostIce != null) { Destroy(ghostIce); ghostIce = null; }
+            if (iceOn && ghostIce != null && !ghostIceCracked && EffectLeft < 0.25f)
+            {
+                ghostIceCracked = true;   // last second: the crack shows on their block too
+                NeonDraw.Line(ghostIce.transform, "Crack", NeonDraw.Hdr(Color.white, 2.2f, 0.9f), 0.035f, false,
+                    new[] { new Vector3(-0.7f, 0.95f), new Vector3(-0.2f, 0.4f), new Vector3(0.15f, 0.5f), new Vector3(0.1f, -0.2f), new Vector3(0.45f, -0.6f), new Vector3(0.3f, -1.05f) }, 13);
+            }
+            if (!iceOn && ghostIce != null)
+            {
+                // the block broke: shards on the ground where they stood (only when the effect ended, not when they died)
+                if (!Dead && EffectId != (byte)BoxEffect.Freeze) IceShards.Spawn(ghost.transform.position, MultiplayerGame.Instance != null ? MultiplayerGame.Instance.level : null);
+                Destroy(ghostIce); ghostIce = null;
+            }
 
             // the box effect this player has right now, over its head
             bool badgeOn = show && !Dead && Running && EffectId != 0;
@@ -253,6 +357,7 @@ namespace MJArena.Net
             Outran = false;
             EffectId = 0;
             EffectLeft = 0f;
+            FinishTick = 0;
             SwitchCount = 0;
             if (localRunner != null) transform.position = localRunner.transform.position;
         }

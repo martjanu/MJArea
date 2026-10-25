@@ -78,6 +78,7 @@ namespace MJArena.Net
 
         public bool IsPresent(PlayerRef p)
         {
+            if (NetPlayer.IsBotRef(p)) return NetPlayer.Find(p) != null;   // a bot is "present" while the host keeps it
             foreach (var a in Runner.ActivePlayers) if (a == p) return true;
             return false;
         }
@@ -160,7 +161,14 @@ namespace MJArena.Net
             if (!IsPresent(p)) return true;
             var np = NetPlayer.Find(p);
             if (np == null) return true;
-            return np.RunId == RunNumber && np.Dead;
+            return np.RunId == RunNumber && (np.Dead || np.Finished);
+        }
+
+        bool AnyoneFinished()
+        {
+            foreach (var np in NetPlayer.All)
+                if (np != null && np.Object != null && np.Object.IsValid && np.RunId == RunNumber && np.Finished) return true;
+            return false;
         }
 
         void CheckRunEnd()
@@ -173,7 +181,7 @@ namespace MJArena.Net
             if (parts.Count < 2) return;   // alone in the run: go until you crash
             // The last one standing has to outrun the furthest crash; their own client reports
             // when they're past it (NetPlayer.Outran) - or they crash and are ranked by distance.
-            if (alive == 1)
+            if (alive == 1 && !AnyoneFinished())   // once someone has finished, the rest just run to the line (or crash)
             {
                 var np = NetPlayer.Find(last);
                 if (np != null && np.Outran) FinishRun(parts);
@@ -188,9 +196,11 @@ namespace MJArena.Net
             foreach (var p in parts)
             {
                 float score;
-                if (!IsPresent(p) || NetPlayer.Find(p) == null) score = -1f;          // left the game: 0 points
-                else if (!IsOut(p)) score = float.MaxValue;                           // last one standing
-                else score = NetPlayer.Find(p).DeathDistance;
+                var np = NetPlayer.Find(p);
+                if (!IsPresent(p) || np == null) score = -1f;                          // left the game: 0 points
+                else if (np.RunId == RunNumber && np.Finished) score = 1e9f - np.FinishTick;   // crossed the line: by order of crossing
+                else if (!IsOut(p)) score = 1e8f;                                      // last one standing
+                else score = np.DeathDistance;
                 entries.Add(new Entry { player = p, score = score });
             }
             entries.Sort((a, b) => b.score.CompareTo(a.score));
@@ -200,8 +210,11 @@ namespace MJArena.Net
             for (int i = 0; i < n; i++)
             {
                 var e = entries[i];
+                // the same moment: crashes within sameMomentDistance, or finish-line crossings within ~0.15 s
+                bool bothFinished = i > 0 && e.score > 5e8f && entries[i - 1].score > 5e8f;
+                float sameSpan = bothFinished ? sameMomentDistance * Runner.TickRate : sameMomentDistance;
                 bool sameAsPrevious = i > 0 && e.score >= 0f && entries[i - 1].score >= 0f
-                                      && Mathf.Abs(e.score - entries[i - 1].score) < sameMomentDistance;
+                                      && Mathf.Abs(e.score - entries[i - 1].score) < sameSpan;
                 if (!sameAsPrevious) place = i;
 
                 int pts = e.score < 0f ? 0 : PointsFor(place, n);

@@ -48,6 +48,11 @@ namespace MJArena
         public StickmanVisual visual;
 
         public bool IsRunning { get; private set; }
+        /// <summary>Crossed the finish line (3 km). Can't die any more; stops a little further and dances.</summary>
+        public bool Finished { get; private set; }
+        /// <summary>Fired once when this runner crosses the finish line.</summary>
+        public event System.Action Crossed;
+        const float RunOutAfterFinish = 10f;
         public bool IsDead { get; private set; }
         public bool IsGrounded { get; private set; }
         public float CurrentSpeed { get; private set; }
@@ -155,6 +160,8 @@ namespace MJArena
         {
             IsDead = false;
             IsRunning = false;
+            Finished = false;
+            if (visual != null) visual.Dancing = false;
             IsGrounded = false;
             CurrentSpeed = 0f;
             groundedThisStep = false;
@@ -219,6 +226,21 @@ namespace MJArena
             if (visual != null) visual.SetState(IsGrounded, CurrentSpeed, IsRunning);
 
             if (level != null && (transform.position.y < level.KillY || transform.position.y > level.KillTopY)) Die("fell");
+
+            // the finish line: cross it, run out a few metres, stop and celebrate
+            if (IsRunning && level != null && !Finished && Distance >= LevelGenerator.FinishDistance)
+            {
+                Finished = true;
+                Effect = BoxEffect.None; UpdateShieldVisual(); ClearIce();
+                Explosion.Spawn(transform.position, new Color(1f, 0.82f, 0.24f), 2.6f, 0.5f);
+                AudioManager.Play(Sfx.Finish, isLocalPlayer ? 1f : 0.5f);   // everyone hears a finish, yours loudest
+                if (Crossed != null) Crossed();
+            }
+            if (Finished && IsRunning && Distance >= LevelGenerator.FinishDistance + RunOutAfterFinish && IsGrounded)
+            {
+                Freeze();
+                if (visual != null) visual.Dancing = true;
+            }
         }
 
         void FixedUpdate()
@@ -356,7 +378,12 @@ namespace MJArena
             var box = other.GetComponentInParent<MysteryBox>();
             if (box != null)
             {
-                if (box.TryTake(this)) OpenBox(BoxEffects.All[UnityEngine.Random.Range(0, BoxEffects.All.Length)]);
+                if (box.TryTake(this))
+                {
+                    var e = BoxEffects.All[UnityEngine.Random.Range(0, BoxEffects.All.Length)];
+                    if (e == BoxEffect.Teleport && Distance >= LevelGenerator.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport);   // no skipping the finish
+                    OpenBox(e);
+                }
                 return;
             }
 
@@ -454,12 +481,19 @@ namespace MJArena
             {
                 cracked = true;
                 Sound(Sfx.FxCrack);
-                if (ice != null) foreach (var sr in ice.GetComponentsInChildren<SpriteRenderer>()) sr.color = new Color(sr.color.r, sr.color.g, sr.color.b, sr.color.a * 0.6f);
+                if (ice != null)
+                {
+                    foreach (var sr in ice.GetComponentsInChildren<SpriteRenderer>()) sr.color = new Color(sr.color.r, sr.color.g, sr.color.b, sr.color.a * 0.6f);
+                    var cc = NeonDraw.Hdr(Color.white, 2.2f);   // a bright crack across the block
+                    NeonDraw.Line(ice.transform, "Crack", cc, 0.035f, false,
+                        new[] { new Vector3(-0.7f, 0.95f), new Vector3(-0.2f, 0.4f), new Vector3(0.15f, 0.5f), new Vector3(0.1f, -0.2f), new Vector3(0.45f, -0.6f), new Vector3(0.3f, -1.05f) }, 24);
+                }
             }
             if (left <= 0f)
             {
                 Effect = BoxEffect.None;
                 Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Freeze), 2.2f, 0.45f);
+                IceShards.Spawn(transform.position, level);   // the block bursts into shards that stay on the ground
                 Sound(Sfx.FxThaw);
                 ClearIce();
             }
@@ -612,6 +646,7 @@ namespace MJArena
         public void Die(string reason)
         {
             if (IsDead) return;
+            if (Finished && reason != "cap") return;   // past the finish line nothing can hurt you
             if (IsRunning && Effect == BoxEffect.SecondLife && reason != "cap" && Revive()) return;
             ClearIce();
             IsDead = true;

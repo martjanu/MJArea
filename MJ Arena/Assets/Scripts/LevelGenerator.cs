@@ -57,6 +57,14 @@ namespace MJArena
         public Color doorButtonColor = new Color(0.4f, 1f, 0.45f);
         public float lineWidth = 0.08f;
 
+        /// <summary>The run ends here: whoever crosses first wins the run.</summary>
+        public const float FinishDistance = 3000f;
+        /// <summary>From here to the finish the track is flat (boxes still appear).</summary>
+        public const float FlatFromDistance = 2500f;
+        /// <summary>No TELEPORT from boxes this close to the finish.</summary>
+        public const float NoTeleportFrom = 2900f;
+        const float AfterFinish = 60f;
+
         public int CurrentSeed { get; private set; }
         public float KillY { get { return baseGroundY + minLevel - 7f; } }
         /// <summary>Upside-down runners die above this.</summary>
@@ -313,6 +321,21 @@ namespace MJArena
         void BuildNext()
         {
             float sectionStart = cursorX;
+            if (Dist(cursorX) >= FlatFromDistance)
+            {
+                // the home straight: flat ground up to the finish line, then a bit more and nothing
+                if (Dist(cursorX) >= FinishDistance + AfterFinish) { cursorX += 1000f; return; }   // the track ends here
+                float toFinish = XOf(FinishDistance) - cursorX;
+                if (toFinish > 0.5f)
+                {
+                    float len = Mathf.Min(toFinish, 30f);
+                    BuildRun(len, false);
+                    TryPlaceBox(sectionStart, cursorX);
+                    if (XOf(FinishDistance) - cursorX <= 0.5f) MakeFinishLine(XOf(FinishDistance));
+                }
+                else BuildRun(AfterFinish, false);
+                return;
+            }
             BuildSection();
             TryPlaceBox(sectionStart, cursorX);
             sections.Add(new Section { start = sectionStart, end = lastObstacleEnd, speed = SpeedAt(Dist(sectionStart)) });
@@ -369,6 +392,56 @@ namespace MJArena
             }
             if (!float.IsNaN(bestX)) { spot = new Vector3(bestX, GroundTopAt(bestX) + 0.92f, 0f); return true; }
             return false;
+        }
+
+        /// <summary>The finish: a tall black-and-white checkered gate with a "FINISH" banner on top.</summary>
+        void MakeFinishLine(float x)
+        {
+            var go = new GameObject("FinishLine");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(x, GroundTop, 0f);
+            const float sq = 0.5f, gateH = 8f;
+            int cols = 3, rows = Mathf.RoundToInt(gateH / sq);
+            var white = new Color(0.95f, 0.95f, 1f, 0.95f);
+            var black = new Color(0.03f, 0.03f, 0.06f, 0.95f);
+            for (int c = 0; c < cols; c++)
+                for (int r = 0; r < rows; r++)
+                    NeonDraw.Fill(go.transform, "Check", new Vector2((c - (cols - 1) * 0.5f) * sq, sq * 0.5f + r * sq), new Vector2(sq, sq), (c + r) % 2 == 0 ? white : black, 3);
+            var gold = NeonDraw.Hdr(new Color(1f, 0.82f, 0.24f), 2.4f);
+            float hw = cols * sq * 0.5f;
+            NeonDraw.Line(go.transform, "Frame", gold, 0.08f, true, NeonDraw.RectPoints(new Vector2(0f, gateH * 0.5f), new Vector2(cols * sq, gateH)), 8);
+            // poles either side and the banner across the top
+            NeonDraw.Line(go.transform, "PoleL", gold, 0.12f, false, new[] { new Vector3(-hw - 0.3f, 0f, 0f), new Vector3(-hw - 0.3f, gateH + 1.6f, 0f) }, 8);
+            NeonDraw.Line(go.transform, "PoleR", gold, 0.12f, false, new[] { new Vector3(hw + 0.3f, 0f, 0f), new Vector3(hw + 0.3f, gateH + 1.6f, 0f) }, 8);
+            NeonDraw.Fill(go.transform, "Banner", new Vector2(0f, gateH + 1f), new Vector2(cols * sq + 0.6f + 2.4f, 1.1f), new Color(1f, 0.82f, 0.24f, 0.22f), 7);
+            NeonDraw.Line(go.transform, "BannerEdge", gold, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, gateH + 1f), new Vector2(cols * sq + 0.6f + 2.4f, 1.1f)), 8);
+            // "FINISH" written with line strokes on the banner
+            Letters(go.transform, "FINISH", new Vector2(-1.45f, gateH + 0.72f), 0.42f, 0.56f, gold);
+            Track(go, x + 2f);
+        }
+
+        /// <summary>Very small block-letter writer (F I N S H and a few more) for signs on the track.</summary>
+        static void Letters(Transform parent, string text, Vector2 at, float w, float h, Color c)
+        {
+            float x = at.x;
+            foreach (char ch in text)
+            {
+                System.Collections.Generic.List<Vector3[]> strokes = new System.Collections.Generic.List<Vector3[]>();
+                switch (ch)
+                {
+                    case 'F': strokes.Add(new[] { new Vector3(0, 0), new Vector3(0, h), new Vector3(w, h) }); strokes.Add(new[] { new Vector3(0, h * 0.5f), new Vector3(w * 0.8f, h * 0.5f) }); break;
+                    case 'I': strokes.Add(new[] { new Vector3(w * 0.5f, 0), new Vector3(w * 0.5f, h) }); break;
+                    case 'N': strokes.Add(new[] { new Vector3(0, 0), new Vector3(0, h), new Vector3(w, 0), new Vector3(w, h) }); break;
+                    case 'S': strokes.Add(new[] { new Vector3(w, h), new Vector3(0, h), new Vector3(0, h * 0.5f), new Vector3(w, h * 0.5f), new Vector3(w, 0), new Vector3(0, 0) }); break;
+                    case 'H': strokes.Add(new[] { new Vector3(0, 0), new Vector3(0, h) }); strokes.Add(new[] { new Vector3(w, 0), new Vector3(w, h) }); strokes.Add(new[] { new Vector3(0, h * 0.5f), new Vector3(w, h * 0.5f) }); break;
+                }
+                foreach (var st in strokes)
+                {
+                    for (int i = 0; i < st.Length; i++) st[i] += new Vector3(x, at.y, 0f);
+                    NeonDraw.Line(parent, "L", c, 0.06f, false, st, 9);
+                }
+                x += w * (ch == 'I' ? 0.9f : 1.35f);
+            }
         }
 
         /// <summary>Flat ground under cx with nothing solid, dangerous or interactive right around it.</summary>
@@ -448,7 +521,7 @@ namespace MJArena
 
         const float PadTallWall = 4f;      // A: wall height (normal jump max is ~2.5)
         const float PassageHeight = 2.2f;  // B: gap under the hanging wall (runner is 1.8 tall)
-        const float HangTop = 11f;         // B: hanging wall reaches this high (above the pad apex)
+        const float HangTop = 8f;          // B: hanging wall top: above the pad apex (~7 m), but a DOUBLE JUMP at the apex clears it (~9.5 m)
 
         void PadOverWall()
         {

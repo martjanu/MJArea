@@ -202,8 +202,16 @@ namespace MJArena.Net
                 runner.StartRunning();
             }
             // safety: running phase but the runner never started (e.g. it was reset late)
-            if (Practice == PracticePhase.Running && !runner.IsRunning && !runner.IsDead) runner.StartRunning();
+            if (Practice == PracticePhase.Running && !runner.IsRunning && !runner.IsDead && !runner.Finished) runner.StartRunning();
+            // the finish line in practice: a moment of dancing, then the end card (3 km is the best there is)
+            if (Practice == PracticePhase.Running && runner.Finished && !runner.IsRunning)
+            {
+                if (practiceFinishedAt < 0f) practiceFinishedAt = Time.time;
+                else if (Time.time - practiceFinishedAt > 2.5f) { practiceFinishedAt = -1f; OnLocalDied("finish"); }
+            }
+            else practiceFinishedAt = -1f;
         }
+        float practiceFinishedAt = -1f;
 
         // ---------- browsing public rooms ----------
 
@@ -426,7 +434,19 @@ namespace MJArena.Net
             bool participant = ms.IsParticipant(net.LocalPlayer);
 
             if ((phase == MatchPhase.Countdown || phase == MatchPhase.Running) && localRunId != ms.RunNumber)
+            {
                 PrepareRun(ms.RunNumber, ms.Seed, !participant, me);
+                // host: the bots line up at the start too (they set off a moment after the humans)
+                if (ms.HasStateAuthority)
+                {
+                    int k = 0;
+                    foreach (var np in NetPlayer.All)
+                        if (np != null && np.IsBot && np.HasStateAuthority && ms.IsParticipant(np.Owner))
+                            np.PrepareBotRun(ms.RunNumber, SpawnPoint, BotStartGap + (k++) * BotStartSpread);
+                }
+            }
+            if (ms.HasStateAuthority && (phase == MatchPhase.Running || (phase == MatchPhase.Countdown && ms.Timer.Expired(net))))
+                foreach (var np in NetPlayer.All) if (np != null && np.IsBot && np.HasStateAuthority) np.BotGo();
 
             // Start on the countdown's own end tick (the same moment on every machine) instead of
             // waiting for the host's "Running" to arrive over the network - otherwise whoever hears
@@ -453,6 +473,7 @@ namespace MJArena.Net
 
             if (phase == MatchPhase.Waiting && lastPhase != MatchPhase.Waiting)
             {
+                foreach (var np in NetPlayer.All) if (np != null && np.IsBot && np.HasStateAuthority) np.BotToLobby();
                 localRunId = -1;
                 startedRunId = -1;   // a new match restarts at run 1 - without this nobody would start running
                 runner.ResetAt(SpawnPoint);
@@ -470,10 +491,58 @@ namespace MJArena.Net
         }
 
         /// <summary>The host keeps the room list entry up to date (open/closed, host name).</summary>
+        const float BotStartGap = 0.22f, BotStartSpread = 0.04f;   // seconds: bots set off just after the humans
+
+        /// <summary>Host: fill the empty slots of the room with bots (Normal difficulty).</summary>
+        public void AddBots()
+        {
+            var ms = MatchState.Instance;
+            if (net == null || ms == null || !ms.HasStateAuthority || ms.Phase != MatchPhase.Waiting) return;
+            var players = SortedPlayers();
+            int max = RoomMaxPlayers > 0 ? RoomMaxPlayers : MatchState.MaxPlayers;
+            var used = new HashSet<string>();
+            var ids = new HashSet<int>();
+            foreach (var np in players) { used.Add(np.NickText); if (np.IsBot) ids.Add(np.BotId); }
+            var names = new List<string>();
+            foreach (var n in BotMatch.Names) if (!used.Contains(n)) names.Add(n);
+            var rnd = new System.Random();
+            int id = 1;
+            for (int i = players.Count; i < max && names.Count > 0; i++)
+            {
+                while (ids.Contains(id)) id++;
+                ids.Add(id);
+                string name = names[rnd.Next(names.Count)];
+                names.Remove(name);
+                int botId = id;
+                net.Spawn(playerPrefab, SpawnPoint, Quaternion.identity, net.LocalPlayer, (runner, obj) =>
+                {
+                    var np = obj.GetComponent<NetPlayer>();
+                    np.BotId = botId;
+                    np.Nick = name;
+                });
+            }
+        }
+
+        /// <summary>Host: remove one bot from the room.</summary>
+        public void RemoveBot(NetPlayer bot)
+        {
+            if (net == null || bot == null || !bot.IsBot || !bot.HasStateAuthority) return;
+            net.Despawn(bot.Object);
+        }
+
         void HostDuties(MatchState ms)
         {
             if (Time.time < hostDutyTime) return;
             hostDutyTime = Time.time + 1f;
+            // a real player joined a room full of bots: a bot makes room
+            if (ms.Phase == MatchPhase.Waiting)
+            {
+                var players = SortedPlayers();
+                int max = RoomMaxPlayers > 0 ? RoomMaxPlayers : MatchState.MaxPlayers;
+                if (players.Count > max)
+                    for (int i = players.Count - 1; i >= 0 && players.Count > max; i--)
+                        if (players[i].IsBot && players[i].HasStateAuthority) { RemoveBot(players[i]); players.RemoveAt(i); }
+            }
             var info = net.SessionInfo;
             if (info == null || !info.IsValid) return;
             try
@@ -542,6 +611,7 @@ namespace MJArena.Net
                 bool present = np != null && ms.IsPresent(kv.Key);
                 bool thisRun = present && np.RunId == ms.RunNumber;
                 bool dead = !present || (thisRun && np.Dead);
+                if (thisRun && np.Finished) return -1f;   // someone's over the line: no chase, just run to the finish
                 if (!dead) alive++;
                 else if (thisRun) best = Mathf.Max(best, np.DeathDistance);
             }
@@ -576,7 +646,7 @@ namespace MJArena.Net
             get
             {
                 var ms = MatchState.Instance;
-                return ms != null && net != null && (runner.IsDead || !ms.IsParticipant(net.LocalPlayer));
+                return ms != null && net != null && (runner.IsDead || runner.Finished || !ms.IsParticipant(net.LocalPlayer));
             }
         }
 
@@ -625,7 +695,7 @@ namespace MJArena.Net
                 foreach (var np in NetPlayer.All)
                 {
                     if (np == null || np == NetPlayer.Local || np.Object == null || !np.Object.IsValid) continue;
-                    if (np.Dead || np.Hidden || np.RunId != ms.RunNumber) continue;
+                    if (np.Dead || np.Hidden || np.Finished || np.RunId != ms.RunNumber) continue;
                     spectateList.Add(np);
                 }
                 spectateList.Sort((a, b) => b.DisplayPosition.x.CompareTo(a.DisplayPosition.x));   // leader first
