@@ -27,6 +27,7 @@ Mobile (landscape) + Web (itch.io). UI texts in English; talk to the developer (
 - Multiplayer bots: host presses **+ ADD BOTS** in the room; bots are `NetPlayer`s with `BotId` (fake `PlayerRef` 1000+id), run on the host's machine (`MakeBotRunner`), Normal difficulty.
 
 ## Working with the Unity editor (MCP for Unity)
+- The Unity MCP server is declared in `../.mcp.json` (repo root) – Claude Code picks it up automatically (approve it on first start). Unity must be open with the MCP for Unity package running.
 - The developer often has TWO Unity projects open (MJ Arena and MJ3D). **Before every unityMCP call, `set_active_instance "MJ Arena@…"`** and verify `Application.dataPath` ends with `MJArea/MJ Arena/Assets`.
 - After editing `.cs` files call `refresh_unity(compile=request)`, wait ~45 s, re-select the instance, then `read_console(types=error)`. The MCP connection drops during compilation – that is normal.
 - `execute_code` uses the CodeDom compiler (C# 6 only: no `?.`, no `out var`, no string interpolation `$""`). `MJArena.Net.MultiplayerGame.Instance` is null for ~25 s after entering Play mode.
