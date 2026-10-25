@@ -39,6 +39,7 @@ namespace MJArena
         readonly HashSet<LevelGenerator.BotHint> seen = new HashSet<LevelGenerator.BotHint>();
         int scanned;
         float lastX = float.MinValue;
+        bool wasFrozen;
         bool pressPending;
         float holdUntil = -1f;
         System.Random rng;
@@ -161,7 +162,14 @@ namespace MJArena
         public void Think()
         {
             if (runner == null || level == null || !runner.IsRunning || runner.IsDead) return;
+            // frozen in ice: wait; when it breaks, forget the presses we were about to make (they're behind us now)
+            if (runner.IsFrozen) { wasFrozen = true; pressPending = false; holdUntil = -1f; return; }
             float x = runner.transform.position.x;
+            if (wasFrozen)
+            {
+                wasFrozen = false;
+                for (int k = events.Count - 1; k >= 0; k--) if (events[k].x < x + 0.3f) events.RemoveAt(k);
+            }
             float v = Mathf.Max(1f, runner.CurrentSpeed);
 
             // sent back (second life): read the stretch ahead again from scratch

@@ -59,8 +59,6 @@ namespace MJArena
 
         public int CurrentSeed { get; private set; }
         public float KillY { get { return baseGroundY + minLevel - 7f; } }
-        /// <summary>Safety net (box) catches a runner whose centre falls below this: lower than any ground.</summary>
-        public float NetY { get { return baseGroundY + minLevel - 2.2f; } }
         /// <summary>Upside-down runners die above this.</summary>
         public float KillTopY { get { return baseGroundY + maxLevel + 16f; } }
 
@@ -240,6 +238,7 @@ namespace MJArena
             hasRange = false;
             switchId = 0;
             Hints.Clear();
+            sections.Clear();
             nextBoxAt = boxFromDistance;
             pendingDrop = 0f;
             pendingOffset = 0f;
@@ -282,6 +281,9 @@ namespace MJArena
             int guard = 0;
             while (cursorX < hi + buildAhead && guard++ < 40) BuildNext();
 
+            // forget obstacle sections far behind everyone (second life never goes back that far)
+            while (sections.Count > 1 && sections[0].end < lo - cleanupBehind - 60f) sections.RemoveAt(0);
+
             for (int i = pieces.Count - 1; i >= 0; i--)
             {
                 if (pieces[i].go == null) { pieces.RemoveAt(i); continue; }
@@ -313,6 +315,73 @@ namespace MJArena
             float sectionStart = cursorX;
             BuildSection();
             TryPlaceBox(sectionStart, cursorX);
+            sections.Add(new Section { start = sectionStart, end = lastObstacleEnd, speed = SpeedAt(Dist(sectionStart)) });
+        }
+
+        /// <summary>One obstacle (start .. end) followed by its flat run (end .. next start).</summary>
+        struct Section { public float start, end, speed; }
+        readonly List<Section> sections = new List<Section>();
+        float lastObstacleEnd;
+
+        /// <summary>
+        /// Second life: where to come back after dying at deathX - about a second of running before the
+        /// obstacle that killed you, on clear flat ground, so it can be done again (a door: before its button).
+        /// </summary>
+        public bool RespawnSpotFor(float deathX, out Vector3 spot)
+        {
+            spot = Vector3.zero;
+            float v = SpeedAt(Dist(deathX));
+            float obstacleStart, floor;
+            int idx = -1;
+            for (int i = sections.Count - 1; i >= 0; i--) if (sections[i].start <= deathX + 0.5f) { idx = i; break; }
+            if (idx >= 0 && deathX <= sections[idx].end + 1f)
+            {
+                // inside a gadget section (button + door, speed pad + gap, orbs...): back to before the whole thing
+                obstacleStart = sections[idx].start;
+                floor = idx > 0 ? sections[idx - 1].end + 0.3f : obstacleStart - 40f;
+            }
+            else
+            {
+                // on a flat run: walk back to where the clear ground before this obstacle ends
+                float x = deathX;
+                int guard = 0;
+                while (guard++ < 200 && !ClearSpot(x)) x -= 0.25f;         // out of the obstacle
+                if (guard >= 200) return false;
+                obstacleStart = x + 0.25f;
+                floor = obstacleStart - 40f;   // earlier run obstacles are solid, so the walk-back below stops there anyway
+            }
+
+            float want = obstacleStart - v * 1f;
+            if (floor > want) floor = Mathf.Min(floor, obstacleStart - 0.5f);
+            // the clear spot nearest to `want` - a bit further back is fine, closer to the obstacle costs double
+            float bestX = float.NaN, bestCost = float.MaxValue;
+            for (float dx = 0f; dx <= v * 1.5f; dx += 0.25f)
+            {
+                float cx = want - dx;
+                if (cx < floor) break;
+                if (ClearSpot(cx)) { bestX = cx; bestCost = dx; break; }
+            }
+            for (float cx = want + 0.25f; cx <= obstacleStart - 0.5f; cx += 0.25f)
+            {
+                float cost = (cx - want) * 2f;
+                if (cost >= bestCost) break;
+                if (ClearSpot(cx)) { bestX = cx; bestCost = cost; break; }
+            }
+            if (!float.IsNaN(bestX)) { spot = new Vector3(bestX, GroundTopAt(bestX) + 0.92f, 0f); return true; }
+            return false;
+        }
+
+        /// <summary>Flat ground under cx with nothing solid, dangerous or interactive right around it.</summary>
+        bool ClearSpot(float cx)
+        {
+            float top = GroundTopAt(cx);
+            if (float.IsNaN(top)) return false;
+            for (float dx = -0.5f; dx <= 1.5f; dx += 0.5f)
+            {
+                float t2 = GroundTopAt(cx + dx);
+                if (float.IsNaN(t2) || Mathf.Abs(t2 - top) > 0.01f) return false;
+            }
+            return !BlockedAt(new Rect(cx - 0.7f, top + 0.05f, 2.4f, 2.6f));
         }
 
         void BuildSection()
@@ -347,6 +416,7 @@ namespace MJArena
             else if ((roll -= wFloat) < 0f) FloatingPlatforms(d);
             else MovingPlatformGap(d);
 
+            lastObstacleEnd = cursorX;
             float reach = Reach(cursorX, 0f);
             float maxRun = Dist(cursorX) >= 200f ? 1.7f : 2.2f;   // shorter flat runs later on
             float length = Mathf.Max(4f, R(0.9f, maxRun) * reach + Mathf.Lerp(3f, 1f, d));

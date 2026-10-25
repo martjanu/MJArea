@@ -5,23 +5,25 @@ namespace MJArena
 {
     /// <summary>What a mystery box gave you. Boxes give no points - only a (mostly helpful) effect.
     /// One effect at a time: a new box replaces the old one.</summary>
-    public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SafetyNet, SecondLife, Glide, JumpGuide }
+    public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SecondLife, SpeedBoost, Freeze }
 
     public static class BoxEffects
     {
         public static readonly BoxEffect[] All =
         {
-            BoxEffect.Shield, BoxEffect.DoubleJump, BoxEffect.Fog, BoxEffect.Teleport,
-            BoxEffect.SafetyNet, BoxEffect.SecondLife, BoxEffect.Glide, BoxEffect.JumpGuide
+            BoxEffect.Shield, BoxEffect.DoubleJump, BoxEffect.Fog, BoxEffect.Teleport, BoxEffect.SecondLife,
+            BoxEffect.SpeedBoost, BoxEffect.Freeze
         };
 
         /// <summary>Every effect lasts this long (or until it's used up / the next box).</summary>
         public const float EffectSeconds = 30f;
+        /// <summary>SPEED BOOST: run this much faster than the track speed there.</summary>
+        public const float SpeedBoostFactor = 1.2f;
+        /// <summary>FREEZE: stuck in a block of ice this long (cracks a second before the end).</summary>
+        public const float FreezeSeconds = 4f, FreezeCrackAt = 3f;
         public const float TeleportMeters = 25f;
         /// <summary>Second life: you come back this far behind where you crashed.</summary>
         public const float SecondLifeBack = 10f;
-        /// <summary>Glide: the slowest you fall while holding the button.</summary>
-        public const float GlideFallSpeed = 2.2f;
 
         /// <summary>A random box effect, except the given one (e.g. TELEPORT when there's nowhere to land).</summary>
         public static BoxEffect RandomExcept(BoxEffect not)
@@ -40,10 +42,9 @@ namespace MJArena
                 case BoxEffect.DoubleJump: return "DOUBLE JUMP";
                 case BoxEffect.Fog: return "FOG";
                 case BoxEffect.Teleport: return "TELEPORT +25 m";
-                case BoxEffect.SafetyNet: return "SAFETY NET";
                 case BoxEffect.SecondLife: return "SECOND LIFE";
-                case BoxEffect.Glide: return "GLIDE";
-                case BoxEffect.JumpGuide: return "JUMP GUIDE";
+                case BoxEffect.SpeedBoost: return "SPEED BOOST";
+                case BoxEffect.Freeze: return "FROZEN!";
             }
             return "";
         }
@@ -57,10 +58,9 @@ namespace MJArena
                 case BoxEffect.DoubleJump: return "Tap again in the air - for 30 seconds";
                 case BoxEffect.Fog: return "You can't see far for 30 seconds";
                 case BoxEffect.Teleport: return "Jumped 25 m ahead";
-                case BoxEffect.SafetyNet: return "Fall into a pit and bounce back out - 30 seconds";
-                case BoxEffect.SecondLife: return "Crash and come back 10 m behind - 30 seconds";
-                case BoxEffect.Glide: return "Hold in the air to float down - for 30 seconds";
-                case BoxEffect.JumpGuide: return "Shows where a full jump lands - for 30 seconds";
+                case BoxEffect.SecondLife: return "Crash and come back before the obstacle - 30 seconds";
+                case BoxEffect.SpeedBoost: return "20% faster for 30 seconds";
+                case BoxEffect.Freeze: return "Stuck in ice for 4 seconds";
             }
             return "";
         }
@@ -73,10 +73,9 @@ namespace MJArena
                 case BoxEffect.DoubleJump: return new Color(0.4f, 1f, 0.72f);
                 case BoxEffect.Fog: return new Color(0.82f, 0.84f, 0.95f);
                 case BoxEffect.Teleport: return new Color(1f, 0.4f, 0.9f);
-                case BoxEffect.SafetyNet: return new Color(0.55f, 1f, 0.3f);
                 case BoxEffect.SecondLife: return new Color(1f, 0.36f, 0.42f);
-                case BoxEffect.Glide: return new Color(0.65f, 0.75f, 1f);
-                case BoxEffect.JumpGuide: return new Color(1f, 0.82f, 0.24f);
+                case BoxEffect.SpeedBoost: return new Color(0.13f, 0.9f, 1f);
+                case BoxEffect.Freeze: return new Color(0.75f, 0.92f, 1f);
             }
             return Color.white;
         }
@@ -89,10 +88,9 @@ namespace MJArena
                 case BoxEffect.DoubleJump: return Sfx.FxDouble;
                 case BoxEffect.Fog: return Sfx.FxFog;
                 case BoxEffect.Teleport: return Sfx.FxTeleport;
-                case BoxEffect.SafetyNet: return Sfx.FxNet;
                 case BoxEffect.SecondLife: return Sfx.FxLife;
-                case BoxEffect.Glide: return Sfx.FxGlide;
-                case BoxEffect.JumpGuide: return Sfx.FxGuide;
+                case BoxEffect.SpeedBoost: return Sfx.FxBoost;
+                case BoxEffect.Freeze: return Sfx.FxFreeze;
             }
             return Sfx.Click;
         }

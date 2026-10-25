@@ -119,28 +119,26 @@ namespace MJArena
                 case BoxEffect.Fog:
                     for (int k = -1; k <= 1; k++) L(go, c, w, false, Wave(k * 0.11f, 0.2f, 0.035f));
                     break;
-                case BoxEffect.SafetyNet:
-                    L(go, c, w, false, Sag(-0.21f, 0.21f, -0.02f, 0.07f));                           // the springy mat
-                    L(go, c, w * 0.8f, false, P(-0.17f, -0.04f), P(-0.21f, -0.2f));
-                    L(go, c, w * 0.8f, false, P(0.17f, -0.04f), P(0.21f, -0.2f));
-                    L(go, c, w * 0.8f, false, P(0f, -0.02f), P(0f, 0.2f));                          // bounce up arrow
-                    L(go, c, w * 0.8f, false, P(-0.07f, 0.13f), P(0f, 0.2f), P(0.07f, 0.13f));
-                    break;
                 case BoxEffect.SecondLife:
                     L(go, c, w, true, Heart(0.0125f));
                     break;
-                case BoxEffect.Glide:
-                    L(go, c, w, false, Arc(new Vector2(0f, 0.02f), 0.2f, 0f, 180f, 14));           // parachute canopy
-                    L(go, c, w * 0.7f, false, P(-0.2f, 0.02f), P(0f, -0.18f), P(0.2f, 0.02f));
-                    L(go, c, w * 0.7f, false, P(0f, 0.22f), P(0f, -0.18f));
+                case BoxEffect.SpeedBoost:
+                    L(go, c, w, false, P(-0.16f, 0.16f), P(-0.01f, 0f), P(-0.16f, -0.16f));
+                    L(go, c, w, false, P(0.02f, 0.16f), P(0.17f, 0f), P(0.02f, -0.16f));
                     break;
-                case BoxEffect.JumpGuide:
-                    for (int i = 0; i < 6; i++)
+                case BoxEffect.Freeze:
+                    for (int k = 0; k < 3; k++)
                     {
-                        float t = i / 5f, x = Mathf.Lerp(-0.2f, 0.14f, t), y = -0.12f + 0.32f * t * (1f - t) * 1.6f;
-                        L(go, c, 0.05f, true, NeonDraw.CirclePoints(new Vector2(x, y), 0.012f, 5));
+                        float a = k * 60f * Mathf.Deg2Rad, ca = Mathf.Cos(a), sa = Mathf.Sin(a);
+                        L(go, c, w * 0.8f, false, P(-0.2f * ca, -0.2f * sa), P(0.2f * ca, 0.2f * sa));
+                        foreach (float sgn in new[] { 1f, -1f })
+                        {
+                            // little branches near each tip
+                            float bx = 0.12f * ca * sgn, by = 0.12f * sa * sgn;
+                            float px = -sa * 0.06f, py = ca * 0.06f;
+                            L(go, c, w * 0.6f, false, P(bx + px + 0.04f * ca * sgn, by + py + 0.04f * sa * sgn), P(bx, by), P(bx - px + 0.04f * ca * sgn, by - py + 0.04f * sa * sgn));
+                        }
                     }
-                    L(go, c, w * 0.8f, true, NeonDraw.CirclePoints(new Vector2(0.17f, -0.13f), 0.06f, 12));
                     break;
             }
             go.SetActive(false);

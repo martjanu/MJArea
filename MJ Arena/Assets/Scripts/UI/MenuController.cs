@@ -933,15 +933,15 @@ namespace MJArena.UI
             if (e == BoxEffect.Fog) fogAge = 0f;
         }
 
-        /// <summary>SAFETY NET / SECOND LIFE just saved you.</summary>
+        /// <summary>SECOND LIFE just saved you.</summary>
         void OnSaved(BoxEffect e)
         {
             toastAge = 0f;
             Color c = BoxEffects.ColorOf(e);
-            toastTitle.text = e == BoxEffect.SafetyNet ? "SAVED BY THE NET!" : "SECOND LIFE!";
+            toastTitle.text = "SECOND LIFE!";
             toastTitle.color = c;
             foreach (var sh in toastTitle.GetComponents<Shadow>()) sh.effectColor = NeonUI.Alpha(c, 0.25f);
-            toastHint.text = e == BoxEffect.SafetyNet ? "Bounced back out of the pit" : "Back 10 m - keep going";
+            toastHint.text = "Back 10 m - keep going";
         }
 
         void UpdateBoxHud()
@@ -967,8 +967,7 @@ namespace MJArena.UI
                     case BoxEffect.None:
                     case BoxEffect.Teleport: break;
                     default:
-                        string name = r.Effect == BoxEffect.Glide && r.Gliding ? "GLIDING" : BoxEffects.Title(r.Effect);
-                        status = name + "  " + r.EffectSecondsLeft.ToString("0.0") + "s";
+                        status = BoxEffects.Title(r.Effect) + "  " + r.EffectSecondsLeft.ToString("0.0") + "s";
                         break;
                 }
             }
@@ -1145,7 +1144,7 @@ namespace MJArena.UI
                 }
             }
 
-            string phase = practice ? "P" + game.Practice : (ms != null ? "M" + ms.Phase : (bm != null ? "B" + bm.CurrentPhase + bm.RunNumber : ""));
+            string phase = practice ? "P" + game.Practice : (ms != null ? "M" + (ms.Phase == MatchPhase.Countdown && ms.SecondsLeft <= 0f ? MatchPhase.Running : ms.Phase) : (bm != null ? "B" + bm.CurrentPhase + bm.RunNumber : ""));
             if (phase != lastAudioPhase)
             {
                 if (phase == "PRunning" || phase == "MRunning" || (bm != null && bm.CurrentPhase == BotMatch.Phase.Running)) AudioManager.Play(Sfx.Go);
@@ -1468,7 +1467,7 @@ namespace MJArena.UI
             {
                 var w = bm.Watched;
                 ShowDistances(w != null ? w.Runner.Distance : -1f, game.runner.Distance);
-                hudSpectate.text = (w == null ? "SPECTATING" : "WATCHING " + w.Name.ToUpperInvariant()) + (bm.FastForward ? "   x" + (int)BotMatch.SpectateSpeed : "");
+                hudSpectate.text = (w == null ? "SPECTATING" : "WATCHING " + w.Name.ToUpperInvariant()) + (bm.FastForward ? "   x" + (int)BotMatch.SpectateSpeed : "") + (w != null && bm.AliveBots > 1 ? "   ·   TAP = NEXT" : "");
                 hudRun.text = runName;
                 hudAlive.text = "ALIVE " + bm.AliveCount + " / " + bm.Players.Count;
             }
@@ -1552,7 +1551,9 @@ namespace MJArena.UI
             hudRun.gameObject.SetActive(running);
             hudAlive.gameObject.SetActive(phase == MatchPhase.Running);
             hudSpectate.gameObject.SetActive(phase == MatchPhase.Running && game.IsSpectating);
-            countdownRoot.gameObject.SetActive(phase == MatchPhase.Countdown);
+            // the countdown ends on the shared timer (the moment everyone starts), not when the host's
+            // "Running" arrives over the network - otherwise you'd see yourself run while "1" is still up
+            countdownRoot.gameObject.SetActive(phase == MatchPhase.Countdown && ms.SecondsLeft > 0f);
             bool resultsOpen = phase == MatchPhase.RunResults || phase == MatchPhase.MatchOver;
             resultsCard.gameObject.SetActive(resultsOpen);
             if (resultsOpen && !resultsWasOpen) resultsContent.anchoredPosition = Vector2.zero;   // start at the top
@@ -1563,7 +1564,7 @@ namespace MJArena.UI
                 var w = game.IsSpectating ? game.Watched : null;
                 bool ranThisRun = ms.IsParticipant(game.LocalPlayerRef);
                 ShowDistances(w != null ? game.level.DistanceOf(w.DisplayPosition.x) : -1f, ranThisRun ? game.runner.Distance : -1f);
-                hudSpectate.text = w != null ? "WATCHING " + game.DisplayName(w.Owner).ToUpperInvariant() : "SPECTATING";
+                hudSpectate.text = (w != null ? "WATCHING " + game.DisplayName(w.Owner).ToUpperInvariant() : "SPECTATING") + (game.SpectateChoices > 1 ? "   ·   TAP = NEXT" : "");
                 hudRun.text = runName;
                 int participants;
                 int alive = game.AliveCount(ms, out participants);

@@ -81,16 +81,17 @@ namespace MJArena
         public int BoxesTaken { get; private set; }
         /// <summary>Fired when this runner opens a box (with what it got).</summary>
         public event System.Action<BoxEffect> BoxTaken;
-        /// <summary>Fired when SAFETY NET or SECOND LIFE saved this runner (with the effect that did it).</summary>
+        /// <summary>Fired when SECOND LIFE saved this runner.</summary>
         public event System.Action<BoxEffect> Saved;
-        /// <summary>Glide is slowing the fall right now.</summary>
-        public bool Gliding { get; private set; }
         float effectUntil;
         bool airJumpUsed;
-        float netBounceUntil = -10f;     // safety net: rising out of the pit, walls don't kill
-        float lastGroundCenterY = float.MaxValue;
         float reviveGraceUntil = -10f;   // second life: a moment to get going again
-        JumpGuide guide;
+        // FREEZE: taken -> stuck in ice from the next landing for FreezeSeconds
+        float frozenUntil = -10f;
+        bool frozen, cracked;
+        GameObject ice;
+        /// <summary>Stuck in the ice block right now (speed 0, can't jump).</summary>
+        public bool IsFrozen { get { return frozen; } }
         float shieldGraceUntil = -10f;
         readonly HashSet<Collider2D> shieldedFrom = new HashSet<Collider2D>();
         LineRenderer shieldBubble;
@@ -100,6 +101,7 @@ namespace MJArena
         /// <summary>Buttons / platforms this runner triggered in the current run.</summary>
         public bool HasTriggered(int switchId) { return triggered.Contains(switchId); }
         public void MarkTriggered(int switchId) { triggered.Add(switchId); }
+        public void UnmarkTriggered(int switchId) { triggered.Remove(switchId); }
 
         /// <summary>Stops running and stands still (end of a run for the survivor).</summary>
         /// <summary>Stops on the spot and stays there (won the run): no more running, falling or crashing.</summary>
@@ -177,10 +179,8 @@ namespace MJArena
             Effect = BoxEffect.None;
             BoxesTaken = 0;
             effectUntil = 0f;
-            netBounceUntil = -10f;
             reviveGraceUntil = -10f;
-            lastGroundCenterY = float.MaxValue;
-            Gliding = false;
+            ClearIce();
             airJumpUsed = false;
             shieldGraceUntil = -10f;
             shieldedFrom.Clear();
@@ -205,7 +205,6 @@ namespace MJArena
 
         void Update()
         {
-            UpdateGuide();
             UpdateBadge();
             if (IsDead) return;
 
@@ -238,7 +237,8 @@ namespace MJArena
             IsGrounded = groundedThisStep;
             groundedThisStep = false;
             if (IsGrounded) { lastGroundedTime = Time.time; airJumpUsed = false; }
-            if (IsTimed(Effect) && Time.time >= effectUntil) { Effect = BoxEffect.None; UpdateShieldVisual(); }
+            if (IsTimed(Effect) && Time.time >= effectUntil && !(Effect == BoxEffect.Freeze && !frozen)) { Effect = BoxEffect.None; UpdateShieldVisual(); }
+            UpdateFreeze();
 
             // landing sound after a real jump / fall
             if (IsRunning && IsGrounded && !wasGrounded && Time.time - airborneSince > 0.2f) Sound(Sfx.Land);
@@ -247,13 +247,10 @@ namespace MJArena
 
             Vector2 v = rb.linearVelocity;
             float baseSpeed = (IsRunning && level != null) ? level.SpeedAt(Distance) : 0f;
-            CurrentSpeed = baseSpeed * BoostFactor();
+            CurrentSpeed = frozen ? 0f : baseSpeed * BoostFactor() * (Effect == BoxEffect.SpeedBoost ? BoxEffects.SpeedBoostFactor : 1f);
             v.x = CurrentSpeed;
+            if (frozen) { lastJumpPressedTime = -10f; rb.WakeUp(); }   // no jumping out of the ice; stay in contact with the ground
 
-            if (IsGrounded && dir > 0f) lastGroundCenterY = transform.position.y;
-            // safety net (box): fell below the lowest ground there is -> bounce back out of the pit
-            if (IsRunning && Effect == BoxEffect.SafetyNet && dir > 0f && level != null && transform.position.y < level.NetY)
-                v.y = NetBounce();
 
             bool buffered = Time.time - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = Time.time - lastGroundedTime <= coyoteTime;
@@ -308,12 +305,6 @@ namespace MJArena
             if (windCount > 0 && !IsGrounded && dir > 0f && v.y < windRiseSpeed)
                 v.y = Mathf.MoveTowards(v.y, windRiseSpeed, 90f * Time.fixedDeltaTime);
 
-            // glide (box): holding the button while falling = float down slowly
-            // (the speed is set so that after this physics step's gravity we fall at exactly the glide speed)
-            float glideV = BoxEffects.GlideFallSpeed - Mathf.Abs(Physics2D.gravity.y) * gravityScale * fallGravityMultiplier * Time.fixedDeltaTime;
-            Gliding = IsRunning && Effect == BoxEffect.Glide && !IsGrounded && jumpHeld && v.y * dir < -glideV;
-            if (Gliding) v.y = -glideV * dir;
-
             // still holding a little after take-off = high jump: add the "boost" sweep
             if (!highJumpPlayed && canCutJump && jumpHeld && Time.time - takeoffTime > 0.14f)
             {
@@ -350,13 +341,6 @@ namespace MJArena
                 else if (IsRunning && n.x < -0.7f)
                 {
                     if (c.collider.name == "Door" && ShieldBlocks(c.collider)) return;   // shield breaks through a closed door
-                    if (Time.time < netBounceUntil && rb.linearVelocity.y > 0f) continue;   // safety net: slide up the pit wall
-                    if (InPitForNet())
-                    {
-                        // safety net: slammed into the far side of a pit -> bounce up along the wall
-                        rb.linearVelocity = new Vector2(rb.linearVelocity.x, NetBounce());
-                        continue;
-                    }
                     Die("wall"); return;
                 }
             }
@@ -410,7 +394,7 @@ namespace MJArena
         static bool IsTimed(BoxEffect e) { return e != BoxEffect.None && e != BoxEffect.Teleport; }
 
         /// <summary>How much of the current effect is left: 1 = just taken, 0 = over.</summary>
-        public float EffectFraction { get { return Effect == BoxEffect.None ? 0f : Mathf.Clamp01(EffectSecondsLeft / BoxEffects.EffectSeconds); } }
+        public float EffectFraction { get { return Effect == BoxEffect.None ? 0f : Mathf.Clamp01(EffectSecondsLeft / (Effect == BoxEffect.Freeze ? BoxEffects.FreezeSeconds : BoxEffects.EffectSeconds)); } }
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
         public void OpenBox(BoxEffect e)
@@ -427,12 +411,11 @@ namespace MJArena
             switch (e)
             {
                 case BoxEffect.Shield:
-                case BoxEffect.SafetyNet:
                 case BoxEffect.SecondLife:
-                case BoxEffect.Fog:
-                case BoxEffect.Glide:
-                case BoxEffect.JumpGuide: Effect = e; effectUntil = Time.time + BoxEffects.EffectSeconds; break;   // 30 s (or until used)
+                case BoxEffect.Fog: Effect = e; effectUntil = Time.time + BoxEffects.EffectSeconds; break;   // 30 s (or until used)
                 case BoxEffect.DoubleJump: Effect = e; effectUntil = Time.time + BoxEffects.EffectSeconds; airJumpUsed = false; break;
+                case BoxEffect.SpeedBoost: Effect = e; effectUntil = Time.time + BoxEffects.EffectSeconds; break;
+                case BoxEffect.Freeze: Effect = e; effectUntil = Time.time + BoxEffects.FreezeSeconds; break;   // starts counting when you land
                 case BoxEffect.Teleport:
                     if (!Teleport(BoxEffects.TeleportMeters))
                     {
@@ -447,68 +430,60 @@ namespace MJArena
             if (BoxTaken != null) BoxTaken(e);
         }
 
-        /// <summary>Safety net: has it got something to catch? (we dropped below where we were running)</summary>
-        bool InPitForNet()
+        // ---------- FREEZE ----------
+
+        void UpdateFreeze()
         {
-            return IsRunning && Effect == BoxEffect.SafetyNet && GravityDir > 0f && level != null && !IsGrounded
-                   && transform.position.y < lastGroundCenterY - 0.6f;
+            if (Effect != BoxEffect.Freeze)
+            {
+                if (frozen) ClearIce();
+                return;
+            }
+            if (!frozen)
+            {
+                if (!IsGrounded || !IsRunning) { effectUntil = Time.time + BoxEffects.FreezeSeconds; return; }   // waiting to land
+                MakeIce();
+                frozen = true; cracked = false;
+                frozenUntil = Time.time + BoxEffects.FreezeSeconds;
+                effectUntil = frozenUntil;
+                Sound(Sfx.FxFreeze);
+                return;
+            }
+            float left = frozenUntil - Time.time;
+            if (!cracked && left <= BoxEffects.FreezeSeconds - BoxEffects.FreezeCrackAt)
+            {
+                cracked = true;
+                Sound(Sfx.FxCrack);
+                if (ice != null) foreach (var sr in ice.GetComponentsInChildren<SpriteRenderer>()) sr.color = new Color(sr.color.r, sr.color.g, sr.color.b, sr.color.a * 0.6f);
+            }
+            if (left <= 0f)
+            {
+                Effect = BoxEffect.None;
+                Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Freeze), 2.2f, 0.45f);
+                Sound(Sfx.FxThaw);
+                ClearIce();
+            }
         }
 
-        /// <summary>Safety net fires: uses it up, returns the upward speed to bounce with.</summary>
-        float NetBounce()
+        void MakeIce()
         {
-            float vy = NetBounceVelocity();
-            Effect = BoxEffect.None;
-            netBounceUntil = Time.time + 1.2f;
-            canCutJump = false; highJumpPlayed = true; currentOrb = null;
-            lastJumpPressedTime = -10f; lastGroundedTime = -10f;
-            airborneSince = Time.time;
-            Explosion.Spawn(transform.position + Vector3.down * 0.6f, BoxEffects.ColorOf(BoxEffect.SafetyNet), 2.2f, 0.45f);
-            Sound(Sfx.FxNetBounce);
-            if (Saved != null) Saved(BoxEffect.SafetyNet);
-            return vy;
+            ClearIce();
+            ice = new GameObject("Ice");
+            ice.transform.SetParent(transform, false);
+            var c = BoxEffects.ColorOf(BoxEffect.Freeze);
+            NeonDraw.Fill(ice.transform, "Fill", new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f), new Color(c.r, c.g, c.b, 0.28f), 15);
+            NeonDraw.Line(ice.transform, "Edge", NeonDraw.Hdr(c, 2f), 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f)), 23);
+            // a few frost lines inside
+            NeonDraw.Line(ice.transform, "Frost", NeonDraw.Hdr(c, 1.6f, 0.7f), 0.03f, false,
+                new[] { new Vector3(-0.55f, 0.9f), new Vector3(-0.2f, 0.3f), new Vector3(-0.45f, -0.4f) }, 23);
+            NeonDraw.Line(ice.transform, "Frost2", NeonDraw.Hdr(c, 1.6f, 0.7f), 0.03f, false,
+                new[] { new Vector3(0.5f, 0.7f), new Vector3(0.25f, 0.0f), new Vector3(0.5f, -0.8f) }, 23);
         }
 
-        /// <summary>
-        /// Safety net: upward speed that lifts you out of the pit high and long enough to clear the
-        /// far side (even from the start of a wide pit).
-        /// </summary>
-        float NetBounceVelocity()
+        void ClearIce()
         {
-            float g = Mathf.Abs(Physics2D.gravity.y) * gravityScale;
-            float gDown = g * fallGravityMultiplier;
-            float x = transform.position.x, y = transform.position.y;
-            float speed = Mathf.Max(CurrentSpeed, 1f);
-
-            // the far side: first ground ahead of us
-            float edgeDist = -1f, edgeTop = level.baseGroundY + level.minLevel;
-            for (float dx = 0f; dx <= 20f; dx += 0.25f)
-            {
-                float t = level.GroundTopAt(x + dx);   // real ground only (platforms may be moving)
-                if (!float.IsNaN(t) && t > y - 0.9f) { edgeDist = dx; edgeTop = t; break; }
-            }
-            float top = edgeTop;
-            float scanTo = (edgeDist < 0f ? 6f : edgeDist) + Mathf.Max(3f, speed * 0.4f);
-            for (float dx = 0f; dx <= scanTo; dx += 0.5f)
-            {
-                float t = level.GroundTopAt(x + dx);
-                if (!float.IsNaN(t) && t > top) top = t;
-            }
-
-            float rise = Mathf.Max(3f, top + 2.6f - y);   // feet clear the highest ground ahead
-            if (edgeDist > 0f)
-            {
-                // ...and we're still above the far side's top when we get there
-                for (; rise < 14f; rise += 0.25f)
-                {
-                    float v = Mathf.Sqrt(2f * g * rise);
-                    float drop = y + rise - (edgeTop + 1f);
-                    if (drop <= 0f) continue;
-                    float airTime = v / g + Mathf.Sqrt(2f * drop / gDown);
-                    if (speed * airTime >= edgeDist + 1.5f) break;
-                }
-            }
-            return Mathf.Sqrt(2f * g * rise);
+            frozen = false; cracked = false;
+            if (ice != null) { Destroy(ice); ice = null; }
         }
 
         /// <summary>Second life: instead of dying, come back a bit behind on safe ground.</summary>
@@ -516,12 +491,17 @@ namespace MJArena
         {
             if (level == null) return false;
             float x = transform.position.x;
-            // safe ground ~10 m behind (further back if that bit isn't safe); only if there's none, a bit ahead
+            // come back about a second before the obstacle that got us (so it can be done again);
+            // fallback: safe ground ~10 m behind
             Vector3 spot = Vector3.zero;
-            bool found = false;
+            bool found = level.RespawnSpotFor(x, out spot);
             for (float back = BoxEffects.SecondLifeBack; back <= BoxEffects.SecondLifeBack + 12f && !found; back += 1.5f)
                 found = level.FindSafeSpot(x - back, 1.5f, out spot) && spot.x < x - 3f;
             if (!found && !level.FindSafeSpot(x - BoxEffects.SecondLifeBack, BoxEffects.SecondLifeBack + 8f, out spot)) return false;
+            // everything from there on works for us again (doors shut, platforms whole, orbs unused)
+            foreach (var sw in TrackSwitch.All) if (sw != null && sw.transform.position.x > spot.x - 0.5f) sw.ResetFor(this);
+            foreach (var orb in level.GetComponentsInChildren<JumpOrb>()) if (orb.transform.position.x > spot.x) orb.ResetFor(this);
+            shieldedFrom.Clear();
             Effect = BoxEffect.None;
             Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.SecondLife), 1.8f, 0.4f);
             PlaceAt(spot);
@@ -546,46 +526,6 @@ namespace MJArena
             lastJumpPressedTime = -10f;
         }
 
-        /// <summary>Jump guide (box): where a full jump from here would go, and whether it ends in a hazard.</summary>
-        public int PredictJump(Vector3[] points, out bool deadly)
-        {
-            deadly = false;
-            float dir = GravityDir;
-            float g = Mathf.Abs(Physics2D.gravity.y) * gravityScale;
-            float feet = Collider != null ? Collider.bounds.extents.y : 0.9f;
-            Vector2 p = (Vector2)transform.position - new Vector2(0f, feet * dir);
-            Vector2 v = new Vector2(Mathf.Max(CurrentSpeed, 1f), jumpVelocity * dir);
-            const float dt = 0.02f;
-            int n = 0;
-            points[n++] = p;
-            var hits = new RaycastHit2D[8];
-            var filter = new ContactFilter2D();
-            filter.useTriggers = true;
-            for (int step = 1; step < 200 && n < points.Length; step++)
-            {
-                float gg = (v.y * dir < 0f ? g * fallGravityMultiplier : g) * dir;
-                Vector2 np = p + v * dt + new Vector2(0f, -0.5f * gg * dt * dt);
-                v.y -= gg * dt;
-                Vector2 d = np - p;
-                int c = Physics2D.Raycast(p, d.normalized, filter, hits, d.magnitude);
-                for (int i = 0; i < c; i++)
-                {
-                    var col = hits[i].collider;
-                    if (col == Collider) continue;
-                    var hz = col.GetComponentInParent<Hazard>();
-                    if (col.isTrigger && (hz == null || !hz.IsArmedFor(this))) continue;
-                    if (step < 4 && !col.isTrigger) continue;   // the ground we jump from
-                    deadly = hz != null || hits[i].normal.x < -0.7f;
-                    points[n++] = hits[i].point;
-                    return n;
-                }
-                p = np;
-                if (step % 3 == 0) points[n++] = p;
-                if (level != null && (p.y < level.KillY || p.y > level.KillTopY)) { deadly = true; return n; }
-            }
-            return n;
-        }
-
         /// <summary>Badge above the head showing the current effect (everyone: you, bots).</summary>
         void UpdateBadge()
         {
@@ -595,14 +535,8 @@ namespace MJArena
         }
         EffectBadge badge;
 
-        void OnDestroy() { if (badge != null) Destroy(badge.gameObject); if (guide != null) Destroy(guide.gameObject); }
+        void OnDestroy() { if (badge != null) Destroy(badge.gameObject); }
 
-        void UpdateGuide()
-        {
-            bool on = isLocalPlayer && IsRunning && !IsDead && Effect == BoxEffect.JumpGuide;
-            if (on && guide == null) guide = JumpGuide.Create(this);
-            if (guide != null) guide.Show(on && IsGrounded);
-        }
 
         /// <summary>Shield: survive one hit by a hazard or a closed door. Returns true if the hit is ignored.</summary>
         bool ShieldBlocks(Collider2D col)
@@ -679,6 +613,7 @@ namespace MJArena
         {
             if (IsDead) return;
             if (IsRunning && Effect == BoxEffect.SecondLife && reason != "cap" && Revive()) return;
+            ClearIce();
             IsDead = true;
             IsRunning = false;
             Vector2 vel = rb.linearVelocity;

@@ -71,6 +71,15 @@ namespace MJArena
 #endif
         }
 
+        /// <summary>A tap/click while spectating (not on a UI button): switch who the camera follows.</summary>
+        public static bool SpectateTapThisFrame()
+        {
+            if (!PressedThisFrame()) return false;
+            var es = UnityEngine.EventSystems.EventSystem.current;
+            if (es != null && es.IsPointerOverGameObject()) return false;
+            return true;
+        }
+
         public static bool IsHeld()
         {
 #if UNITY_EDITOR

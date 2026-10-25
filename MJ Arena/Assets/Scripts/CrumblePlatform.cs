@@ -39,6 +39,12 @@ namespace MJArena
             pending.Add(new KeyValuePair<RunnerController, float>(r, Time.time));
         }
 
+        protected override void OnRunnerReset(RunnerController r)
+        {
+            for (int i = pending.Count - 1; i >= 0; i--) if (pending[i].Key == r) pending.RemoveAt(i);
+            if (r.Collider != null && col != null) Physics2D.IgnoreCollision(r.Collider, col, false);   // solid again for them
+        }
+
         protected override void Apply(bool on)
         {
             if (on) { touchedAt = Time.time; falling = false; fallSpeed = 0f; fallOffset = 0f; return; }

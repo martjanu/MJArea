@@ -243,6 +243,11 @@ namespace MJArena.Net
             return true;
         }
 
+        float spectateSince = -1f;
+        /// <summary>Bots still running (how many you can switch between while spectating).</summary>
+        public int AliveBots { get { return spectateList.Count; } }
+        readonly List<Participant> spectateList = new List<Participant>();
+
         void UpdateCameraAndTrack()
         {
             Participant leader = null;
@@ -256,8 +261,24 @@ namespace MJArena.Net
             }
             if (leader != null) game.level.SetInterestRange(Mathf.Max(lo, hi - 400f), hi);
 
-            Watched = Me.Dead ? leader : null;
-            Transform target = !Me.Dead ? game.runner.transform : (leader != null ? leader.Runner.transform : game.cameraFollow.target);
+            // spectating: lock onto one bot (the leader at first); tap / click = the next one by distance
+            if (Me.Dead)
+            {
+                if (spectateSince < 0f) spectateSince = Time.time;
+                spectateList.Clear();
+                foreach (var p in Players) if (!p.Dead && p.IsBot) spectateList.Add(p);
+                spectateList.Sort((a, b) => b.Runner.Distance.CompareTo(a.Runner.Distance));
+                if (spectateList.Count > 0)
+                {
+                    int idx = spectateList.IndexOf(Watched);
+                    if (idx < 0) idx = 0;
+                    else if (Time.time - spectateSince > 0.6f && GameInput.SpectateTapThisFrame()) idx = (idx + 1) % spectateList.Count;
+                    Watched = spectateList[idx];
+                }
+                else Watched = null;
+            }
+            else { Watched = null; spectateSince = -1f; }
+            Transform target = !Me.Dead ? game.runner.transform : (Watched != null ? Watched.Runner.transform : game.cameraFollow.target);
             if (game.cameraFollow.target != target)
             {
                 game.cameraFollow.target = target;

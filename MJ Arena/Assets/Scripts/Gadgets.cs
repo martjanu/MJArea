@@ -44,6 +44,17 @@ namespace MJArena
 
         protected virtual void OnRunnerTriggered(RunnerController r) { }
 
+        /// <summary>Second life: the runner comes back before this switch - it works for them again.</summary>
+        public void ResetFor(RunnerController r)
+        {
+            if (r == null) return;
+            r.UnmarkTriggered(Id);
+            OnRunnerReset(r);
+            if (r.isLocalPlayer && Mirror == null) { LocalTriggered = false; }
+        }
+
+        protected virtual void OnRunnerReset(RunnerController r) { }
+
         protected virtual void Update()
         {
             bool want = Mirror != null ? Mirror(Id) : LocalTriggered;
@@ -90,6 +101,12 @@ namespace MJArena
                 Physics2D.IgnoreCollision(r.Collider, targetCollider, true);
         }
 
+        protected override void OnRunnerReset(RunnerController r)
+        {
+            if (kind == Kind.OpenDoor && r.Collider != null && targetCollider != null)
+                Physics2D.IgnoreCollision(r.Collider, targetCollider, false);   // the door is shut again for them
+        }
+
         protected override void Apply(bool on)
         {
             wantAmount = on ? 1f : 0f;
@@ -127,6 +144,9 @@ namespace MJArena
         Transform ring;
 
         void Awake() { ring = transform.Find("Ring"); }
+
+        /// <summary>Second life: the runner comes back before this orb - they may use it again.</summary>
+        public void ResetFor(RunnerController r) { usedBy.Remove(r); }
 
         /// <summary>Each runner can use the orb once.</summary>
         public bool TryUse(RunnerController r)

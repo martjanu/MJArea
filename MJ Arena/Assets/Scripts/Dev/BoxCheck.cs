@@ -205,28 +205,6 @@ namespace MJArena.Dev
                 Check("running into a box opens it", fired && box.TakenBy(r) && r.BoxesTaken == 1, "got " + got);
             }
 
-            // safety net: run into a pit without jumping -> bounce out and carry on; without it you fall
-            foreach (bool net in new[] { true, true, true, true, true, true, false })
-            {
-                yield return FreshRun();
-                float ps, pe, gy;
-                if (!FindPit(r.transform.position.x + 20f, out ps, out pe, out gy)) { Check("safety net", false, "no plain pit found"); break; }
-                TestPilot.Run(ps - 8f, gy, pe + 6f);
-                if (net) r.ApplyEffect(BoxEffect.SafetyNet);
-                bool saved = false; string why = "";
-                float savedX = 0f, savedY = 0f;
-                System.Action<BoxEffect> sv = e => { saved = true; savedX = r.transform.position.x - ps; savedY = r.transform.position.y - gy; };
-                System.Action<string> dv = e => why = e + " at " + (r.transform.position.x - ps).ToString("0.0") + "/" + (r.transform.position.y - gy).ToString("0.0");
-                r.Saved += sv; r.Died += dv;
-                float t0 = Time.time;
-                while (!r.IsDead && r.transform.position.x < pe + 6f && Time.time - t0 < 5f) yield return new WaitForFixedUpdate();
-                r.Saved -= sv; r.Died -= dv;
-                if (saved) why += " (net at " + savedX.ToString("0.0") + "/" + savedY.ToString("0.0") + ")";
-                bool passed = r.transform.position.x >= pe + 1f && (!r.IsDead || r.transform.position.y > gy);   // out of the pit (a crash further on doesn't count)
-                Check(net ? "safety net: bounce out of a pit" : "no net: the pit kills", passed == net && saved == net,
-                    "pit " + (pe - ps).ToString("0.0") + " m, " + (passed ? "passed" : "died " + why) + ", saved " + saved + ", effect after " + r.Effect);
-            }
-
             // second life: crash into spikes -> back 10 m, alive, effect gone; the next crash is for real
             yield return FreshRun();
             {
@@ -244,7 +222,7 @@ namespace MJArena.Dev
                     r.Saved -= sv;
                     yield return new WaitForSeconds(0.3f);
                     bool aliveAfter = !r.IsDead;
-                    Check("second life: back ~10 m, alive", saved && aliveAfter && xHit - xBack > 6f && xHit - xBack < 14f && r.Effect == BoxEffect.None,
+                    Check("second life: back before the spikes, alive", saved && aliveAfter && xHit - xBack > 2f && xHit - xBack < 16f && r.Effect == BoxEffect.None,
                         "saved " + saved + ", back " + (xHit - xBack).ToString("0.0") + " m, alive " + aliveAfter + ", effect " + r.Effect);
                     t0 = Time.time;
                     while (!r.IsDead && Time.time - t0 < 4f) yield return new WaitForFixedUpdate();
@@ -272,45 +250,75 @@ namespace MJArena.Dev
                 }
             }
 
-            // glide: holding in the air -> falls no faster than the glide speed, stays up much longer
-            {
-                float normalAir = 0f, glideAir = 0f, fastestFall = 0f;
-                for (int pass = 0; pass < 2; pass++)
-                {
-                    yield return FreshRun();
-                    if (pass == 1) r.ApplyEffect(BoxEffect.Glide);
-                    while (!r.IsGrounded) yield return new WaitForFixedUpdate();
-                    GameInput.SimulatePress(2.5f);
-                    float t0 = Time.time, fall = 0f;
-                    while (r.IsGrounded && Time.time - t0 < 0.3f) yield return new WaitForFixedUpdate();
-                    while (!r.IsGrounded && !r.IsDead && Time.time - t0 < 3f)
-                    {
-                        fall = Mathf.Max(fall, -r.GetComponent<Rigidbody2D>().linearVelocity.y);
-                        yield return new WaitForFixedUpdate();
-                    }
-                    if (pass == 0) normalAir = Time.time - t0; else { glideAir = Time.time - t0; fastestFall = fall; }
-                }
-                Check("glide: slow fall while holding", fastestFall <= BoxEffects.GlideFallSpeed + 0.3f && glideAir > normalAir + 0.4f,
-                    "air " + normalAir.ToString("0.00") + "s -> " + glideAir.ToString("0.00") + "s, fastest fall " + fastestFall.ToString("0.0") + " m/s");
-            }
-
-            // jump guide: the arc it draws lands where a full jump really lands
+            // second life at a closed door: come back BEFORE the button (not between button and door)
             yield return FreshRun();
             {
-                r.ApplyEffect(BoxEffect.JumpGuide);
+                var b = TestPilot.Find("DoorButton", 30f);
+                if (b == null) Check("second life: door -> respawn before the button", false, "no door found");
+                else
+                {
+                    var d = TestPilot.Find("Door", b.position.x);
+                    float v = TestPilot.Speed(b.position.x);
+                    // jump over the button so the door stays shut, crash into it
+                    TestPilot.Run(b.position.x - 8f, TestPilot.GroundY(b.position.x), d.position.x + 3f, b.position.x - 0.5f - v * 0.15f, 0.3f);
+                    r.ApplyEffect(BoxEffect.SecondLife);
+                    bool saved = false; float xBack = 0f;
+                    System.Action<BoxEffect> sv = e => { saved = true; xBack = r.transform.position.x; };
+                    r.Saved += sv;
+                    float t0 = Time.time;
+                    while (!saved && !r.IsDead && Time.time - t0 < 5f) yield return new WaitForFixedUpdate();
+                    r.Saved -= sv;
+                    Check("second life: door -> respawn before the button", saved && xBack < b.position.x - 2f && !r.IsDead,
+                        "saved " + saved + ", respawn " + (xBack - b.position.x).ToString("0.0") + " m from the button (door at +" + (d.position.x - b.position.x).ToString("0.0") + ")");
+                    // now just run: step on the button, the door must open for us again
+                    if (saved)
+                    {
+                        foreach (var old in FindObjectsByType<TestPilot>(FindObjectsSortMode.None)) Destroy(old.gameObject);
+                        t0 = Time.time;
+                        while (!r.IsDead && r.transform.position.x < d.position.x + 3f && Time.time - t0 < 6f) yield return new WaitForFixedUpdate();
+                        Check("second life: door opens on the retry", !r.IsDead && r.transform.position.x >= d.position.x + 3f, r.IsDead ? "died at " + (r.transform.position.x - d.position.x).ToString("0.0") + " from the door" : "passed");
+                    }
+                }
+            }
+
+            // speed boost: 20% faster, and back to normal after the next box
+            yield return FreshRun();
+            {
                 while (!r.IsGrounded) yield return new WaitForFixedUpdate();
-                yield return null; yield return null;
-                var pts = new Vector3[64]; bool deadly;
-                int n = r.PredictJump(pts, out deadly);
-                float predicted = n > 1 ? pts[n - 1].x : float.NaN;
-                bool drawn = FindFirstObjectByType<JumpGuide>() != null;
-                GameInput.SimulatePress(0.6f);
+                float v0 = r.CurrentSpeed;
+                r.ApplyEffect(BoxEffect.SpeedBoost);
+                yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
+                float v1 = r.CurrentSpeed;
+                r.ApplyEffect(BoxEffect.Shield);
+                yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
+                float v2 = r.CurrentSpeed;
+                Check("speed boost x1.2, gone with the next box", Mathf.Abs(v1 / v0 - 1.2f) < 0.03f && Mathf.Abs(v2 / v0 - 1f) < 0.03f,
+                    v0.ToString("0.00") + " -> " + v1.ToString("0.00") + " -> " + v2.ToString("0.00"));
+            }
+
+            // freeze: taken in the air -> frozen only on landing; 4 s stuck (no jumping), then free
+            yield return FreshRun();
+            {
+                while (!r.IsGrounded) yield return new WaitForFixedUpdate();
+                GameInput.SimulatePress(0.45f);
+                yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
+                bool airborne = !r.IsGrounded;
+                r.ApplyEffect(BoxEffect.Freeze);
+                yield return new WaitForFixedUpdate();
+                bool notYet = !r.IsFrozen && airborne;
                 float t0 = Time.time;
-                while (r.IsGrounded && Time.time - t0 < 0.3f) yield return new WaitForFixedUpdate();
-                while (!r.IsGrounded && !r.IsDead && Time.time - t0 < 2f) yield return new WaitForFixedUpdate();
-                float landed = r.transform.position.x;
-                Check("jump guide: predicted landing = real landing", drawn && !deadly && Mathf.Abs(predicted - landed) < 0.8f,
-                    "drawn " + drawn + ", predicted " + predicted.ToString("0.0") + " vs landed " + landed.ToString("0.0") + ", deadly " + deadly);
+                while (!r.IsFrozen && Time.time - t0 < 2f) yield return new WaitForFixedUpdate();
+                float xFroze = r.transform.position.x, tFroze = Time.time;
+                yield return new WaitForSeconds(1f);
+                GameInput.SimulatePress(0.45f);   // must not jump out
+                yield return new WaitForSeconds(0.5f);
+                bool stayed = r.IsFrozen && Mathf.Abs(r.transform.position.x - xFroze) < 0.05f;
+                string stayInfo = "frozen " + r.IsFrozen + " drift " + (r.transform.position.x - xFroze).ToString("0.00") + " grounded " + r.IsGrounded;
+                while (r.IsFrozen && Time.time - tFroze < 6f) yield return new WaitForFixedUpdate();
+                float dur = Time.time - tFroze;
+                yield return new WaitForSeconds(0.3f);
+                Check("freeze: on landing, 4 s stuck, then runs again", notYet && stayed && Mathf.Abs(dur - BoxEffects.FreezeSeconds) < 0.25f && r.Effect == BoxEffect.None && r.CurrentSpeed > 1f && !r.IsDead,
+                    "froze on landing " + notYet + ", stayed put " + stayed + " (" + stayInfo + "), " + dur.ToString("0.00") + " s, after: effect " + r.Effect + " speed " + r.CurrentSpeed.ToString("0.0"));
             }
 
             // pink orb explodes when tapped (the chain trap is tested in TestSuite too)
