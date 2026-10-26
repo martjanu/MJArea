@@ -16,6 +16,7 @@ namespace MJArena
         const float Thigh = 0.42f, Shin = 0.42f, UpperArm = 0.3f, Forearm = 0.28f;
 
         LineRenderer head, torso, armL, armR, legL, legR;
+        readonly Vector3[] headPts = new Vector3[16];   // reused: the head is redrawn every frame
         Color lineColor;
         float phase;
         bool grounded = true, running, shattered;
@@ -97,7 +98,7 @@ namespace MJArena
 
             torso.SetPosition(0, hip);
             torso.SetPosition(1, neck);
-            head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR));
+            head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR, headPts));
 
             float tB, kB, tF, kF, aB, eB, aF, eF;
             if (Dancing)

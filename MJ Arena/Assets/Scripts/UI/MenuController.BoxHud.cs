@@ -1,0 +1,143 @@
+using MJArena.Net;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MJArena.UI
+{
+    // Mystery box HUD: what you have, what you just got, fog.
+    public partial class MenuController
+    {
+        Text effectLabel, toastTitle, toastHint;
+        RectTransform fogRamp, fogSolid;
+        CanvasGroup fogGroup, toastGroup;
+        float toastAge = 99f, fogAge;
+        RunnerController boxRunner;
+        BoxEffect shownEffect;
+        int shownEffectTenths = -1;
+        const float ToastSeconds = 2.4f, FogMeters = 8f;
+        static readonly Color FogColor = new Color(0.13f, 0.13f, 0.19f, 0.985f);   // grey-blue smoke, hides the track
+
+        void BuildBoxHud()
+        {
+            // fog goes behind every screen (first child of the canvas), the rest on top
+            var canvasT = root.parent;
+            var fog = NeonUI.Node("Fog", canvasT);
+            fog.SetAsFirstSibling();
+            NeonUI.Stretch(fog);
+            fogGroup = fog.gameObject.AddComponent<CanvasGroup>();
+            fogGroup.blocksRaycasts = false;
+            var rampTex = new Texture2D(64, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
+            for (int i = 0; i < 64; i++) rampTex.SetPixel(i, 0, new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, i / 63f)));
+            rampTex.Apply();
+            var rampSprite = Sprite.Create(rampTex, new Rect(0, 0, 64, 1), new Vector2(0.5f, 0.5f));
+            var ramp = NeonUI.Img(fog, "Ramp", rampSprite, FogColor, false);
+            fogRamp = ramp.rectTransform;
+            var solid = NeonUI.Img(fog, "Solid", null, FogColor, false);
+            fogSolid = solid.rectTransform;
+            foreach (var rt in new[] { fogRamp, fogSolid })
+            {
+                rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(0f, 1f); rt.pivot = new Vector2(0f, 0.5f);
+                rt.offsetMin = new Vector2(0f, -NeonUI.Bleed); rt.offsetMax = new Vector2(0f, NeonUI.Bleed);
+            }
+            fog.gameObject.SetActive(false);
+
+            effectLabel = NeonUI.Label(root, "", NeonUI.Display, 15, Color.white, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(26, -76), new Vector2(420, 22));
+            effectLabel.gameObject.SetActive(false);
+
+            var toast = NeonUI.Node("BoxToast", root);
+            // above the progress strip at the very bottom
+            NeonUI.Place(toast, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 42), new Vector2(560, 64));
+            toastGroup = toast.gameObject.AddComponent<CanvasGroup>();
+            toastGroup.blocksRaycasts = false;
+            toastTitle = NeonUI.Label(toast, "", NeonUI.Display, 24, Color.white, TextAnchor.MiddleCenter,
+                NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, 0), new Vector2(560, 32));
+            NeonUI.GlowText(toastTitle, Color.white);
+            toastHint = NeonUI.Label(toast, "", NeonUI.Body, 14, NeonUI.TextColor, TextAnchor.MiddleCenter,
+                NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -32), new Vector2(560, 22));
+            toast.gameObject.SetActive(false);
+        }
+
+        /// <summary>The big message at the bottom of the screen, in the given colour (with a matching glow).</summary>
+        void ShowToast(string title, string hint, Color c)
+        {
+            toastAge = 0f;
+            toastTitle.text = title;
+            toastTitle.color = c;
+            NeonUI.SetGlow(toastTitle, c);
+            toastHint.text = hint;
+        }
+
+        void OnBoxTaken(BoxEffect e)
+        {
+            ShowToast(BoxEffects.Title(e), BoxEffects.Hint(e), BoxEffects.ColorOf(e));
+            if (e == BoxEffect.Fog) fogAge = 0f;
+        }
+
+        /// <summary>You crossed the finish line.</summary>
+        void OnCrossed() { ShowToast("FINISH!", "3 km - you made it to the line", NeonUI.Yellow); }
+
+        /// <summary>SECOND LIFE just saved you.</summary>
+        void OnSaved(BoxEffect e) { ShowToast("SECOND LIFE!", "Back 10 m - keep going", BoxEffects.ColorOf(e)); }
+
+        /// <summary>Listens to this runner's box / finish events (null: stop listening).</summary>
+        void WatchRunner(RunnerController r)
+        {
+            if (r == boxRunner) return;
+            if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; }
+            boxRunner = r;
+            if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; }
+        }
+
+        void UpdateBoxHud()
+        {
+            if (effectLabel == null) return;
+            var r = game.runner;
+            WatchRunner(r);
+            bool inRun = game.Status == MultiplayerGame.State.Practice || game.Status == MultiplayerGame.State.BotMatch
+                         || game.Status == MultiplayerGame.State.InRoom;
+            bool live = inRun && r != null && r.IsRunning && !r.IsDead;
+
+            // what you have right now: "SHIELD  12.3s" (the text is redone only when the tenths change)
+            bool showStatus = live && r.Effect != BoxEffect.None && r.Effect != BoxEffect.Teleport;
+            NeonUI.SetShown(effectLabel, showStatus);
+            if (showStatus)
+            {
+                int tenths = Mathf.RoundToInt(r.EffectSecondsLeft * 10f);
+                if (r.Effect != shownEffect || tenths != shownEffectTenths)
+                {
+                    shownEffect = r.Effect;
+                    shownEffectTenths = tenths;
+                    effectLabel.text = BoxEffects.Title(r.Effect) + "  " + (tenths / 10f).ToString("0.0") + "s";
+                    effectLabel.color = BoxEffects.ColorOf(r.Effect);
+                }
+            }
+
+            // what you just got (bottom of the screen)
+            toastAge += Time.unscaledDeltaTime;
+            bool showToast = toastAge < ToastSeconds && inRun;
+            NeonUI.SetShown(toastGroup, showToast);
+            if (showToast) toastGroup.alpha = Mathf.Clamp01(Mathf.Min(toastAge / 0.12f, (ToastSeconds - toastAge) / 0.5f));
+
+            // fog: only ~8 m ahead of you is visible
+            bool fogOn = live && r.Effect == BoxEffect.Fog && Camera.main != null;
+            NeonUI.SetShown(fogGroup, fogOn);
+            if (fogOn)
+            {
+                fogAge += Time.deltaTime;
+                fogGroup.alpha = Mathf.Clamp01(Mathf.Min(fogAge / 0.5f, r.EffectSecondsLeft / 0.6f));
+                var canvasRt = (RectTransform)root.parent;
+                Vector3 sp = Camera.main.WorldToScreenPoint(r.transform.position + new Vector3(FogMeters, 0f, 0f));
+                Vector2 local;
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, sp, null, out local);
+                float x = local.x + canvasRt.rect.width * 0.5f;   // from the canvas' left edge
+                const float rampW = 140f;
+                fogRamp.anchoredPosition = new Vector2(x, 0f);
+                fogRamp.sizeDelta = new Vector2(rampW, fogRamp.sizeDelta.y);
+                fogSolid.anchoredPosition = new Vector2(x + rampW - 1f, 0f);
+                fogSolid.sizeDelta = new Vector2(Mathf.Max(0f, canvasRt.rect.width - x - rampW + NeonUI.Bleed), fogSolid.sizeDelta.y);
+            }
+            else fogAge = 0f;
+        }
+    }
+}

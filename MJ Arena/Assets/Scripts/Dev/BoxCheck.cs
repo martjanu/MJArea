@@ -111,10 +111,41 @@ namespace MJArena.Dev
             return false;
         }
 
+        /// <summary>Runs the checks; if one throws, the rest are skipped but the box chance is still
+        /// restored and Done set (otherwise boxes stay off for the whole editor session).</summary>
         IEnumerator Run()
         {
             float boxChance = G.level.boxChance;
             G.level.boxChance = 0f;
+            var checks = Checks();
+            while (true)
+            {
+                object step;
+                try
+                {
+                    if (!checks.MoveNext()) break;
+                    step = checks.Current;
+                }
+                catch (System.Exception e)
+                {
+                    log.AppendLine("ERR  stopped: " + e.Message);
+                    total++;
+                    break;
+                }
+                yield return step;
+            }
+            if (G != null)
+            {
+                G.level.boxChance = boxChance;
+                G.Leave();
+            }
+            Report = ok + "/" + total + "\n" + log;
+            Done = true;
+            Destroy(gameObject);
+        }
+
+        IEnumerator Checks()
+        {
             var r = G.runner;
             float h = 0f;
 
@@ -321,12 +352,6 @@ namespace MJArena.Dev
                     "froze on landing " + notYet + ", stayed put " + stayed + " (" + stayInfo + "), " + dur.ToString("0.00") + " s, after: effect " + r.Effect + " speed " + r.CurrentSpeed.ToString("0.0"));
             }
 
-            // pink orb explodes when tapped (the chain trap is tested in TestSuite too)
-            G.level.boxChance = boxChance;
-            G.Leave();
-            Report = ok + "/" + total + "\n" + log;
-            Done = true;
-            Destroy(gameObject);
         }
     }
 }

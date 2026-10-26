@@ -188,40 +188,38 @@ namespace MJArena.Net
             }
         }
 
-        struct Entry { public PlayerRef player; public float score; }
+        readonly List<RunScore> scores = new List<RunScore>();
 
         void FinishRun(List<PlayerRef> parts)
         {
-            var entries = new List<Entry>();
-            foreach (var p in parts)
+            scores.Clear();
+            for (int i = 0; i < parts.Count; i++)
             {
-                float score;
+                var p = parts[i];
+                var s = new RunScore { index = i };
                 var np = NetPlayer.Find(p);
-                if (!IsPresent(p) || np == null) score = -1f;                          // left the game: 0 points
-                else if (np.RunId == RunNumber && np.Finished) score = 1e9f - np.FinishTick;   // crossed the line: by order of crossing
-                else if (!IsOut(p)) score = 1e8f;                                      // last one standing
-                else score = np.DeathDistance;
-                entries.Add(new Entry { player = p, score = score });
+                if (!IsPresent(p) || np == null) s.outcome = RunOutcome.Left;           // left the game: 0 points
+                else if (np.RunId == RunNumber && np.Finished)                          // crossed the line: by order of crossing
+                {
+                    s.outcome = RunOutcome.Finished;
+                    s.value = np.FinishTick / (float)Runner.TickRate;
+                }
+                else if (!IsOut(p)) s.outcome = RunOutcome.Standing;                    // last one standing
+                else { s.outcome = RunOutcome.Crashed; s.value = np.DeathDistance; }
+                scores.Add(s);
             }
-            entries.Sort((a, b) => b.score.CompareTo(a.score));
+            // the same moment: crashes within sameMomentDistance metres, or crossings within as many seconds
+            RunRanking.Rank(scores, sameMomentDistance, sameMomentDistance);
 
-            int n = entries.Count;
-            int place = 0;
-            for (int i = 0; i < n; i++)
+            int n = scores.Count;
+            foreach (var s in scores)
             {
-                var e = entries[i];
-                // the same moment: crashes within sameMomentDistance, or finish-line crossings within ~0.15 s
-                bool bothFinished = i > 0 && e.score > 5e8f && entries[i - 1].score > 5e8f;
-                float sameSpan = bothFinished ? sameMomentDistance * Runner.TickRate : sameMomentDistance;
-                bool sameAsPrevious = i > 0 && e.score >= 0f && entries[i - 1].score >= 0f
-                                      && Mathf.Abs(e.score - entries[i - 1].score) < sameSpan;
-                if (!sameAsPrevious) place = i;
-
-                int pts = e.score < 0f ? 0 : PointsFor(place, n);
-                RunPlaces.Set(e.player, place + 1);
-                RunPoints.Set(e.player, pts);
+                var player = parts[s.index];
+                int pts = s.outcome == RunOutcome.Left ? 0 : PointsFor(s.place, n);
+                RunPlaces.Set(player, s.place + 1);
+                RunPoints.Set(player, pts);
                 int total;
-                if (Totals.TryGet(e.player, out total)) Totals.Set(e.player, total + pts);
+                if (Totals.TryGet(player, out total)) Totals.Set(player, total + pts);
             }
 
             Phase = MatchPhase.RunResults;

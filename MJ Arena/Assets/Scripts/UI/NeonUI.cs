@@ -9,7 +9,7 @@ namespace MJArena.UI
     /// Builds the neon menu look (from the agreed mockup) out of plain Unity UI pieces.
     /// Everything is generated in code: rounded panels, glow, icons.
     /// </summary>
-    public static class NeonUI
+    public static partial class NeonUI
     {
         public static readonly Color Bg = Hex("0A0A14");
         public static readonly Color Surface = Hex("12121F");
@@ -18,6 +18,7 @@ namespace MJArena.UI
         public static readonly Color Cyan = Hex("22E5FF");
         public static readonly Color Magenta = Hex("FF3DA8");
         public static readonly Color Yellow = Hex("FFD23D");
+        public static readonly Color Lime = Hex("8CFF4D");
         public static readonly Color Muted = Hex("9A9AB8");
         public static readonly Color TextColor = Hex("E8E8F5");
         public static readonly Color Dark = Hex("04121A");
@@ -154,30 +155,42 @@ namespace MJArena.UI
         public static RectTransform Box(Transform parent, string name, Color fillColor, Color borderColor, float glowAlpha = 0f, Color? glowColor = null)
         {
             var rt = Node(name, parent);
+            var parts = rt.gameObject.AddComponent<NeonBox>();
             if (glowAlpha > 0f)
             {
-                var g = Img(rt, "Glow", Glow, Alpha(glowColor ?? borderColor, glowAlpha), true);
-                Stretch(g.rectTransform, -44, -44, -44, -44);
+                parts.glow = Img(rt, "Glow", Glow, Alpha(glowColor ?? borderColor, glowAlpha), true);
+                Stretch(parts.glow.rectTransform, -44, -44, -44, -44);
             }
-            var f = Img(rt, "Fill", Fill, fillColor, true);
-            Stretch(f.rectTransform);
-            f.raycastTarget = true;
+            parts.fill = Img(rt, "Fill", Fill, fillColor, true);
+            Stretch(parts.fill.rectTransform);
+            parts.fill.raycastTarget = true;
             if (borderColor.a > 0f)
             {
-                var r = Img(rt, "Border", Ring, borderColor, true);
-                Stretch(r.rectTransform);
+                parts.border = Img(rt, "Border", Ring, borderColor, true);
+                Stretch(parts.border.rectTransform);
             }
             return rt;
         }
 
         public static void SetBoxColors(RectTransform box, Color fillColor, Color borderColor, float glowAlpha)
         {
-            var f = box.Find("Fill");
-            if (f != null) f.GetComponent<Image>().color = fillColor;
-            var b = box.Find("Border");
-            if (b != null) b.GetComponent<Image>().color = borderColor;
-            var g = box.Find("Glow");
-            if (g != null) g.GetComponent<Image>().color = Alpha(borderColor.a > 0f ? borderColor : fillColor, glowAlpha);
+            var parts = box.GetComponent<NeonBox>();
+            if (parts == null) return;
+            SetColor(parts.fill, fillColor);
+            SetColor(parts.border, borderColor);
+            SetColor(parts.glow, Alpha(borderColor.a > 0f ? borderColor : fillColor, glowAlpha));
+        }
+
+        /// <summary>Sets a colour only when it changed (menus restyle every frame; this avoids needless UI rebuilds).</summary>
+        public static void SetColor(Graphic g, Color c)
+        {
+            if (g != null && g.color != c) g.color = c;
+        }
+
+        /// <summary>Sets a text only when it changed.</summary>
+        public static void SetText(Text t, string text)
+        {
+            if (t != null && t.text != text) t.text = text;
         }
 
         public static Text Label(Transform parent, string text, Font font, int size, Color color, TextAnchor align = TextAnchor.MiddleLeft)
@@ -204,7 +217,8 @@ namespace MJArena.UI
             return t;
         }
 
-        public static Button Button(Transform parent, string text, ButtonStyle style, int fontSize, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+        public static Button Button(Transform parent, string text, ButtonStyle style, int fontSize, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size,
+                                    Sfx clickSound = Sfx.Click)
         {
             Color fillC, borderC, textC;
             float glowA;
@@ -213,13 +227,9 @@ namespace MJArena.UI
             Place(box, anchor, pivot, pos, size);
             box.gameObject.AddComponent<CanvasGroup>();
             var btn = box.gameObject.AddComponent<Button>();
-            btn.targetGraphic = box.Find("Fill").GetComponent<Image>();
-            // click sound; back / leave buttons get the "back" sound (name is set by IconButton after this)
-            btn.onClick.AddListener(() =>
-            {
-                string n = btn.name;
-                AudioManager.Play(n.StartsWith("Back") || n.StartsWith("Leave") ? Sfx.Back : Sfx.Click);
-            });
+            var parts = box.GetComponent<NeonBox>();
+            btn.targetGraphic = parts.fill;
+            btn.onClick.AddListener(() => AudioManager.Play(clickSound));
             var colors = btn.colors;
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(1f, 1f, 1f, 1f);
@@ -237,6 +247,7 @@ namespace MJArena.UI
                 t.name = "Label";
                 Stretch(t.rectTransform, 6, 6, 0, 0);
                 t.horizontalOverflow = HorizontalWrapMode.Overflow;
+                parts.label = t;
             }
             return btn;
         }
@@ -259,27 +270,30 @@ namespace MJArena.UI
             Color fillC, borderC, textC;
             float glowA;
             StyleColors(style, out fillC, out borderC, out textC, out glowA);
-            var box = (RectTransform)b.transform;
-            var f = box.Find("Fill");
-            if (f != null) f.GetComponent<Image>().color = fillC;
-            var br = box.Find("Border");
-            if (br == null && borderC.a > 0f)
+            var parts = b.GetComponent<NeonBox>();
+            if (parts == null) return;
+            SetColor(parts.fill, fillC);
+            if (parts.border == null && borderC.a > 0f)
             {
-                var r = Img(box, "Border", Ring, borderC, true);
-                Stretch(r.rectTransform);
-                r.transform.SetSiblingIndex(f != null ? f.GetSiblingIndex() + 1 : 0);
+                parts.border = Img(b.transform, "Border", Ring, borderC, true);
+                Stretch(parts.border.rectTransform);
+                parts.border.transform.SetSiblingIndex(parts.fill != null ? parts.fill.transform.GetSiblingIndex() + 1 : 0);
             }
-            else if (br != null) br.GetComponent<Image>().color = borderC;
-            var g = box.Find("Glow");
-            if (g != null) g.GetComponent<Image>().color = Alpha(style == ButtonStyle.Primary ? Cyan : borderC, glowA);
-            var l = box.Find("Label");
-            if (l != null) l.GetComponent<Text>().color = textC;
+            else SetColor(parts.border, borderC);
+            SetColor(parts.glow, Alpha(style == ButtonStyle.Primary ? Cyan : borderC, glowA));
+            SetColor(parts.label, textC);
+        }
+
+        /// <summary>The button's text (null for icon buttons).</summary>
+        public static Text LabelOf(Button b)
+        {
+            var parts = b.GetComponent<NeonBox>();
+            return parts != null ? parts.label : null;
         }
 
         public static void SetText(Button b, string text)
         {
-            var l = b.transform.Find("Label");
-            if (l != null) l.GetComponent<Text>().text = text;
+            SetText(LabelOf(b), text);
         }
 
         public static void SetEnabled(Button b, bool enabled)
@@ -290,9 +304,10 @@ namespace MJArena.UI
         }
 
         /// <summary>Square icon button (back, settings, close…). Draw the icon into the returned button.</summary>
-        public static Button IconButton(Transform parent, string name, Vector2 anchor, Vector2 pivot, Vector2 pos, float size = 48f)
+        public static Button IconButton(Transform parent, string name, Vector2 anchor, Vector2 pivot, Vector2 pos, float size = 48f,
+                                        Sfx clickSound = Sfx.Click)
         {
-            var b = Button(parent, "", ButtonStyle.Ghost, 16, anchor, pivot, pos, new Vector2(size, size));
+            var b = Button(parent, "", ButtonStyle.Ghost, 16, anchor, pivot, pos, new Vector2(size, size), clickSound);
             b.name = name;
             return b;
         }
@@ -302,7 +317,7 @@ namespace MJArena.UI
         {
             var box = Box(parent, "Input", Bg, Border);
             Place(box, anchor, pivot, pos, boxSize);
-            var fillImg = box.Find("Fill").GetComponent<Image>();
+            var fillImg = box.GetComponent<NeonBox>().fill;
 
             var text = Label(box, "", font, size, TextColor, align);
             text.name = "Text";
@@ -367,19 +382,6 @@ namespace MJArena.UI
             Place(ringImg.rectTransform, Center, Center, Vector2.zero, new Vector2(18, 18));
         }
 
-        public static void IconCopy(Transform parent, Color color)
-        {
-            var a = Img(parent, "Back", Ring, color, true);
-            a.pixelsPerUnitMultiplier = 4f;
-            Place(a.rectTransform, Center, Center, new Vector2(-3, 3), new Vector2(11, 11));
-            var b = Img(parent, "Front", Fill, Chip, true);
-            b.pixelsPerUnitMultiplier = 4f;
-            Place(b.rectTransform, Center, Center, new Vector2(3, -3), new Vector2(11, 11));
-            var c = Img(parent, "FrontRing", Ring, color, true);
-            c.pixelsPerUnitMultiplier = 4f;
-            Place(c.rectTransform, Center, Center, new Vector2(3, -3), new Vector2(11, 11));
-        }
-
         public static void IconSearch(Transform parent, Vector2 center, Color color)
         {
             var r = Img(parent, "Lens", CircleRing, color, false);
@@ -420,6 +422,13 @@ namespace MJArena.UI
         }
     }
 
+    /// <summary>The parts of a NeonUI.Box / Button, so code can restyle them without looking children up by name.</summary>
+    public class NeonBox : MonoBehaviour
+    {
+        public Image fill, border, glow;
+        public Text label;   // buttons with text only
+    }
+
     /// <summary>Lights the input border cyan while typing.</summary>
     public class FocusRing : MonoBehaviour
     {
@@ -430,8 +439,8 @@ namespace MJArena.UI
         void Awake()
         {
             field = GetComponent<InputField>();
-            var b = transform.Find("Border");
-            if (b != null) border = b.GetComponent<Image>();
+            var parts = GetComponent<NeonBox>();
+            if (parts != null) border = parts.border;
         }
 
         void Update()

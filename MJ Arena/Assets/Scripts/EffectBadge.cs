@@ -33,8 +33,6 @@ namespace MJArena
             return b;
         }
 
-        public void Follow(Transform follow) { target = follow; }
-
         void Build()
         {
             // dark disc (a thick circle line) so the icon reads on any background
@@ -76,7 +74,7 @@ namespace MJArena
             pop = Mathf.MoveTowards(pop, 1f, Time.deltaTime * 6f);
             float s = Mathf.SmoothStep(0.3f, 1f, pop) + (pop < 1f ? Mathf.Sin(pop * Mathf.PI) * 0.25f : 0f);
             // last 2 seconds: blink so you notice it's ending
-            bool ending = left * BoxEffects.EffectSeconds < 2f;
+            bool ending = left * (e == BoxEffect.Freeze ? BoxEffects.FreezeSeconds : BoxEffects.EffectSeconds) < 2f;
             if (ending) s *= 0.9f + 0.1f * Mathf.Sin(Time.time * 18f);
             bool blinkOff = ending && Mathf.Repeat(Time.time * 4f, 1f) < 0.3f;
             var icon = icons[e];
@@ -160,28 +158,6 @@ namespace MJArena
             {
                 float t = i / (float)(p.Length - 1);
                 p[i] = new Vector3(Mathf.Lerp(-half, half, t), y + Mathf.Sin(t * Mathf.PI * 2f) * amp, 0f);
-            }
-            return p;
-        }
-
-        static Vector3[] Sag(float x0, float x1, float y, float depth)
-        {
-            var p = new Vector3[11];
-            for (int i = 0; i < p.Length; i++)
-            {
-                float t = i / (float)(p.Length - 1);
-                p[i] = new Vector3(Mathf.Lerp(x0, x1, t), y - depth * Mathf.Sin(t * Mathf.PI), 0f);
-            }
-            return p;
-        }
-
-        static Vector3[] Arc(Vector2 c, float r, float a0, float a1, int n)
-        {
-            var p = new Vector3[n + 1];
-            for (int i = 0; i <= n; i++)
-            {
-                float a = Mathf.Deg2Rad * Mathf.Lerp(a0, a1, i / (float)n);
-                p[i] = new Vector3(c.x + Mathf.Cos(a) * r, c.y + Mathf.Sin(a) * r, 0f);
             }
             return p;
         }

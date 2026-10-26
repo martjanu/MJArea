@@ -27,6 +27,7 @@ namespace MJArena
 
         public void Snap()
         {
+            yVelocity = 0f;   // otherwise the old follow speed carries over and the camera jolts
             if (target == null) return;
             transform.position = new Vector3(target.position.x + xOffset, target.position.y + yOffset, transform.position.z);
         }

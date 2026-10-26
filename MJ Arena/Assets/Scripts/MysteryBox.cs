@@ -74,7 +74,7 @@ namespace MJArena
                 case BoxEffect.Fog: return new Color(0.82f, 0.84f, 0.95f);
                 case BoxEffect.Teleport: return new Color(1f, 0.4f, 0.9f);
                 case BoxEffect.SecondLife: return new Color(1f, 0.36f, 0.42f);
-                case BoxEffect.SpeedBoost: return new Color(0.13f, 0.9f, 1f);
+                case BoxEffect.SpeedBoost: return MJArena.UI.NeonUI.Cyan;
                 case BoxEffect.Freeze: return new Color(0.75f, 0.92f, 1f);
             }
             return Color.white;

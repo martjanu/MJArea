@@ -64,7 +64,7 @@ namespace MJArena.Dev
                 float cx = c != null ? c.bounds.center.x : t.position.x;
                 float half = c != null ? c.bounds.extents.x : 0.5f;
                 if (cx + half < x - 3f || cx - half > x + 2f) continue;
-                if (t.name == "Ground" || t.name.StartsWith("Saw") == false && t.name == "SawRail") continue;
+                if (t.name == "Ground" || t.name == "SawRail") continue;
                 int n; names.TryGetValue(t.name, out n); names[t.name] = n + 1;
             }
             var sb = new StringBuilder();

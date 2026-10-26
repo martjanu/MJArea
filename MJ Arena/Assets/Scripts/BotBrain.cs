@@ -31,6 +31,7 @@ namespace MJArena
         public float LastPressX = -1f, LastPressHold, LastPlannedX;
         public readonly System.Collections.Generic.List<string> Trace = new System.Collections.Generic.List<string>();
         public static bool TraceOn;
+        // call sites check TraceOn first, so the message isn't even built when tracing is off
         void T(string m) { if (!TraceOn) return; Trace.Add(m); if (Trace.Count > 12) Trace.RemoveAt(0); }
 
         struct Event { public float x; public float hold; public LevelGenerator.BotHint hint; public bool useDynamic; public bool air; }
@@ -187,7 +188,7 @@ namespace MJArena
                 seen.Add(h);
                 if (h.x2 < x - 1f) continue;   // already behind us
                 Plan(h, v);
-                T("plan " + h.kind + "@" + h.x.ToString("0.0") + " events=" + events.Count);
+                if (TraceOn) T("plan " + h.kind + "@" + h.x.ToString("0.0") + " events=" + events.Count);
             }
             scanned = i;
 
@@ -204,15 +205,15 @@ namespace MJArena
                 // still in the air (just landing from the previous jump)? press the moment we touch down
                 if (!e.air && !runner.CanJumpNow)
                 {
-                    if (x <= e.x + Mathf.Max(0.6f, v * 0.35f)) { T("wait@" + x.ToString("0.0") + " for " + e.x.ToString("0.0") + " y=" + runner.transform.position.y.ToString("0.00") + " g=" + runner.IsGrounded); return; }
-                    T("late press@" + x.ToString("0.0") + " for " + e.x.ToString("0.0"));
+                    if (x <= e.x + Mathf.Max(0.6f, v * 0.35f)) { if (TraceOn) T("wait@" + x.ToString("0.0") + " for " + e.x.ToString("0.0") + " y=" + runner.transform.position.y.ToString("0.00") + " g=" + runner.IsGrounded); return; }
+                    if (TraceOn) T("late press@" + x.ToString("0.0") + " for " + e.x.ToString("0.0"));
                 }
                 events.RemoveAt(next);
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
                 pressPending = true;
                 holdUntil = Time.time + hold;
                 LastPressX = x; LastPressHold = hold; LastPlannedX = e.x;
-                T("press@" + x.ToString("0.0") + " plan " + e.x.ToString("0.0") + " hold " + hold.ToString("0.00") + " grounded=" + runner.IsGrounded);
+                if (TraceOn) T("press@" + x.ToString("0.0") + " plan " + e.x.ToString("0.0") + " hold " + hold.ToString("0.00") + " grounded=" + runner.IsGrounded);
             }
         }
     }

@@ -11,6 +11,8 @@ namespace MJArena.Net
     public class NetPlayer : NetworkBehaviour
     {
         public static readonly List<NetPlayer> All = new List<NetPlayer>();
+        /// <summary>Goes up whenever a player spawns or leaves (lets caches know the list changed).</summary>
+        public static int RosterVersion { get; private set; }
         public static NetPlayer Local { get; private set; }
 
         [Networked] public NetworkString<_16> Nick { get; set; }
@@ -97,6 +99,8 @@ namespace MJArena.Net
         /// (network position + speed x delay), then draw them a short moment behind that.
         /// </summary>
         public Vector3 DisplayPosition { get { return HasStateAuthority || !hasShown ? transform.position + new Vector3(lead, 0f, 0f) : shownPos; } }
+        /// <summary>Where this player really is now (estimated), not where their ghost is drawn behind you.</summary>
+        public Vector3 RealPosition { get { return transform.position + new Vector3(lead, 0f, 0f); } }
         public Transform DisplayTransform { get { return ghost != null && !HasStateAuthority ? ghost.transform : transform; } }
         const float MaxLeadSeconds = 0.4f;
 
@@ -122,6 +126,7 @@ namespace MJArena.Net
         public override void Spawned()
         {
             All.Add(this);
+            RosterVersion++;
             if (ghost == null) ghost = GetComponentInChildren<StickmanVisual>(true);
 
             if (HasStateAuthority && IsBot)
@@ -135,7 +140,8 @@ namespace MJArena.Net
             {
                 Local = this;
                 Nick = MultiplayerGame.LocalNick;
-                localRunner = FindFirstObjectByType<RunnerController>();
+                // your own runner (FindFirstObjectByType could return a bot's clone of it)
+                localRunner = MultiplayerGame.Instance != null ? MultiplayerGame.Instance.runner : FindFirstObjectByType<RunnerController>();
                 if (ghost != null) ghost.gameObject.SetActive(false);
             }
             else if (ghost != null)
@@ -170,6 +176,8 @@ namespace MJArena.Net
             var go = Instantiate(game.runner.gameObject, game.SpawnPoint, Quaternion.identity);
             go.name = "NetBot " + NickText;
             localRunner = go.GetComponent<RunnerController>();
+            ownsRunner = true;
+            localRunner.SwitchTriggered += ReportSwitch;
             localRunner.level = game.level;
             localRunner.isLocalPlayer = false;
             botBrain = go.AddComponent<BotBrain>();
@@ -219,11 +227,23 @@ namespace MJArena.Net
             Ready = true;
         }
 
+        /// <summary>Host: the run is over - a bot still standing stops where it is, like a human does.</summary>
+        public void FreezeBot()
+        {
+            if (!HasStateAuthority || !IsBot || localRunner == null) return;
+            if (localRunner.IsRunning && !localRunner.IsDead) localRunner.Freeze();
+        }
+
+        // set when this object made its own bot runner; read in Despawned, where networked
+        // state (BotId) may already be gone
+        bool ownsRunner;
+
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
-            if (localRunner != null && IsBot) Destroy(localRunner.gameObject);
+            if (localRunner != null && ownsRunner) Destroy(localRunner.gameObject);
             if (badge != null) Destroy(badge.gameObject);
             All.Remove(this);
+            RosterVersion++;
             if (Local == this) Local = null;
         }
 

@@ -1,0 +1,212 @@
+using Fusion;
+using MJArena.Net;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MJArena.UI
+{
+    // Room (lobby) screen: player slots, ready / start, kick, add bots.
+    public partial class MenuController
+    {
+        // room
+        Text roomTitle, roomCount, roomBadge, roomCode, roomStatus, copiedText;
+        Button roomMainBtn;
+        GridLayoutGroup slotGrid;
+        readonly Slot[] slots = new Slot[MatchState.MaxPlayers];
+        float copiedUntil;
+
+        class Slot
+        {
+            public RectTransform box, filled, empty, avatar;
+            public Image[] avatarImages;   // cached: the avatar is tinted every frame
+            public Text name, status;
+            public Button kick;
+            public Button addBots;
+            public Text waiting;
+            public PlayerRef player;
+        }
+
+        void BuildRoom()
+        {
+            var s = NewScreen(ScreenId.Room);
+
+            // compact header (one 40px row) so the player list gets most of the screen
+            var leave = NeonUI.IconButton(s, "Leave", NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(16, -10), 40, Sfx.Back);
+            NeonUI.IconBack(leave.transform, NeonUI.TextColor);
+            leave.onClick.AddListener(() => game.Leave());
+            roomTitle = NeonUI.Label(s, "", NeonUI.Display, 20, NeonUI.TextColor, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(68, -9), new Vector2(380, 24));
+            roomTitle.horizontalOverflow = HorizontalWrapMode.Overflow;
+            roomCount = NeonUI.Label(s, "", NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(68, -33), new Vector2(300, 16));
+
+            var badge = NeonUI.Box(s, "CodeBadge", NeonUI.Surface, NeonUI.Magenta);
+            NeonUI.Place(badge, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-16, -10), new Vector2(214, 40));
+            roomBadge = NeonUI.Label(badge, "PRIVATE", NeonUI.Body, 11, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(12, 0), new Vector2(62, 16));
+            roomCode = NeonUI.Label(badge, "-----", NeonUI.Display, 18, NeonUI.Magenta, TextAnchor.MiddleLeft,
+                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(74, 0), new Vector2(84, 24));
+            var copy = NeonUI.Button(badge, "COPY", ButtonStyle.Ghost, 11,
+                NeonUI.MidRight, NeonUI.MidRight, new Vector2(-5, 0), new Vector2(52, 30));
+            copy.onClick.AddListener(() =>
+            {
+                Clipboard.Copy(game.RoomCode);
+                copiedUntil = Time.time + 1.5f;
+            });
+            copiedText = NeonUI.Label(s, "Code copied", NeonUI.Body, 12, NeonUI.Cyan, TextAnchor.MiddleRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-240, -22), new Vector2(110, 16));
+
+            // Scrollable player list between the header and the bottom bar (drag / swipe to scroll).
+            var list = NeonUI.Node("PlayerList", s);
+            NeonUI.Stretch(list, 16, 16, 60, 58);
+            var grid = NeonUI.VerticalScroll(list, 14f);
+            slotGrid = grid.gameObject.AddComponent<GridLayoutGroup>();
+            slotGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            slotGrid.constraintCount = 3;
+            slotGrid.spacing = new Vector2(10, 10);
+            slotGrid.cellSize = new Vector2(250, 70);
+            slotGrid.padding = new RectOffset(0, 0, 0, 4);
+            var fit = grid.gameObject.AddComponent<ContentSizeFitter>();
+            fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var slot = new Slot();
+                slot.box = NeonUI.Box(grid, "Slot" + i, NeonUI.Surface, NeonUI.Border);
+
+                slot.filled = NeonUI.Node("Filled", slot.box);
+                NeonUI.Stretch(slot.filled);
+                slot.avatar = NeonUI.Stickman(slot.filled, NeonUI.Cyan, 40, false);
+                NeonUI.Place(slot.avatar, NeonUI.MidLeft, NeonUI.Center, new Vector2(28, 0), new Vector2(32, 40));
+                // name spans the whole card width (minus avatar and kick button)
+                slot.name = NeonUI.Label(slot.filled, "", NeonUI.BodyBold, 17, NeonUI.TextColor, TextAnchor.MiddleLeft);
+                NeonUI.TopStretch(slot.name.rectTransform, 11, 24, 54, 50);
+                slot.name.horizontalOverflow = HorizontalWrapMode.Wrap;
+                slot.name.verticalOverflow = VerticalWrapMode.Truncate;
+                slot.status = NeonUI.Label(slot.filled, "", NeonUI.Display, 12, NeonUI.Muted, TextAnchor.MiddleLeft);
+                NeonUI.TopStretch(slot.status.rectTransform, 37, 18, 54, 50);
+                slot.kick = NeonUI.IconButton(slot.filled, "Kick", NeonUI.MidRight, NeonUI.MidRight, new Vector2(-8, 0), 40);
+                NeonUI.IconClose(slot.kick.transform, NeonUI.Muted, 14);
+                var captured = slot;
+                slot.kick.onClick.AddListener(() =>
+                {
+                    var target = NetPlayer.Find(captured.player);
+                    if (target == null) return;
+                    if (target.IsBot) game.RemoveBot(target);   // bots live on the host: just remove them
+                    else target.RPC_Kick();
+                });
+
+                slot.empty = NeonUI.Node("Empty", slot.box);
+                NeonUI.Stretch(slot.empty);
+                slot.waiting = NeonUI.Label(slot.empty, "Waiting for player...", NeonUI.Body, 14, NeonUI.Muted, TextAnchor.MiddleCenter);
+                NeonUI.Stretch(slot.waiting.rectTransform);
+                // host only, in the first empty slot: fill the rest of the room with bots
+                slot.addBots = NeonUI.Button(slot.empty, "+ ADD BOTS", ButtonStyle.Secondary, 15,
+                    NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(170, 40));
+                slot.addBots.onClick.AddListener(() => game.AddBots());
+                slot.addBots.gameObject.SetActive(false);
+                slots[i] = slot;
+            }
+
+            // compact footer
+            roomStatus = NeonUI.Label(s, "", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(16, 17), new Vector2(460, 20));
+            roomMainBtn = NeonUI.Button(s, "READY", ButtonStyle.Primary, 19,
+                NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-16, 8), new Vector2(180, 42));
+            roomMainBtn.onClick.AddListener(OnRoomMainButton);
+        }
+
+        void OnRoomMainButton()
+        {
+            var ms = MatchState.Instance;
+            if (ms == null || NetPlayer.Local == null) return;
+            if (ms.HasStateAuthority) ms.StartMatch();
+            else NetPlayer.Local.SetReady(!NetPlayer.Local.Ready);
+        }
+
+        void UpdateRoom()
+        {
+            var ms = MatchState.Instance;
+            var me = NetPlayer.Local;
+            var players = game.PlayersInOrder;
+            bool iAmHost = ms != null && ms.HasStateAuthority;
+
+            roomTitle.text = (game.RoomName ?? "").ToUpperInvariant();
+            int roomMax = game.RoomMaxPlayers > 0 ? game.RoomMaxPlayers : MatchState.MaxPlayers;
+            int runs = ms != null ? ms.RunsPerMatch : game.RoomRuns;
+            roomCount.text = players.Count + "/" + roomMax + " players  ·  " + runs + (runs == 1 ? " run" : " runs");
+            roomBadge.text = game.RoomIsPublic ? "PUBLIC" : "PRIVATE";
+            roomCode.text = game.RoomCode ?? "";
+            copiedText.enabled = Time.time < copiedUntil;
+
+            float width = ((RectTransform)slotGrid.transform).rect.width;
+            slotGrid.cellSize = new Vector2(Mathf.Max(120f, (width - 20f) / 3f), 70f);
+
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var slot = slots[i];
+                bool filled = i < players.Count;
+                bool exists = i < Mathf.Max(roomMax, players.Count);   // only show as many slots as the room allows
+                NeonUI.SetShown(slot.box, exists);
+                if (!exists) continue;
+                NeonUI.SetShown(slot.filled, filled);
+                NeonUI.SetShown(slot.empty, !filled);
+                if (!filled)
+                {
+                    NeonUI.SetBoxColors(slot.box, NeonUI.Alpha(NeonUI.Surface, 0.5f), NeonUI.Alpha(NeonUI.Border, 0.6f), 0f);
+                    bool showAdd = iAmHost && i == players.Count && ms.Phase == MatchPhase.Waiting;
+                    NeonUI.SetShown(slot.addBots, showAdd);
+                    NeonUI.SetShown(slot.waiting, !showAdd);
+                    continue;
+                }
+
+                var np = players[i];
+                bool isMe = np == me;
+                bool isHost = ms != null && np.Owner == ms.Host;
+                slot.player = np.Owner;
+                NeonUI.SetText(slot.name, isMe ? game.DisplayName(np.Owner) + " (you)" : game.DisplayName(np.Owner));
+                NeonUI.SetText(slot.status, isHost ? "HOST" : (np.IsBot ? "BOT" : (np.Ready ? "READY" : "NOT READY")));
+                NeonUI.SetColor(slot.status, isHost ? NeonUI.Yellow : (np.IsBot ? NeonUI.Magenta : (np.Ready ? NeonUI.Cyan : NeonUI.Muted)));
+                if (slot.avatarImages == null) slot.avatarImages = slot.avatar.GetComponentsInChildren<Image>(true);
+                Color avatarColor = isMe ? NeonUI.Cyan : np.PlayerColor;
+                foreach (var img in slot.avatarImages) NeonUI.SetColor(img, avatarColor);
+                NeonUI.SetBoxColors(slot.box, NeonUI.Surface, (np.Ready && !isHost) ? NeonUI.Alpha(NeonUI.Cyan, 0.6f) : NeonUI.Border, 0f);
+                NeonUI.SetShown(slot.kick, iAmHost && !isMe);
+            }
+
+            if (ms == null || me == null)
+            {
+                roomStatus.text = "Joining...";
+                NeonUI.SetEnabled(roomMainBtn, false);
+                return;
+            }
+
+            if (iAmHost)
+            {
+                NeonUI.SetText(roomMainBtn, "PLAY");
+                NeonUI.SetStyle(roomMainBtn, ButtonStyle.Primary);
+                NeonUI.SetEnabled(roomMainBtn, ms.CanStart);
+                int notReady = 0;
+                string oneName = "";
+                foreach (var np in players)
+                {
+                    if (np.Owner == ms.Host || np.Ready) continue;
+                    notReady++;
+                    oneName = game.DisplayName(np.Owner);
+                }
+                if (players.Count < ms.minPlayersToStart) roomStatus.text = "Need at least " + ms.minPlayersToStart + " players. Share the code " + game.RoomCode + "!";
+                else if (notReady == 1) roomStatus.text = "Waiting for " + oneName + " to get ready";
+                else if (notReady > 1) roomStatus.text = "Waiting for " + notReady + " players to get ready";
+                else roomStatus.text = "Everyone is ready. Press PLAY!";
+            }
+            else
+            {
+                bool ready = me.Ready;
+                NeonUI.SetText(roomMainBtn, ready ? "CANCEL" : "READY");
+                NeonUI.SetStyle(roomMainBtn, ready ? ButtonStyle.Ghost : ButtonStyle.Primary);
+                NeonUI.SetEnabled(roomMainBtn, true);
+                roomStatus.text = ready ? "You're ready. Waiting for the host to start." : "Press READY when you're set.";
+            }
+        }
+    }
+}

@@ -95,7 +95,13 @@ namespace MJArena
 
         public static Vector3[] CirclePoints(Vector2 c, float r, int segments = 16)
         {
-            var pts = new Vector3[segments];
+            return CirclePoints(c, r, new Vector3[segments]);
+        }
+
+        /// <summary>Fills an existing array (no allocation: for shapes redrawn every frame).</summary>
+        public static Vector3[] CirclePoints(Vector2 c, float r, Vector3[] pts)
+        {
+            int segments = pts.Length;
             for (int i = 0; i < segments; i++)
             {
                 float a = i * Mathf.PI * 2f / segments;

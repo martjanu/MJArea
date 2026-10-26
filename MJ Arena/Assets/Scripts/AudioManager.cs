@@ -34,16 +34,19 @@ namespace MJArena
         int nextVoice, activeMusic;
         Music current = Music.None;
 
+        // read from PlayerPrefs once, then kept here (music fades read it every frame)
+        static float musicVolume = -1f, sfxVolume = -1f;
+
         public static float MusicVolume
         {
-            get { return PlayerPrefs.GetFloat(MusicKey, 0.7f); }
-            set { PlayerPrefs.SetFloat(MusicKey, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+            get { if (musicVolume < 0f) musicVolume = PlayerPrefs.GetFloat(MusicKey, 0.7f); return musicVolume; }
+            set { musicVolume = Mathf.Clamp01(value); PlayerPrefs.SetFloat(MusicKey, musicVolume); PlayerPrefs.Save(); }
         }
 
         public static float SfxVolume
         {
-            get { return PlayerPrefs.GetFloat(SfxKey, 0.8f); }
-            set { PlayerPrefs.SetFloat(SfxKey, Mathf.Clamp01(value)); PlayerPrefs.Save(); }
+            get { if (sfxVolume < 0f) sfxVolume = PlayerPrefs.GetFloat(SfxKey, 0.8f); return sfxVolume; }
+            set { sfxVolume = Mathf.Clamp01(value); PlayerPrefs.SetFloat(SfxKey, sfxVolume); PlayerPrefs.Save(); }
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -62,6 +65,10 @@ namespace MJArena
 
         void Awake()
         {
+            // Sfx, SfxFiles and SfxGain are matched by position: catch a sound added to only one of them
+            int sfxCount = System.Enum.GetValues(typeof(Sfx)).Length;
+            if (SfxFiles.Length != sfxCount || SfxGain.Length != sfxCount)
+                Debug.LogError("AudioManager: Sfx has " + sfxCount + " entries, SfxFiles " + SfxFiles.Length + ", SfxGain " + SfxGain.Length + " - they must match");
             clips = new AudioClip[SfxFiles.Length];
             for (int i = 0; i < SfxFiles.Length; i++) clips[i] = Resources.Load<AudioClip>("Audio/" + SfxFiles[i]);
             menuClip = Resources.Load<AudioClip>("Audio/music_menu");

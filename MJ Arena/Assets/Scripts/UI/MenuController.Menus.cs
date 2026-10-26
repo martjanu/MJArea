@@ -1,0 +1,300 @@
+using MJArena.Net;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace MJArena.UI
+{
+    // Menu screens: nickname, main, settings, create a room, online menu, bot match setup.
+    public partial class MenuController
+    {
+        // nickname
+        InputField nickInput;
+        Text nickCounter;
+        Button nickContinue;
+        // main
+        Button mainNickChip;
+        // settings
+        InputField settingsNick;
+        Text settingsCounter, settingsSaved;
+        Button settingsSave;
+        float savedUntil;
+        // create
+        InputField roomNameInput;
+        Button publicBtn, privateBtn, createBtn;
+        bool createPublic = true;
+        Text maxPlayersValue, runsValue;
+        int createMaxPlayers = MatchState.MaxPlayers, createRuns = 3;
+
+        // =====================================================================
+        // screens
+        // =====================================================================
+
+        void BuildNickname()
+        {
+            var s = NewScreen(ScreenId.Nickname);
+            NeonUI.Logo(s, new Vector2(64, 10), 0.9f);
+
+            var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
+            NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-56, 0), new Vector2(340, 254));
+            NeonUI.Label(card, "CHOOSE YOUR NICKNAME", NeonUI.Display, 18, NeonUI.TextColor, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -22), new Vector2(292, 26));
+            nickInput = NeonUI.Input(card, "Your name", MultiplayerGame.NickMaxLength, NeonUI.BodyBold, 20, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -58), new Vector2(292, 52));
+            NeonUI.Label(card, "Shown to other players", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -118), new Vector2(220, 18));
+            nickCounter = NeonUI.Label(card, "0/10", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -118), new Vector2(60, 18));
+            nickContinue = NeonUI.Button(card, "CONTINUE", ButtonStyle.Primary, 18,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -146), new Vector2(292, 52));
+            nickContinue.onClick.AddListener(() =>
+            {
+                if (MultiplayerGame.CleanNick(nickInput.text).Length == 0) return;
+                MultiplayerGame.SaveNick(nickInput.text);
+                Show(ScreenId.Main);
+            });
+            NeonUI.Label(card, "You can change it later in Settings.", NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -210), new Vector2(292, 18));
+        }
+
+        void BuildMain()
+        {
+            var s = NewScreen(ScreenId.Main);
+
+            mainNickChip = NeonUI.Button(s, MultiplayerGame.LocalNick, ButtonStyle.Ghost, 16,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -20), new Vector2(150, 44));
+            var label = NeonUI.LabelOf(mainNickChip);
+            label.font = NeonUI.BodyBold;
+            label.alignment = TextAnchor.MiddleLeft;
+            NeonUI.Stretch(label.rectTransform, 40, 12, 0, 0);
+            var person = NeonUI.Img(mainNickChip.transform, "Person", NeonUI.CircleRing, NeonUI.Cyan, false);
+            NeonUI.Place(person.rectTransform, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(14, 0), new Vector2(16, 16));
+            mainNickChip.onClick.AddListener(() => Show(ScreenId.Settings));
+
+            var gear = NeonUI.IconButton(s, "Settings", NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -20));
+            NeonUI.IconGear(gear.transform, NeonUI.TextColor);
+            gear.onClick.AddListener(() => Show(ScreenId.Settings));
+
+            NeonUI.Logo(s, new Vector2(64, 10), 1f);
+
+            var practice = NeonUI.Button(s, "PRACTICE", ButtonStyle.Ghost, 22,
+                NeonUI.MidRight, NeonUI.MidRight, new Vector2(-64, 72), new Vector2(280, 60));
+            practice.onClick.AddListener(() => game.StartPractice());
+            var multi = NeonUI.Button(s, "MULTIPLAYER", ButtonStyle.Primary, 22,
+                NeonUI.MidRight, NeonUI.MidRight, new Vector2(-64, 0), new Vector2(280, 60));
+            multi.onClick.AddListener(() => Show(ScreenId.Online));
+            var bots = NeonUI.Button(s, "BOT MATCH", ButtonStyle.Secondary, 22,
+                NeonUI.MidRight, NeonUI.MidRight, new Vector2(-64, -72), new Vector2(280, 60));
+            bots.onClick.AddListener(() => Show(ScreenId.BotSetup));
+
+            NeonUI.Label(s, "UP TO 15 PLAYERS  ·  UP TO 10 RUNS  ·  LAST ONE STANDING", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleCenter,
+                NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(700, 20));
+        }
+
+        void BuildSettings()
+        {
+            var s = NewScreen(ScreenId.Settings);
+            NeonUI.BackHeader(s, "SETTINGS", () => Show(ScreenId.Main));
+
+            var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
+            NeonUI.Place(card, NeonUI.Center, NeonUI.Center, new Vector2(-156, -16), new Vector2(370, 150));
+            NeonUI.Label(card, "NICKNAME", NeonUI.Display, 16, NeonUI.Cyan, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -20), new Vector2(200, 22));
+            settingsSaved = NeonUI.Label(card, "SAVED", NeonUI.Display, 14, NeonUI.Cyan, TextAnchor.MiddleRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -20), new Vector2(120, 22));
+            settingsNick = NeonUI.Input(card, "Your name", MultiplayerGame.NickMaxLength, NeonUI.BodyBold, 20, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -50), new Vector2(222, 52));
+            settingsSave = NeonUI.Button(card, "SAVE", ButtonStyle.Primary, 16,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -50), new Vector2(94, 52));
+            settingsSave.onClick.AddListener(() =>
+            {
+                if (MultiplayerGame.CleanNick(settingsNick.text).Length == 0) return;
+                MultiplayerGame.SaveNick(settingsNick.text);
+                settingsNick.text = MultiplayerGame.LocalNick;
+                savedUntil = Time.time + 2f;
+            });
+            NeonUI.Label(card, "Taken names get #2, #3...", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -112), new Vector2(250, 18));
+
+            // sound card (right)
+            var sound = NeonUI.Box(s, "SoundCard", NeonUI.Surface, NeonUI.Border);
+            NeonUI.Place(sound, NeonUI.Center, NeonUI.Center, new Vector2(191, -16), new Vector2(300, 150));
+            NeonUI.Label(sound, "SOUND", NeonUI.Display, 16, NeonUI.Cyan, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -20), new Vector2(200, 22));
+            musicValue = NeonUI.Stepper(sound, new Vector2(24, -44), 252, d => SetMusicVolume(AudioManager.MusicVolume + d * 0.1f));
+            sfxValue = NeonUI.Stepper(sound, new Vector2(24, -96), 252, d => SetSfxVolume(AudioManager.SfxVolume + d * 0.1f));
+            musicValue.fontSize = sfxValue.fontSize = 15;
+            SetMusicVolume(AudioManager.MusicVolume);
+            SetSfxVolume(AudioManager.SfxVolume);
+            settingsCounter = NeonUI.Label(card, "0/10", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -112), new Vector2(60, 18));
+        }
+
+        void BuildCreate()
+        {
+            var s = NewScreen(ScreenId.Create);
+            NeonUI.BackHeader(s, "CREATE ROOM", () => Show(ScreenId.Online));
+
+            // two columns: left = name + visibility, right = player limit + runs
+            var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
+            NeonUI.Place(card, NeonUI.Center, NeonUI.Center, new Vector2(0, -4), new Vector2(624, 236));
+            const float L = 24f, R = 336f, W = 264f;
+
+            NeonUI.Label(card, "ROOM NAME", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L, -18), new Vector2(200, 20));
+            roomNameInput = NeonUI.Input(card, "Room name", MultiplayerGame.RoomNameMaxLength, NeonUI.BodyBold, 18, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L, -42), new Vector2(W, 48));
+            NeonUI.Label(card, "VISIBILITY", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L, -104), new Vector2(200, 20));
+            publicBtn = NeonUI.Button(card, "PUBLIC", ButtonStyle.Ghost, 16,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L, -128), new Vector2(127, 48));
+            privateBtn = NeonUI.Button(card, "PRIVATE", ButtonStyle.Ghost, 16,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L + 137, -128), new Vector2(127, 48));
+            publicBtn.onClick.AddListener(() => SetVisibility(true));
+            privateBtn.onClick.AddListener(() => SetVisibility(false));
+            NeonUI.Label(card, "Public rooms show up in the room list. Private rooms can only be joined with a code.",
+                NeonUI.Body, 12, NeonUI.Muted, TextAnchor.UpperLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L, -186), new Vector2(W, 40));
+
+            var divider = NeonUI.Img(card, "Divider", null, NeonUI.Alpha(NeonUI.Border, 0.8f), false);
+            NeonUI.Place(divider.rectTransform, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(311, -18), new Vector2(1, 200));
+
+            NeonUI.Label(card, "MAX PLAYERS", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(R, -18), new Vector2(200, 20));
+            maxPlayersValue = NeonUI.Stepper(card, new Vector2(R, -42), W, d => SetCreateMaxPlayers(createMaxPlayers + d));
+            NeonUI.Label(card, "RUNS", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(R, -104), new Vector2(200, 20));
+            runsValue = NeonUI.Stepper(card, new Vector2(R, -128), W, d => SetCreateRuns(createRuns + d));
+            NeonUI.Label(card, "Points add up over all runs. Most points wins the match.",
+                NeonUI.Body, 12, NeonUI.Muted, TextAnchor.UpperLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(R, -186), new Vector2(W, 40));
+
+            createBtn = NeonUI.Button(s, "CREATE", ButtonStyle.Primary, 20,
+                NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 20), new Vector2(180, 56));
+            createBtn.onClick.AddListener(() => game.CreateRoom(roomNameInput.text, createPublic, createMaxPlayers, createRuns));
+        }
+
+        Text musicValue, sfxValue;
+
+        /// <summary>Volumes move in 10 % steps.</summary>
+        static float VolumeStep(float v) { return Mathf.Round(Mathf.Clamp01(v) * 10f) / 10f; }
+
+        void SetMusicVolume(float v)
+        {
+            AudioManager.MusicVolume = VolumeStep(v);
+            musicValue.text = "MUSIC  " + Mathf.RoundToInt(AudioManager.MusicVolume * 100) + "%";
+        }
+
+        void SetSfxVolume(float v)
+        {
+            AudioManager.SfxVolume = VolumeStep(v);
+            sfxValue.text = "EFFECTS  " + Mathf.RoundToInt(AudioManager.SfxVolume * 100) + "%";
+        }
+
+        // "3/10" under the nickname fields; the texts are made once instead of every frame
+        static readonly string[] CounterTexts = MakeCounterTexts();
+        static string[] MakeCounterTexts()
+        {
+            var t = new string[MultiplayerGame.NickMaxLength + 1];
+            for (int i = 0; i < t.Length; i++) t[i] = i + "/" + MultiplayerGame.NickMaxLength;
+            return t;
+        }
+
+        /// <summary>Updates the length counter under a nickname field. Returns the usable length.</summary>
+        static int NickCounter(InputField field, Text counter)
+        {
+            int n = Mathf.Min(MultiplayerGame.CleanNick(field.text).Length, MultiplayerGame.NickMaxLength);
+            NeonUI.SetText(counter, CounterTexts[n]);
+            return n;
+        }
+
+        void SetCreateMaxPlayers(int n)
+        {
+            createMaxPlayers = Mathf.Clamp(n, MatchState.MinRoomPlayers, MatchState.MaxPlayers);
+            maxPlayersValue.text = createMaxPlayers.ToString();
+        }
+
+        void SetCreateRuns(int n)
+        {
+            createRuns = Mathf.Clamp(n, 1, MatchState.MaxRuns);
+            runsValue.text = createRuns.ToString();
+        }
+
+        void SetVisibility(bool isPublic)
+        {
+            createPublic = isPublic;
+            NeonUI.SetToggle(publicBtn, isPublic);
+            NeonUI.SetToggle(privateBtn, !isPublic);
+        }
+
+        // =====================================================================
+        // multiplayer menu (create / join)
+        // =====================================================================
+
+        void BuildOnline()
+        {
+            var s = NewScreen(ScreenId.Online);
+            NeonUI.BackHeader(s, "MULTIPLAYER", () => Show(ScreenId.Main));
+            var create = NeonUI.Button(s, "CREATE ROOM", ButtonStyle.Primary, 22,
+                NeonUI.Center, NeonUI.Center, new Vector2(0, 40), new Vector2(300, 64));
+            create.onClick.AddListener(() => Show(ScreenId.Create));
+            var join = NeonUI.Button(s, "JOIN ROOM", ButtonStyle.Secondary, 22,
+                NeonUI.Center, NeonUI.Center, new Vector2(0, -40), new Vector2(300, 64));
+            join.onClick.AddListener(() => Show(ScreenId.Join));
+            NeonUI.Label(s, "Play online with friends: create a room and share the code, or join one.", NeonUI.Body, 13, NeonUI.Muted,
+                TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(700, 20));
+        }
+
+        // =====================================================================
+        // bot match setup
+        // =====================================================================
+
+        Text botCountValue, botRunsValue, botDiffValue;
+        int botCount = 5, botRuns = 3, botDiff = 1;
+        static readonly string[] DiffNames = { "EASY", "NORMAL", "HARD" };
+        static readonly Color[] DiffColors = { NeonUI.Lime, NeonUI.Yellow, NeonUI.Magenta };
+
+        void BuildBotSetup()
+        {
+            var s = NewScreen(ScreenId.BotSetup);
+            NeonUI.BackHeader(s, "BOT MATCH", () => Show(ScreenId.Main));
+
+            var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
+            NeonUI.Place(card, NeonUI.Center, NeonUI.Center, new Vector2(0, -6), new Vector2(440, 214));
+            string[] labels = { "BOTS", "RUNS", "DIFFICULTY" };
+            for (int i = 0; i < 3; i++)
+            {
+                float y = -18 - i * 64;
+                NeonUI.Label(card, labels[i], NeonUI.Display, 15, NeonUI.Muted, TextAnchor.MiddleLeft,
+                    NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, y - 12), new Vector2(150, 24));
+            }
+            botCountValue = NeonUI.Stepper(card, new Vector2(170, -18), 246, d => SetBotCount(botCount + d));
+            botRunsValue = NeonUI.Stepper(card, new Vector2(170, -82), 246, d => SetBotRuns(botRuns + d));
+            botDiffValue = NeonUI.Stepper(card, new Vector2(170, -146), 246, d => SetBotDifficulty(botDiff + d));
+
+            NeonUI.Label(s, "Same rules and points as multiplayer  ·  bots play offline on this device", NeonUI.Body, 13, NeonUI.Muted,
+                TextAnchor.MiddleLeft, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(24, 34), new Vector2(520, 20));
+            var start = NeonUI.Button(s, "START", ButtonStyle.Primary, 20,
+                NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 20), new Vector2(180, 56));
+            start.onClick.AddListener(() => game.StartBotMatch(botCount, botRuns, (BotDifficulty)botDiff));
+        }
+
+        void SetBotCount(int n)
+        {
+            botCount = Mathf.Clamp(n, 1, BotMatch.MaxBots);
+            botCountValue.text = botCount.ToString();
+        }
+
+        void SetBotRuns(int n)
+        {
+            botRuns = Mathf.Clamp(n, 1, MatchState.MaxRuns);
+            botRunsValue.text = botRuns.ToString();
+        }
+
+        void SetBotDifficulty(int n)
+        {
+            botDiff = Mathf.Clamp(n, 0, 2);
+            botDiffValue.text = DiffNames[botDiff];
+            botDiffValue.color = DiffColors[botDiff];
+        }
+    }
+}

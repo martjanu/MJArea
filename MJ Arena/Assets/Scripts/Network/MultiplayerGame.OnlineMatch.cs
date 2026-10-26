@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using Fusion;
+using Fusion.Sockets;
+using UnityEngine;
+
+namespace MJArena.Net
+{
+    // Online match: bots in the room, host duties, starting runs, the last-one-standing chase.
+    public partial class MultiplayerGame
+    {
+        const float BotStartGap = 0.22f, BotStartSpread = 0.04f;   // seconds: bots set off just after the humans
+
+        /// <summary>Host: fill the empty slots of the room with bots (Normal difficulty).</summary>
+        public void AddBots()
+        {
+            var ms = MatchState.Instance;
+            if (net == null || ms == null || !ms.HasStateAuthority || ms.Phase != MatchPhase.Waiting) return;
+            var players = SortedPlayers();
+            int max = RoomMaxPlayers > 0 ? RoomMaxPlayers : MatchState.MaxPlayers;
+            var used = new HashSet<string>();
+            var ids = new HashSet<int>();
+            foreach (var np in players) { used.Add(np.NickText); if (np.IsBot) ids.Add(np.BotId); }
+            var names = new List<string>();
+            foreach (var n in BotMatch.Names) if (!used.Contains(n)) names.Add(n);
+            var rnd = new System.Random();
+            int id = 1;
+            for (int i = players.Count; i < max && names.Count > 0; i++)
+            {
+                while (ids.Contains(id)) id++;
+                ids.Add(id);
+                string name = names[rnd.Next(names.Count)];
+                names.Remove(name);
+                int botId = id;
+                net.Spawn(playerPrefab, SpawnPoint, Quaternion.identity, net.LocalPlayer, (runner, obj) =>
+                {
+                    var np = obj.GetComponent<NetPlayer>();
+                    np.BotId = botId;
+                    np.Nick = name;
+                });
+            }
+        }
+
+        /// <summary>Host: remove one bot from the room.</summary>
+        public void RemoveBot(NetPlayer bot)
+        {
+            if (net == null || bot == null || !bot.IsBot || !bot.HasStateAuthority) return;
+            net.Despawn(bot.Object);
+        }
+
+        /// <summary>The host, about once a second: makes room for real players (a bot leaves) and keeps the
+        /// room list entry up to date (open/closed, host name).</summary>
+        void HostDuties(MatchState ms)
+        {
+            if (Time.time < hostDutyTime) return;
+            hostDutyTime = Time.time + 1f;
+            // a real player joined a room full of bots: a bot makes room
+            if (ms.Phase == MatchPhase.Waiting)
+            {
+                var players = SortedPlayers();
+                int max = RoomMaxPlayers > 0 ? RoomMaxPlayers : MatchState.MaxPlayers;
+                if (players.Count > max)
+                    for (int i = players.Count - 1; i >= 0 && players.Count > max; i--)
+                        if (players[i].IsBot && players[i].HasStateAuthority) { RemoveBot(players[i]); players.RemoveAt(i); }
+            }
+            var info = net.SessionInfo;
+            if (info == null || !info.IsValid) return;
+            try
+            {
+                bool shouldBeOpen = ms.Phase == MatchPhase.Waiting;
+                if (info.IsOpen != shouldBeOpen) info.IsOpen = shouldBeOpen;
+                if (ReadProperty(info.Properties, "host", "") != LocalNick)
+                {
+                    info.UpdateCustomProperties(new Dictionary<string, SessionProperty>
+                    {
+                        { "name", RoomName ?? RoomCode },
+                        { "host", LocalNick },
+                        { "runs", ms.RunsPerMatch },
+                    });
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("Room update failed: " + e.Message); }
+        }
+
+        void PrepareRun(int runId, int seed, bool spectator, NetPlayer me)
+        {
+            localRunId = runId;
+            runner.ResetAt(SpawnPoint);
+            level.ClearInterestRange();
+            level.ResetTrack(seed);
+            runner.SetHidden(spectator);
+            me.ResetForRun(runId, spectator);
+            cameraFollow.target = runner.transform;
+            cameraFollow.Snap();
+        }
+
+        void OnLocalDied(string reason)
+        {
+            if (Status == State.Practice && Practice == PracticePhase.Running)
+            {
+                practiceLastDistance = Mathf.Max(0f, runner.Distance);
+                Practice = PracticePhase.Crashed;
+                if (practiceLastDistance > PracticeBest)
+                {
+                    PracticeBest = practiceLastDistance;
+                    PracticeNewBest = true;
+                    PlayerPrefs.SetFloat(PracticeBestKey, PracticeBest);
+                    PlayerPrefs.Save();
+                }
+                return;
+            }
+            if (Status == State.InRoom && NetPlayer.Local != null)
+                NetPlayer.Local.ReportDeath(Mathf.Max(0f, runner.Distance));
+        }
+
+        // ---------- last one standing: outrun the furthest crash ----------
+
+        /// <summary>Must be this much past the furthest crash to win (same as "same moment" for ties).</summary>
+        public const float OutrunMargin = 0.2f;
+        /// <summary>Distance the last runner standing has to beat, or -1 when it isn't that moment.</summary>
+        public float ChaseTarget { get; set; }
+
+        float OnlineChaseTarget(MatchState ms)
+        {
+            int parts = 0, alive = 0;
+            float best = 0f;
+            foreach (var kv in ms.RunPoints)
+            {
+                parts++;
+                var np = NetPlayer.Find(kv.Key);
+                bool present = np != null && ms.IsPresent(kv.Key);
+                bool thisRun = present && np.RunId == ms.RunNumber;
+                bool dead = !present || (thisRun && np.Dead);
+                if (thisRun && np.Finished) return -1f;   // someone's over the line: no chase, just run to the finish
+                if (!dead) alive++;
+                else if (thisRun) best = Mathf.Max(best, np.DeathDistance);
+            }
+            return parts >= 2 && alive == 1 ? best : -1f;
+        }
+
+        LineRenderer chaseLine;
+
+        /// <summary>A glowing finish line across the track at that distance (negative hides it).</summary>
+        public void ShowChaseLine(float distance)
+        {
+            bool on = distance >= 0f && level != null;
+            if (!on) { if (chaseLine != null && chaseLine.gameObject.activeSelf) chaseLine.gameObject.SetActive(false); return; }
+            if (chaseLine == null)
+            {
+                var go = new GameObject("ChaseLine");
+                chaseLine = NeonDraw.Line(go.transform, "Line", NeonDraw.Hdr(MJArena.UI.NeonUI.Yellow, 2.2f), 0.14f, false,
+                    new[] { new Vector3(0f, -60f, 0f), new Vector3(0f, 60f, 0f) }, 5);
+                chaseLine.useWorldSpace = false;
+            }
+            if (!chaseLine.gameObject.activeSelf) chaseLine.gameObject.SetActive(true);
+            chaseLine.transform.parent.position = new Vector3(level.XOf(distance + OutrunMargin), level.baseGroundY, 0f);
+            if (!chaseLine.transform.parent.gameObject.activeSelf) chaseLine.transform.parent.gameObject.SetActive(true);
+        }
+    }
+}

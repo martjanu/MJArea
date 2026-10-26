@@ -19,7 +19,7 @@ namespace MJArena.Net
             public RunnerController Runner;
             public BotBrain Brain;
             public int Total, RunPoints, RunPlace;
-            public bool Ran, Dead;
+            public bool Dead;
             public float DeathDistance;
             public int FinishOrder;   // 1 = crossed the finish line first, 0 = didn't
             public float FinishTime;
@@ -88,7 +88,7 @@ namespace MJArena.Net
                 matchOverSeconds = ms.matchOverSeconds;
             }
 
-            Players.Add(new Participant { Name = MultiplayerGame.LocalNick, Color = NeonUI_Cyan, IsBot = false, Runner = g.runner });
+            Players.Add(new Participant { Name = MultiplayerGame.LocalNick, Color = MJArena.UI.NeonUI.Cyan, IsBot = false, Runner = g.runner });
 
             var names = new List<string>(Names);
             var rnd = new System.Random();
@@ -123,8 +123,6 @@ namespace MJArena.Net
                         Physics2D.IgnoreCollision(a.Runner.Collider, b.Runner.Collider, true);
         }
 
-        static readonly Color NeonUI_Cyan = new Color(0.13f, 0.9f, 1f);
-
         /// <summary>Each bot's personal skill: around 1, a few clearly better or worse (lower = fewer mistakes).</summary>
         public static float Talent(System.Random rnd)
         {
@@ -155,7 +153,6 @@ namespace MJArena.Net
                 p.Started = false;
                 p.Runner.SetHidden(false);
                 p.Dead = false;
-                p.Ran = true;
                 p.RunPoints = 0;
                 p.RunPlace = 0;
                 p.DeathDistance = 0f;
@@ -295,29 +292,31 @@ namespace MJArena.Net
             }
         }
 
-        struct Entry { public Participant p; public float score; }
+        readonly List<RunScore> scores = new List<RunScore>();
 
         void FinishRun()
         {
-            var entries = new List<Entry>();
-            foreach (var p in Players)
+            scores.Clear();
+            for (int i = 0; i < Players.Count; i++)
             {
-                float score = p.FinishOrder > 0 ? 1e9f - p.FinishTime : (p.Dead ? p.DeathDistance : 1e8f);   // finishers by time, then the last one standing, then by crash distance
-                if (!p.Dead && p.FinishOrder == 0) p.Runner.Freeze();
-                entries.Add(new Entry { p = p, score = score });
+                var p = Players[i];
+                // finishers by time, then the last one standing, then by crash distance
+                var s = new RunScore { index = i };
+                if (p.FinishOrder > 0) { s.outcome = RunOutcome.Finished; s.value = p.FinishTime; }
+                else if (p.Dead) { s.outcome = RunOutcome.Crashed; s.value = p.DeathDistance; }
+                else { s.outcome = RunOutcome.Standing; p.Runner.Freeze(); }
+                scores.Add(s);
             }
-            entries.Sort((a, b) => b.score.CompareTo(a.score));
+            RunRanking.Rank(scores, SameMomentDistance, SameMomentDistance);   // crashes within 0.15 m, or crossings within 0.15 s
 
-            int n = entries.Count, place = 0;
-            for (int i = 0; i < n; i++)
+            int n = scores.Count;
+            foreach (var s in scores)
             {
-                var e = entries[i];
-                bool same = i > 0 && Mathf.Abs(e.score - entries[i - 1].score) < SameMomentDistance;   // crashes within 0.15 m, or crossings within 0.15 s
-                if (!same) place = i;
-                int pts = MatchState.PointsFor(place, n);
-                e.p.RunPlace = place + 1;
-                e.p.RunPoints = pts;
-                e.p.Total += pts;
+                var p = Players[s.index];
+                int pts = MatchState.PointsFor(s.place, n);
+                p.RunPlace = s.place + 1;
+                p.RunPoints = pts;
+                p.Total += pts;
             }
             CurrentPhase = Phase.RunResults;
             phaseEnd = Time.time + resultsSeconds;

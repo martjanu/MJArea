@@ -16,13 +16,12 @@ The Unity project is in `MJ Arena/` (one level below the repo root). Open it in 
 - `LevelGenerator`: builds the track from a seed (same seed = same track for every player). Speed and difficulty depend only on distance.
 - Gadgets and hazards: `Gadgets`, `JumpPad`, `MovingPlatform`, `CrumblePlatform`, `Spinner`, `Hazard`, `IceShards`, `MysteryBox`, `EffectBadge`.
 - Look and feel: `NeonDraw`, `StickmanVisual`, `CameraFollow`, `AudioManager` (clips in `Resources/Audio`), fonts in `Resources/Fonts` (OFL).
-- `GameManager`: the single-player prototype loop (best distance in PlayerPrefs `MJArena.BestDistance`).
 - `BotBrain`: bot runners.
 - `Network/` (`MJArena.Net`): `MultiplayerGame` (rooms: create, join with a code, browse; runs matches), `NetPlayer`, `MatchState`, `BotMatch`.
-- `UI/`: `MenuController` (all menus), `NeonUI`, `SafeAreaFitter`. `MobileSetup` sets the phone orientation.
+- `UI/`: `MenuController` (all menus, split into `MenuController.*.cs`), `NeonUI` (colours, building blocks; `NeonUI.Widgets.cs`: scroll lists, steppers, headers, countdown, name tags), `SafeAreaFitter`. `MobileSetup` sets the phone orientation.
 - `Dev/` (editor only): `TestSuite` (automated play test of every gadget: in Play mode call `TestSuite.Begin()`, then read `TestSuite.Report` when `TestSuite.Done`), `TestPilot`, `BotSim`, `BoxCheck`, `InputCheck`, `NetCheck`.
 
-Scenes: `Assets/Scenes/Multiplayer.unity` (the game), `Assets/Scenes/Prototype.unity` (the single-player prototype).
+Scene: `Assets/Scenes/Multiplayer.unity` (the only scene; practice is the solo mode).
 Prefabs: `NetPlayer`, `MatchState`. Builds go to `MJ Arena/Builds/` (git-ignored).
 
 ## Working rules
@@ -33,3 +32,6 @@ Prefabs: `NetPlayer`, `MatchState`. Builds go to `MJ Arena/Builds/` (git-ignored
 
 ## Notes / status
 Add short dated notes here when something important is decided or finished, so the next session knows.
+- 2026-10-26: code cleanup. Run placing moved to `Network/RunRanking` (shared by MatchState and BotMatch; the old `1e9 - time` float lost precision and tied different finishers). LevelGenerator placement checks use each piece's build-time x (`Piece.x`), never live positions of moving saws/platforms, so all players get the same track. `RunClock` is restarted only by the local player's runner. Bloom lives in `NeonPostFx`. The old prototype (`GameManager`, `Prototype.unity`) is deleted. BoxCheck "second life: back before the spikes" fails on the old code too (respawn ~17–20 m back vs the test's 16 m limit).
+- 2026-10-26: LevelGenerator, MultiplayerGame, MenuController and RunnerController (box effects) are now partial classes split into topic files (`<Class>.<Topic>.cs`); no logic changed. TestSuite 28/28, BoxCheck 14/15 (the known second-life distance check).
+- 2026-10-26: UI cleanup. Shared widgets live in `NeonUI.Widgets.cs`; button click sounds are a parameter (`Sfx.Back` for back/leave), not guessed from names; the match HUD and both results cards (online + bot match) share one `ShowStandings` path and only rebuild texts when values change.

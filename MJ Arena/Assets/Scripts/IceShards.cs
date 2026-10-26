@@ -16,6 +16,19 @@ namespace MJArena
         Shard[] shards;
         float age;
         LevelGenerator level;
+        LineRenderer[] lines;
+        SpriteRenderer[] fills;
+
+        static readonly System.Collections.Generic.List<IceShards> Live = new System.Collections.Generic.List<IceShards>();
+
+        /// <summary>A new track: shards from the last run would float over it, so they go.</summary>
+        public static void ClearAll()
+        {
+            for (int i = Live.Count - 1; i >= 0; i--) if (Live[i] != null) Destroy(Live[i].gameObject);
+            Live.Clear();
+        }
+
+        void OnDestroy() { Live.Remove(this); }
 
         public static void Spawn(Vector3 at, LevelGenerator level, float sortingBoost = 0f)
         {
@@ -24,6 +37,7 @@ namespace MJArena
             var s = go.AddComponent<IceShards>();
             s.level = level;
             s.Build(at, sortingBoost);
+            Live.Add(s);
         }
 
         void Build(Vector3 at, float sortingBoost)
@@ -59,6 +73,8 @@ namespace MJArena
                     floorY = floor + r * 0.5f + 0.02f,
                 };
             }
+            lines = GetComponentsInChildren<LineRenderer>();
+            fills = GetComponentsInChildren<SpriteRenderer>();
         }
 
         void Update()
@@ -87,8 +103,8 @@ namespace MJArena
             {
                 // fade out at the end
                 float a = (Life - age) / 2f;
-                foreach (var lr in GetComponentsInChildren<LineRenderer>()) { var col = lr.startColor; col.a = a; lr.startColor = lr.endColor = col; }
-                foreach (var sr in GetComponentsInChildren<SpriteRenderer>()) { var col = sr.color; col.a = 0.25f * a; sr.color = col; }
+                foreach (var lr in lines) { var col = lr.startColor; col.a = a; lr.startColor = lr.endColor = col; }
+                foreach (var sr in fills) { var col = sr.color; col.a = 0.25f * a; sr.color = col; }
             }
         }
     }
