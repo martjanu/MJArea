@@ -137,7 +137,8 @@ namespace MJArena.UI
 
             // two columns: left = name + visibility, right = player limit + runs
             var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
-            NeonUI.Place(card, NeonUI.Center, NeonUI.Center, new Vector2(0, -4), new Vector2(624, 236));
+            // hangs under the header (not centred): on a narrow phone it would reach down onto CREATE
+            NeonUI.Place(card, NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -76), new Vector2(624, 194));
             const float L = 24f, R = 336f, W = 264f;
 
             NeonUI.Label(card, "ROOM NAME", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
@@ -163,18 +164,19 @@ namespace MJArena.UI
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(R, -104), new Vector2(200, 20));
             runsValue = NeonUI.Stepper(card, new Vector2(R, -128), W, d => SetCreateRuns(createRuns + d));
 
-            // the track, across the bottom of the card
-            NeonUI.Label(card, "TRACK", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L, -196), new Vector2(80, 20));
-            fullTrackBtn = NeonUI.Button(card, TrackName(false), ButtonStyle.Ghost, 15,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L + 86, -186), new Vector2(165, 40));
-            sprintBtn = NeonUI.Button(card, TrackName(true), ButtonStyle.Ghost, 15,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(L + 261, -186), new Vector2(165, 40));
+            // the track: a row along the bottom-left, beside CREATE - inside the card it made the card
+            // tall enough to run into the button on a notched phone
+            NeonUI.Label(s, "TRACK", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(24, 28), new Vector2(70, 20));
+            fullTrackBtn = NeonUI.Button(s, TrackName(false), ButtonStyle.Ghost, 15,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(94, 16), new Vector2(160, 44));
+            sprintBtn = NeonUI.Button(s, TrackName(true), ButtonStyle.Ghost, 15,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(262, 16), new Vector2(160, 44));
             fullTrackBtn.onClick.AddListener(() => SetCreateSprint(false));
             sprintBtn.onClick.AddListener(() => SetCreateSprint(true));
 
             createBtn = NeonUI.Button(s, "CREATE", ButtonStyle.Primary, 20,
-                NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 20), new Vector2(180, 56));
+                NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 14), new Vector2(180, 48));
             createBtn.onClick.AddListener(() => game.CreateRoom(roomNameInput.text, createPublic, createMaxPlayers, createRuns, createSprint));
         }
 
@@ -293,7 +295,8 @@ namespace MJArena.UI
             NeonUI.BackHeader(s, "BOT MATCH", () => Show(ScreenId.Main));
 
             var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
-            NeonUI.Place(card, NeonUI.Center, NeonUI.Center, new Vector2(-10, -12), new Vector2(420, 236));
+            // left, under the header: clear of START in the corner even when a notch narrows the screen
+            NeonUI.Place(card, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -78), new Vector2(420, 236));
             string[] labels = { "BOTS", "RUNS", "DIFFICULTY", "TRACK" };
             for (int i = 0; i < labels.Length; i++)
             {
@@ -308,9 +311,9 @@ namespace MJArena.UI
             botTrackValue.fontSize = 15;
 
             NeonUI.Label(s, "Same rules and points as multiplayer  ·  bots play offline on this device", NeonUI.Body, 13, NeonUI.Muted,
-                TextAnchor.MiddleLeft, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(24, 34), new Vector2(520, 20));
+                TextAnchor.MiddleLeft, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(24, 18), new Vector2(470, 20));
             var start = NeonUI.Button(s, "START", ButtonStyle.Primary, 20,
-                NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 20), new Vector2(180, 56));
+                NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 14), new Vector2(180, 48));
             start.onClick.AddListener(() => game.StartBotMatch(botCount, botRuns, (BotDifficulty)botDiff, botSprint));
         }
 
