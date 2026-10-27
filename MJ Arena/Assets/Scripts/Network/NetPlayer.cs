@@ -43,6 +43,8 @@ namespace MJArena.Net
         [Networked] public int FinishTick { get; set; }
         public bool Finished { get { return FinishTick != 0; } }
         [Networked] public float EffectLeft { get; set; }
+        /// <summary>Struck / slipped / jolted right now (a StunKind), so everyone sees the animation.</summary>
+        [Networked] public byte StunId { get; set; }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
         [Networked] public int SwitchCount { get; set; }
@@ -135,6 +137,18 @@ namespace MJArena.Net
         public PlayerRef Owner { get { return IsBot ? BotRef(BotId) : Object.StateAuthority; } }
         public string NickText { get { return Nick.ToString(); } }
         public Color PlayerColor { get { return Palette[Mathf.Abs(Owner.PlayerId) % Palette.Length]; } }
+
+        /// <summary>The runner this player's object drives on this machine: your own runner (on your machine)
+        /// or a bot's runner (on the host). Null for everyone else - they're ghosts here.</summary>
+        public RunnerController OwnRunner { get { return HasStateAuthority ? localRunner : null; } }
+
+        /// <summary>The player whose runner this is (your own, or a host bot's), or null.</summary>
+        public static NetPlayer FindByRunner(RunnerController r)
+        {
+            if (r == null) return null;
+            foreach (var np in All) if (np != null && np.localRunner == r && np.HasStateAuthority) return np;
+            return null;
+        }
 
         public static NetPlayer Find(PlayerRef player)
         {
@@ -287,6 +301,7 @@ namespace MJArena.Net
             EffectId = (byte)(localRunner.IsRunning && !localRunner.IsDead ? localRunner.Effect : BoxEffect.None);
             if (localRunner.Finished && FinishTick == 0) FinishTick = Runner.Tick;
             EffectLeft = localRunner.EffectFraction;
+            StunId = (byte)localRunner.Stun;
         }
 
         public override void Render()
@@ -340,6 +355,7 @@ namespace MJArena.Net
             if (ghost.gameObject.activeSelf != show) ghost.gameObject.SetActive(show);
             ghost.SetState(shown.grounded, Speed, Running || (Dead && !wreckReached));
             ghost.Dancing = Finished && !Running && !Dead;
+            ghost.Stun = Dead ? StunKind.None : (StunKind)StunId;
             if (Finished && !heardFinish) { heardFinish = true; AudioManager.Play(Sfx.Finish, 0.5f); }   // someone crossed the line
             if (!Finished) heardFinish = false;
             var sc = ghost.transform.localScale;
@@ -383,7 +399,13 @@ namespace MJArena.Net
             // the box effect this player has right now, over its head
             bool badgeOn = show && !Dead && Running && EffectId != 0;
             if (badgeOn && badge == null) badge = EffectBadge.Create(ghost.transform);
-            if (badge != null) badge.Show(badgeOn ? (BoxEffect)EffectId : BoxEffect.None, EffectLeft, Flipped);
+            if (badge != null)
+            {
+                var e = (BoxEffect)EffectId;
+                var lv = MultiplayerGame.Instance != null ? MultiplayerGame.Instance.level : null;
+                bool straight = lv != null && lv.OnStraight(lv.DistanceOf(RealPosition.x));
+                badge.Show(badgeOn ? e : BoxEffect.None, EffectLeft, Flipped, BoxEffects.Seconds(e, straight));
+            }
 
             if (wreckReached && !ghostShattered)
             {
@@ -433,6 +455,32 @@ namespace MJArena.Net
             var ms = MatchState.Instance;
             if (ms == null || info.Source != ms.Host) return;
             if (MultiplayerGame.Instance != null) MultiplayerGame.Instance.KickedByHost();
+        }
+
+        // ---------- sprint boxes: everyone sees the strikes and the soap ----------
+
+        /// <summary>LIGHTNING struck this player. Runs on every machine: each draws the bolt; the machine that
+        /// runs this player's runner stuns it; every machine slows its own runners standing close by.</summary>
+        [Rpc(RpcSources.All, RpcTargets.All)]
+        public void RPC_Zap(PlayerRef by)
+        {
+            if (MultiplayerGame.Instance != null) MultiplayerGame.Instance.OnZapped(this, by);
+        }
+
+        /// <summary>This player dropped PINK SOAP at a track distance: every machine puts a copy there.</summary>
+        [Rpc(RpcSources.All, RpcTargets.All)]
+        public void RPC_DropSoap(float distance, int id)
+        {
+            if (MultiplayerGame.Instance == null) return;
+            Vector3 from = OwnRunner != null ? OwnRunner.transform.position : DisplayPosition;   // where the thrower is on this screen
+            Soap.Spawn(MultiplayerGame.Instance.level, distance, id, OwnRunner, from);
+        }
+
+        /// <summary>Someone stepped on the soap with this id: it's gone everywhere.</summary>
+        [Rpc(RpcSources.All, RpcTargets.All)]
+        public void RPC_SoapUsed(int id)
+        {
+            Soap.Remove(id);
         }
 
         public void ReportSwitch(int id)

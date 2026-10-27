@@ -140,6 +140,7 @@ namespace MJArena.Net
                 if (Status == State.InRoom && NetPlayer.Local != null) NetPlayer.Local.ReportSwitch(id);
             };
             runner.Died += OnLocalDied;
+            HookSprintBoxes();
             runner.ResetAt(SpawnPoint);
             level.ResetTrack(0);
         }
@@ -147,6 +148,7 @@ namespace MJArena.Net
         void OnDestroy()
         {
             if (runner != null) runner.Died -= OnLocalDied;
+            UnhookSprintBoxes();
             if (Instance == this) Instance = null;
         }
 

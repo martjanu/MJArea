@@ -284,6 +284,7 @@ namespace MJArena.UI
         // =====================================================================
 
         Text botCountValue, botRunsValue, botDiffValue, botTrackValue;
+        CanvasGroup botDiffRow;   // greyed out for a sprint: there every bot plays by the same rules
         int botCount = 5, botRuns = 3, botDiff = 1;
         bool botSprint;
         static readonly string[] DiffNames = { "EASY", "NORMAL", "HARD" };
@@ -297,16 +298,20 @@ namespace MJArena.UI
             var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
             // left, under the header: clear of START in the corner even when a notch narrows the screen
             NeonUI.Place(card, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -78), new Vector2(420, 236));
+            // the difficulty row lives in its own group, so a sprint can grey it out
+            var diffRow = NeonUI.Node("DifficultyRow", card);
+            NeonUI.Stretch(diffRow);
+            botDiffRow = diffRow.gameObject.AddComponent<CanvasGroup>();
             string[] labels = { "BOTS", "RUNS", "DIFFICULTY", "TRACK" };
             for (int i = 0; i < labels.Length; i++)
             {
                 float y = -14 - i * 54;
-                NeonUI.Label(card, labels[i], NeonUI.Display, 15, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.Label(i == 2 ? diffRow : card, labels[i], NeonUI.Display, 15, NeonUI.Muted, TextAnchor.MiddleLeft,
                     NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, y - 12), new Vector2(150, 24));
             }
             botCountValue = NeonUI.Stepper(card, new Vector2(160, -14), 236, d => SetBotCount(botCount + d));
             botRunsValue = NeonUI.Stepper(card, new Vector2(160, -68), 236, d => SetBotRuns(botRuns + d));
-            botDiffValue = NeonUI.Stepper(card, new Vector2(160, -122), 236, d => SetBotDifficulty(botDiff + d));
+            botDiffValue = NeonUI.Stepper(diffRow, new Vector2(160, -122), 236, d => SetBotDifficulty(botDiff + d));
             botTrackValue = NeonUI.Stepper(card, new Vector2(160, -176), 236, d => SetBotSprint(!botSprint));
             botTrackValue.fontSize = 15;
 
@@ -333,13 +338,18 @@ namespace MJArena.UI
         {
             botSprint = sprint;
             botTrackValue.text = TrackName(sprint);
+            // a sprint has no difficulty: every bot plays by the same rules (BotMatch)
+            botDiffRow.interactable = !sprint;
+            botDiffRow.alpha = sprint ? 0.4f : 1f;
+            SetBotDifficulty(botDiff);
         }
 
         void SetBotDifficulty(int n)
         {
             botDiff = Mathf.Clamp(n, 0, 2);
-            botDiffValue.text = DiffNames[botDiff];
-            botDiffValue.color = DiffColors[botDiff];
+            botDiffValue.text = botSprint ? "SAME FOR ALL" : DiffNames[botDiff];
+            botDiffValue.color = botSprint ? NeonUI.Muted : DiffColors[botDiff];
+            botDiffValue.fontSize = botSprint ? 15 : 22;
         }
     }
 }

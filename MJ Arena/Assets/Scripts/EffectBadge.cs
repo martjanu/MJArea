@@ -44,7 +44,7 @@ namespace MJArena
         }
 
         /// <summary>Show this effect with this much of it left (1 = just taken, 0 = over). None hides the badge.</summary>
-        public void Show(BoxEffect e, float left, bool flipped)
+        public void Show(BoxEffect e, float left, bool flipped, float totalSeconds = BoxEffects.EffectSeconds)
         {
             bool on = e != BoxEffect.None && e != BoxEffect.Teleport && target != null;
             if (gameObject.activeSelf != on) gameObject.SetActive(on);
@@ -74,7 +74,7 @@ namespace MJArena
             pop = Mathf.MoveTowards(pop, 1f, Time.deltaTime * 6f);
             float s = Mathf.SmoothStep(0.3f, 1f, pop) + (pop < 1f ? Mathf.Sin(pop * Mathf.PI) * 0.25f : 0f);
             // last 2 seconds: blink so you notice it's ending
-            bool ending = left * (e == BoxEffect.Freeze ? BoxEffects.FreezeSeconds : BoxEffects.EffectSeconds) < 2f;
+            bool ending = left * totalSeconds < 2f;
             if (ending) s *= 0.9f + 0.1f * Mathf.Sin(Time.time * 18f);
             bool blinkOff = ending && Mathf.Repeat(Time.time * 4f, 1f) < 0.3f;
             var icon = icons[e];
@@ -123,6 +123,13 @@ namespace MJArena
                 case BoxEffect.SpeedBoost:
                     L(go, c, w, false, P(-0.16f, 0.16f), P(-0.01f, 0f), P(-0.16f, -0.16f));
                     L(go, c, w, false, P(0.02f, 0.16f), P(0.17f, 0f), P(0.02f, -0.16f));
+                    break;
+                case BoxEffect.LoserBoost:
+                    // an up-arrow over two speed chevrons: catching up
+                    L(go, c, w, false, P(-0.1f, 0.06f), P(0.04f, 0.2f), P(0.18f, 0.06f));
+                    L(go, c, w, false, P(0.04f, 0.2f), P(0.04f, -0.04f));
+                    L(go, c, w * 0.8f, false, P(-0.2f, -0.06f), P(-0.11f, -0.13f), P(-0.2f, -0.2f));
+                    L(go, c, w * 0.8f, false, P(-0.08f, -0.06f), P(0.01f, -0.13f), P(-0.08f, -0.2f));
                     break;
                 case BoxEffect.Freeze:
                     for (int k = 0; k < 3; k++)

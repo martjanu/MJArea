@@ -42,6 +42,7 @@ namespace MJArena
 
         readonly List<Event> events = new List<Event>();
         readonly HashSet<LevelGenerator.BotHint> seen = new HashSet<LevelGenerator.BotHint>();
+        readonly HashSet<int> soapSeen = new HashSet<int>();
         int scanned;
         float lastX = float.MinValue;
         bool wasFrozen;
@@ -76,6 +77,7 @@ namespace MJArena
         {
             events.Clear();
             seen.Clear();
+            soapSeen.Clear();
             scanned = 0;
             lastX = float.MinValue;
             pressPending = false;
@@ -172,6 +174,15 @@ namespace MJArena
             }
         }
 
+        /// <summary>Holding an effect worth keeping on the straight: SPEED BOOST, or a LOSER BOOST that adds speed.</summary>
+        bool Boosted
+        {
+            get { return runner.Effect == BoxEffect.SpeedBoost || (runner.Effect == BoxEffect.LoserBoost && runner.LoserBonusPercent > 0); }
+        }
+
+        /// <summary>How often a bot sees pink soap in time and hops over it.</summary>
+        float SoapAvoid { get { return difficulty == BotDifficulty.Easy ? 0.5f : difficulty == BotDifficulty.Normal ? 0.8f : 0.95f; } }
+
         /// <summary>Called by the runner every physics step.</summary>
         public void Think()
         {
@@ -205,6 +216,21 @@ namespace MJArena
             }
             scanned = i;
 
+            // pink soap ahead: hop over it (most of the time - like a person, a bot sometimes doesn't see it)
+            float hopAt = 0.3f + v * 0.13f;
+            foreach (var s in Soap.All)
+            {
+                if (s == null || s.Used || !s.Landed || s.Owner == runner) continue;   // our own soap can't hurt us
+                float dx = s.X - x;
+                if (dx < 0.3f || dx > hopAt || !soapSeen.Add(s.Id)) continue;
+                if (runner.CanJumpNow && (perfect || Rand() < SoapAvoid))
+                {
+                    pressPending = true;
+                    holdUntil = Time.time + 0.05f;   // a short hop clears it
+                    return;
+                }
+            }
+
             // jumped far ahead (teleport): forget what we planned for the stretch we skipped
             float stale = Mathf.Max(6f, v * 0.6f);
             for (int k = events.Count - 1; k >= 0; k--) if (x - events[k].x > stale) events.RemoveAt(k);
@@ -222,7 +248,7 @@ namespace MJArena
                     if (TraceOn) T("late press@" + x.ToString("0.0") + " for " + e.x.ToString("0.0"));
                 }
                 events.RemoveAt(next);
-                if (e.unlessBoosted && runner.Effect == BoxEffect.SpeedBoost) return;   // keep the boost: run under this box
+                if (e.unlessBoosted && Boosted) return;   // keep the boost: run under this box
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
                 pressPending = true;
                 holdUntil = Time.time + hold;

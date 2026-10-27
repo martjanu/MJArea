@@ -160,6 +160,7 @@ namespace MJArena
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
             IceShards.ClearAll();
+            Soap.ClearAll();
             hasRange = false;
             switchId = 0;
             Hints.Clear();

@@ -82,6 +82,20 @@ namespace MJArena
         /// <summary>Victory dance (after crossing the finish line).</summary>
         public bool Dancing { get; set; }
 
+        /// <summary>Struck by lightning (shaking with electricity), slipped on soap (falls on its back and gets
+        /// up), or jolted by a strike nearby (a few sparks). Set every frame by the runner, or by the network
+        /// for another player's ghost.</summary>
+        public StunKind Stun
+        {
+            get { return stun; }
+            set { if (value != stun) { stun = value; stunAge = 0f; } }
+        }
+        StunKind stun;
+        float stunAge;
+        LineRenderer sparks;
+        readonly Vector3[] sparkPts = new Vector3[9];
+        static readonly Color SparkColor = new Color(1f, 0.95f, 0.45f);
+
         void LateUpdate()
         {
             if (shattered) return;
@@ -90,9 +104,20 @@ namespace MJArena
 
         void UpdatePose(float dt)
         {
+            stunAge += dt;
+            UpdateSparks();
+            if (stun == StunKind.Slipped) { SlipPose(); return; }
+
             float lean = running ? Mathf.Clamp(speed * 0.014f, 0f, 0.2f) : 0f;
             Vector2 hip = new Vector2(0f, HipY);
             Vector2 neck = new Vector2(lean, NeckY);
+            if (stun == StunKind.Zapped)
+            {
+                // shaking with electricity: the body jitters every frame, arms and legs stiff and spread
+                Vector2 j = Random.insideUnitCircle * 0.06f;
+                hip += j;
+                neck += j + Random.insideUnitCircle * 0.05f;
+            }
             Vector2 shoulder = Vector2.Lerp(hip, neck, 0.9f);
             Vector2 headCenter = neck + new Vector2(lean * 0.4f, HeadR + 0.03f);
 
@@ -101,7 +126,15 @@ namespace MJArena
             head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR, headPts));
 
             float tB, kB, tF, kF, aB, eB, aF, eF;
-            if (Dancing)
+            if (stun == StunKind.Zapped)
+            {
+                float r = 0.25f;
+                tF = 0.35f + Random.Range(-r, r); kF = 0.1f;
+                tB = -0.35f + Random.Range(-r, r); kB = 0.1f;
+                aF = 2.2f + Random.Range(-r, r); eF = 0.3f + Random.Range(-r, r);
+                aB = -2.2f + Random.Range(-r, r); eB = -0.3f + Random.Range(-r, r);
+            }
+            else if (Dancing)
             {
                 // arms up and waving, feet stepping side to side
                 phase += dt * Mathf.PI * 2f * 1.6f;
@@ -135,6 +168,54 @@ namespace MJArena
             SetLimb(legL, hip, tB, Thigh, tB - kB, Shin);
             SetLimb(armR, shoulder, aF, UpperArm, aF + eF, Forearm);
             SetLimb(armL, shoulder, aB, UpperArm, aB + eB, Forearm);
+        }
+
+        /// <summary>Slipped on soap: feet fly forward, it lands on its back, then scrambles up (one second).</summary>
+        void SlipPose()
+        {
+            float t = Mathf.Clamp01(stunAge / BoxEffects.StunSeconds);
+            // 0..0.25 s: feet whip out, 0.25..0.75 s: flat on its back, then gets up
+            float down = t < 0.25f ? t / 0.25f : (t < 0.75f ? 1f : 1f - (t - 0.75f) / 0.25f);
+            down = Mathf.SmoothStep(0f, 1f, down);
+            float drop = 0.45f * down;
+            Vector2 hip = new Vector2(0.05f * down, HipY - drop);
+            Vector2 neck = Vector2.Lerp(new Vector2(0.05f, NeckY), new Vector2(-0.45f, HipY - drop + 0.18f), down);
+            Vector2 shoulder = Vector2.Lerp(hip, neck, 0.9f);
+            Vector2 dirUp = (neck - hip).normalized;
+            Vector2 headCenter = neck + dirUp * (HeadR + 0.03f);
+            torso.SetPosition(0, hip);
+            torso.SetPosition(1, neck);
+            head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR, headPts));
+            float flail = Mathf.Sin(stunAge * 30f) * 0.4f * down;
+            // legs kicked up in front, arms thrown up and waving
+            SetLimb(legR, hip, Mathf.Lerp(0.2f, 1.9f, down), Thigh, Mathf.Lerp(0f, 1.6f, down), Shin);
+            SetLimb(legL, hip, Mathf.Lerp(-0.2f, 1.5f, down), Thigh, Mathf.Lerp(-0.1f, 1.3f, down), Shin);
+            SetLimb(armR, shoulder, Mathf.Lerp(0.3f, 2.6f, down) + flail, UpperArm, Mathf.Lerp(0.5f, 3.0f, down) + flail, Forearm);
+            SetLimb(armL, shoulder, Mathf.Lerp(-0.3f, 2.0f, down) - flail, UpperArm, Mathf.Lerp(-0.1f, 2.6f, down) - flail, Forearm);
+        }
+
+        /// <summary>Little yellow arcs crackling around the body: lots when struck, a few when jolted.</summary>
+        void UpdateSparks()
+        {
+            bool on = stun == StunKind.Zapped || (stun == StunKind.Jolted && Mathf.Repeat(stunAge * 7f, 1f) < 0.5f);
+            if (on && sparks == null)
+            {
+                sparks = NeonDraw.Line(transform, "Sparks", NeonDraw.Hdr(SparkColor, 3f), 0.045f, false, sparkPts, 24);
+                sparks.useWorldSpace = false;
+            }
+            if (sparks == null) return;
+            if (sparks.enabled != on) sparks.enabled = on;
+            if (!on) return;
+            // a zig-zag that wanders around the stickman, redrawn every frame
+            float a = Random.Range(0f, Mathf.PI * 2f);
+            for (int i = 0; i < sparkPts.Length; i++)
+            {
+                a += Random.Range(0.3f, 0.9f);
+                float rad = Random.Range(0.35f, stun == StunKind.Zapped ? 0.75f : 0.55f);
+                sparkPts[i] = new Vector3(Mathf.Cos(a) * rad * 0.8f, 0.2f + Mathf.Sin(a) * rad, 0f);
+            }
+            sparks.widthMultiplier = stun == StunKind.Zapped ? 1f : 0.6f;
+            sparks.SetPositions(sparkPts);
         }
 
         // Angles are measured from straight down; positive = forward (+x).

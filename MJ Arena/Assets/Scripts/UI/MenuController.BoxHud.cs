@@ -70,23 +70,39 @@ namespace MJArena.UI
 
         void OnBoxTaken(BoxEffect e)
         {
-            ShowToast(BoxEffects.Title(e), BoxEffects.Hint(e), BoxEffects.ColorOf(e));
+            var r = game.runner;
+            bool straight = r != null && game.level != null && game.level.OnStraight(r.Distance);
+            string title = BoxEffects.Title(e);
+            if (e == BoxEffect.LoserBoost && r != null) title += "  +" + r.LoserBonusPercent + "%";
+            ShowToast(title, BoxEffects.Hint(e, straight), BoxEffects.ColorOf(e));
             if (e == BoxEffect.Fog) fogAge = 0f;
+        }
+
+        /// <summary>Struck by lightning, slipped on soap, or slowed by a strike nearby.</summary>
+        void OnStunned(StunKind k)
+        {
+            if (k == StunKind.Zapped) ShowToast("ZAPPED!", "Struck by lightning - your effect is gone", BoxEffects.ColorOf(BoxEffect.Lightning));
+            else if (k == StunKind.Slipped) ShowToast("SLIPPED!", "Someone's pink soap", BoxEffects.ColorOf(BoxEffect.Soap));
+            else if (k == StunKind.Jolted) ShowToast("JOLTED", "Lightning close by - slower for a second", BoxEffects.ColorOf(BoxEffect.Lightning));
         }
 
         /// <summary>You crossed the finish line.</summary>
         void OnCrossed() { ShowToast("FINISH!", "You made it to the line", NeonUI.Yellow); }
 
         /// <summary>SECOND LIFE just saved you.</summary>
-        void OnSaved(BoxEffect e) { ShowToast("SECOND LIFE!", "Back 10 m - keep going", BoxEffects.ColorOf(e)); }
+        void OnSaved(BoxEffect e)
+        {
+            if (e == BoxEffect.Shield) ShowToast("SHIELD BROKE", "It stopped the freeze", BoxEffects.ColorOf(e));
+            else ShowToast("SECOND LIFE!", "Back 10 m - keep going", BoxEffects.ColorOf(e));
+        }
 
         /// <summary>Listens to this runner's box / finish events (null: stop listening).</summary>
         void WatchRunner(RunnerController r)
         {
             if (r == boxRunner) return;
-            if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; }
+            if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; boxRunner.Stunned -= OnStunned; }
             boxRunner = r;
-            if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; }
+            if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; r.Stunned += OnStunned; }
         }
 
         void UpdateBoxHud()

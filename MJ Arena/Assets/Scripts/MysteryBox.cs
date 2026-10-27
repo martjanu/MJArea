@@ -4,34 +4,76 @@ using UnityEngine;
 namespace MJArena
 {
     /// <summary>What a mystery box gave you. Boxes give no points - only a (mostly helpful) effect.
-    /// One effect at a time: a new box replaces the old one.</summary>
-    public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SecondLife, SpeedBoost, Freeze }
+    /// One effect at a time: a new box replaces the old one. (Changing this enum needs new builds.)</summary>
+    public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SecondLife, SpeedBoost, Freeze, Lightning, LoserBoost, Soap }
+
+    /// <summary>Knocked out of running for a moment (sprint boxes): struck by lightning, slipped on soap,
+    /// or slowed by a lightning strike nearby. Sent over the network so everyone sees it.</summary>
+    public enum StunKind : byte { None, Zapped, Slipped, Jolted }
 
     public static class BoxEffects
     {
+        /// <summary>The boxes on the full track.</summary>
         public static readonly BoxEffect[] All =
         {
             BoxEffect.Shield, BoxEffect.DoubleJump, BoxEffect.Fog, BoxEffect.Teleport, BoxEffect.SecondLife,
             BoxEffect.SpeedBoost, BoxEffect.Freeze
         };
+        /// <summary>The boxes on a sprint (no obstacles, so FOG, SECOND LIFE and DOUBLE JUMP would do nothing):
+        /// a pure race, decided by speed and by slowing the others down.</summary>
+        public static readonly BoxEffect[] Sprint =
+        {
+            BoxEffect.Shield, BoxEffect.Teleport, BoxEffect.SpeedBoost, BoxEffect.Freeze,
+            BoxEffect.Lightning, BoxEffect.LoserBoost, BoxEffect.Soap
+        };
 
         /// <summary>Every effect lasts this long (or until it's used up / the next box).</summary>
         public const float EffectSeconds = 30f;
-        /// <summary>SPEED BOOST: run this much faster than the track speed there.</summary>
-        public const float SpeedBoostFactor = 1.2f;
-        /// <summary>FREEZE: stuck in a block of ice this long (cracks a second before the end).</summary>
-        public const float FreezeSeconds = 4f, FreezeCrackAt = 3f;
+        /// <summary>FREEZE on the full track: stuck in a block of ice this long (cracks a second before the end).</summary>
+        public const float FreezeSeconds = 4f, SprintFreezeSeconds = 3f;
         public const float TeleportMeters = 25f;
         /// <summary>Second life: you come back this far behind where you crashed.</summary>
         public const float SecondLifeBack = 10f;
+        /// <summary>LIGHTNING: strikes this many other runners; each is stunned this long and loses its effect.
+        /// Everyone within SplashMeters of a strike is slowed by SplashSlow for the same time.</summary>
+        public const int LightningTargets = 3;
+        public const float StunSeconds = 1f, SplashMeters = 4f, SplashSlow = 0.8f;
+        /// <summary>LOSER BOOST: +LoserStep speed for every LoserMeters behind the leader, for LoserSeconds.</summary>
+        public const float LoserMeters = 75f, LoserStep = 0.1f, LoserSeconds = 10f;
+        /// <summary>PINK SOAP: thrown this far ahead of the runner who opened the box.</summary>
+        public const float SoapAhead = 50f;
+
+        public static BoxEffect[] PoolFor(bool sprint) { return sprint ? Sprint : All; }
+
+        /// <summary>A random box effect for this kind of track.</summary>
+        public static BoxEffect Random(bool sprint)
+        {
+            var pool = PoolFor(sprint);
+            return pool[UnityEngine.Random.Range(0, pool.Length)];
+        }
 
         /// <summary>A random box effect, except the given one (e.g. TELEPORT when there's nowhere to land).</summary>
-        public static BoxEffect RandomExcept(BoxEffect not)
+        public static BoxEffect RandomExcept(BoxEffect not, bool sprint = false)
         {
             BoxEffect e;
-            do e = All[Random.Range(0, All.Length)]; while (e == not);
+            do e = Random(sprint); while (e == not);
             return e;
         }
+
+        /// <summary>How long an effect lasts (sprints have shorter, sharper versions of some).</summary>
+        public static float Seconds(BoxEffect e, bool sprint)
+        {
+            switch (e)
+            {
+                case BoxEffect.Freeze: return sprint ? SprintFreezeSeconds : FreezeSeconds;
+                case BoxEffect.SpeedBoost: return sprint ? 15f : EffectSeconds;
+                case BoxEffect.LoserBoost: return LoserSeconds;
+            }
+            return EffectSeconds;
+        }
+
+        /// <summary>SPEED BOOST: run this much faster than the track speed there (a sprint's is short and big).</summary>
+        public static float SpeedBoostFactor(bool sprint) { return sprint ? 1.5f : 1.2f; }
 
         /// <summary>Short message shown when you get it.</summary>
         public static string Title(BoxEffect e)
@@ -45,13 +87,24 @@ namespace MJArena
                 case BoxEffect.SecondLife: return "SECOND LIFE";
                 case BoxEffect.SpeedBoost: return "SPEED BOOST";
                 case BoxEffect.Freeze: return "FROZEN!";
+                case BoxEffect.Lightning: return "LIGHTNING!";
+                case BoxEffect.LoserBoost: return "LOSER BOOST";
+                case BoxEffect.Soap: return "PINK SOAP";
             }
             return "";
         }
 
         /// <summary>One line explaining it.</summary>
-        public static string Hint(BoxEffect e)
+        public static string Hint(BoxEffect e, bool sprint = false)
         {
+            switch (e)
+            {
+                case BoxEffect.SpeedBoost: if (sprint) return "50% faster for 15 seconds"; break;
+                case BoxEffect.Freeze: if (sprint) return "Stuck in ice for 3 seconds"; break;
+                case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun, their effects are gone";
+                case BoxEffect.LoserBoost: return "+10% speed for every 75 m behind the leader - 10 seconds";
+                case BoxEffect.Soap: return "Thrown 50 m ahead - the first rival to step on it slips";
+            }
             switch (e)
             {
                 case BoxEffect.Shield: return "Survives one hit by spikes, saws or a door - 30 seconds";
@@ -76,6 +129,9 @@ namespace MJArena
                 case BoxEffect.SecondLife: return new Color(1f, 0.36f, 0.42f);
                 case BoxEffect.SpeedBoost: return MJArena.UI.NeonUI.Cyan;
                 case BoxEffect.Freeze: return new Color(0.75f, 0.92f, 1f);
+                case BoxEffect.Lightning: return new Color(1f, 0.95f, 0.45f);
+                case BoxEffect.LoserBoost: return new Color(1f, 0.58f, 0.2f);
+                case BoxEffect.Soap: return new Color(1f, 0.55f, 0.85f);
             }
             return Color.white;
         }
@@ -91,6 +147,9 @@ namespace MJArena
                 case BoxEffect.SecondLife: return Sfx.FxLife;
                 case BoxEffect.SpeedBoost: return Sfx.FxBoost;
                 case BoxEffect.Freeze: return Sfx.FxFreeze;
+                case BoxEffect.Lightning: return Sfx.Explosion;
+                case BoxEffect.LoserBoost: return Sfx.FxBoost;
+                case BoxEffect.Soap: return Sfx.FxThaw;
             }
             return Sfx.Click;
         }

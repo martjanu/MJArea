@@ -81,7 +81,7 @@ namespace MJArena.Net
             game = g;
             Sprint = sprint;
             Runs = Mathf.Clamp(runs, 1, MatchState.MaxRuns);
-            Difficulty = difficulty;
+            Difficulty = sprint ? BotDifficulty.Normal : difficulty;   // a sprint has no difficulty levels
             bots = Mathf.Clamp(bots, 1, MaxBots);
 
             // same timing as online matches (values from the MatchState prefab)
@@ -109,7 +109,9 @@ namespace MJArena.Net
                 var r = go.GetComponent<RunnerController>();
                 r.level = g.level;
                 var brain = go.AddComponent<BotBrain>();
-                brain.Setup(r, g.level, difficulty, Talent(rnd), rnd.Next());
+                // a sprint has no difficulty levels: every bot is the same (Normal timing, average talent)
+                if (sprint) brain.Setup(r, g.level, BotDifficulty.Normal, 1f, rnd.Next());
+                else brain.Setup(r, g.level, difficulty, Talent(rnd), rnd.Next());
                 var vis = go.GetComponentInChildren<StickmanVisual>();
                 Color c = Palette[i % Palette.Length];
                 if (vis != null)
@@ -362,6 +364,40 @@ namespace MJArena.Net
             Winner = bestP;
             CurrentPhase = Phase.MatchOver;
             phaseEnd = Time.time + matchOverSeconds;
+        }
+
+        readonly List<Participant> zapPick = new List<Participant>();
+
+        /// <summary>LIGHTNING opened by this runner: strikes up to 3 random rivals still running (stunned, their
+        /// effect gone - unless a shield or ice takes it), and jolts everyone else close to a strike (not the caster).</summary>
+        public void CastLightning(RunnerController caster)
+        {
+            zapPick.Clear();
+            foreach (var p in Players)
+                if (p.Runner != caster && p.Started && !p.Dead && p.FinishOrder == 0) zapPick.Add(p);
+            for (int i = 0; i < BoxEffects.LightningTargets && zapPick.Count > 0; i++)
+            {
+                int k = Random.Range(0, zapPick.Count);
+                var hit = zapPick[k].Runner;
+                zapPick.RemoveAt(k);
+                LightningFx.Strike(hit.transform.position);
+                hit.Zap();
+                foreach (var p in Players)
+                    if (p.Runner != hit && p.Runner != caster && Mathf.Abs(p.Runner.transform.position.x - hit.transform.position.x) <= BoxEffects.SplashMeters)
+                        p.Runner.Jolt();
+            }
+        }
+
+        /// <summary>How far the leader is (finished runners count as at the line).</summary>
+        public float LeaderDistance()
+        {
+            float best = 0f;
+            foreach (var p in Players)
+            {
+                if (p.Dead) continue;
+                best = Mathf.Max(best, p.FinishOrder > 0 ? game.level.FinishDistance : p.Runner.Distance);
+            }
+            return best;
         }
 
         static void SetSpeed(float scale)

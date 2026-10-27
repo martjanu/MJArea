@@ -206,7 +206,7 @@ namespace MJArena
                     lastJumpPressedTime = Time.time;
             }
 
-            if (visual != null) visual.SetState(IsGrounded, CurrentSpeed, IsRunning);
+            if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning); visual.Stun = Stun; }
 
             if (level != null && (transform.position.y < level.KillY || transform.position.y > level.KillTopY)) Die("fell");
 
@@ -241,6 +241,7 @@ namespace MJArena
 
             IsGrounded = groundedThisStep;
             groundedThisStep = false;
+            UpdateStun();
             if (IsGrounded) { lastGroundedTime = Time.time; airJumpUsed = false; }
             if (IsTimed(Effect) && Time.time >= effectUntil && !(Effect == BoxEffect.Freeze && !frozen)) { Effect = BoxEffect.None; UpdateShieldVisual(); }
             UpdateFreeze();
@@ -252,9 +253,11 @@ namespace MJArena
 
             Vector2 v = rb.linearVelocity;
             float baseSpeed = (IsRunning && level != null) ? level.SpeedAt(Distance) : 0f;
-            CurrentSpeed = frozen ? 0f : baseSpeed * BoostFactor() * (Effect == BoxEffect.SpeedBoost ? BoxEffects.SpeedBoostFactor : 1f);
+            CurrentSpeed = frozen || IsStunned ? 0f
+                         : baseSpeed * BoostFactor() * EffectSpeedFactor() * (Stun == StunKind.Jolted ? BoxEffects.SplashSlow : 1f);
             v.x = CurrentSpeed;
-            if (frozen) { lastJumpPressedTime = -10f; rb.WakeUp(); }   // no jumping out of the ice; stay in contact with the ground
+            // no jumping out of the ice or while stunned; stay in contact with the ground
+            if (frozen || IsStunned) { lastJumpPressedTime = -10f; rb.WakeUp(); }
 
             bool buffered = Time.time - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = Time.time - lastGroundedTime <= coyoteTime;
@@ -357,13 +360,16 @@ namespace MJArena
             if (hz != null && hz.IsArmedFor(this)) { if (ShieldBlocks(other) || Time.time < reviveGraceUntil) return; Die("hazard"); return; }
             if (!IsRunning) return;
 
+            var soap = other.GetComponentInParent<Soap>();
+            if (soap != null) { if (soap.TryStep(this)) Slip(); return; }
+
             var box = other.GetComponentInParent<MysteryBox>();
             if (box != null)
             {
                 if (box.TryTake(this))
                 {
-                    var e = BoxEffects.All[UnityEngine.Random.Range(0, BoxEffects.All.Length)];
-                    if (e == BoxEffect.Teleport && level != null && Distance >= level.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport);   // no skipping the finish
+                    var e = BoxEffects.Random(Sprint);
+                    if (e == BoxEffect.Teleport && level != null && Distance >= level.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport, Sprint);   // no skipping the finish
                     OpenBox(e);
                 }
                 return;
@@ -438,6 +444,7 @@ namespace MJArena
             IsRunning = false;
             // a crash ends any effect: no shield bubble or badge hanging around the wreck
             Effect = BoxEffect.None;
+            ClearStun();
             UpdateShieldVisual();
             UpdateBadge();
             Vector2 vel = rb.linearVelocity;
