@@ -57,13 +57,22 @@ namespace MJArena
         public Color doorButtonColor = new Color(0.4f, 1f, 0.45f);
         public float lineWidth = 0.08f;
 
-        /// <summary>The run ends here: whoever crosses first wins the run.</summary>
-        public const float FinishDistance = 3000f;
-        /// <summary>From here to the finish the track is flat (boxes still appear).</summary>
-        public const float FlatFromDistance = 2500f;
-        /// <summary>No TELEPORT from boxes this close to the finish.</summary>
-        public const float NoTeleportFrom = 2900f;
+        /// <summary>Normal: obstacles, then the flat home straight. Sprint: the flat straight only, from the start
+        /// (a game mode of its own, and the tie-break run of a match).</summary>
+        public enum TrackKind { Normal = 0, Sprint = 1 }
+
+        public const float NormalFinish = 2500f, NormalFlatFrom = 2000f, SprintFinish = 1000f;
         const float AfterFinish = 60f;
+
+        public TrackKind Kind { get; private set; }
+        /// <summary>The run ends here: whoever crosses first wins the run.</summary>
+        public float FinishDistance { get { return Kind == TrackKind.Sprint ? SprintFinish : NormalFinish; } }
+        /// <summary>From here to the finish the track is flat, with a box every 25 m.</summary>
+        public float FlatFromDistance { get { return Kind == TrackKind.Sprint ? 0f : NormalFlatFrom; } }
+        /// <summary>No TELEPORT from boxes this close to the finish.</summary>
+        public float NoTeleportFrom { get { return FinishDistance - 100f; } }
+        /// <summary>Is this distance on the flat straight (where boxes are the whole game)?</summary>
+        public bool OnStraight(float distance) { return distance >= FlatFromDistance; }
 
         public int CurrentSeed { get; private set; }
         public float KillY { get { return baseGroundY + minLevel - 7f; } }
@@ -145,8 +154,9 @@ namespace MJArena
         }
 
         /// <summary>Removes the old track and builds a new one from this seed (0 = random).</summary>
-        public void ResetTrack(int newSeed)
+        public void ResetTrack(int newSeed, TrackKind kind = TrackKind.Normal)
         {
+            Kind = kind;
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
             IceShards.ClearAll();

@@ -134,7 +134,8 @@ namespace MJArena.UI
             roomTitle.text = (game.RoomName ?? "").ToUpperInvariant();
             int roomMax = game.RoomMaxPlayers > 0 ? game.RoomMaxPlayers : MatchState.MaxPlayers;
             int runs = ms != null ? ms.RunsPerMatch : game.RoomRuns;
-            roomCount.text = players.Count + "/" + roomMax + " players  ·  " + runs + (runs == 1 ? " run" : " runs");
+            bool sprint = ms != null ? ms.Sprint : game.RoomSprint;
+            roomCount.text = players.Count + "/" + roomMax + " players  ·  " + runs + (runs == 1 ? " run" : " runs") + (sprint ? "  ·  SPRINT 1 KM" : "");
             roomBadge.text = game.RoomIsPublic ? "PUBLIC" : "PRIVATE";
             roomCode.text = game.RoomCode ?? "";
             copiedText.enabled = Time.time < copiedUntil;

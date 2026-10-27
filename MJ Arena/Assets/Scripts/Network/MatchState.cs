@@ -37,6 +37,12 @@ namespace MJArena.Net
         [Networked] public int Runs { get; set; }
         public int RunsPerMatch { get { return Runs > 0 ? Runs : runsPerMatch; } }
         [Networked] public int Seed { get; set; }
+        /// <summary>Track of the room, chosen when it was created: 0 = not set yet, 1 = full track, 2 = 1 km sprint.</summary>
+        [Networked] public int TrackMode { get; set; }
+        public bool Sprint { get { return TrackMode == 2; } }
+        /// <summary>The track of the current run: a sprint room always sprints, and so does a match's tie-break
+        /// (final) run - a plain race to the line on the straight, everyone from the same start.</summary>
+        public LevelGenerator.TrackKind RunKind { get { return Sprint || IsFinalRun ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal; } }
         [Networked] public TickTimer Timer { get; set; }
         [Networked] public PlayerRef Winner { get; set; }
 
@@ -66,6 +72,11 @@ namespace MJArena.Net
             {
                 var game = MultiplayerGame.Instance;
                 Runs = Mathf.Clamp(game != null ? game.RoomRuns : runsPerMatch, 1, MaxRuns);
+            }
+            if (HasStateAuthority && TrackMode == 0)
+            {
+                var game = MultiplayerGame.Instance;
+                TrackMode = game != null && game.RoomSprint ? 2 : 1;
             }
         }
 

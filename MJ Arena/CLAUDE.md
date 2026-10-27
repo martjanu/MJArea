@@ -7,7 +7,7 @@ Mobile (landscape) + Web (itch.io). UI texts in English; talk to the developer (
 - `Assets/Scenes/Multiplayer.unity` – the only scene.
 - `Assets/Scripts/` (namespace `MJArena`, network code in `MJArena.Net`):
   - `RunnerController` – the runner: jump physics, gadgets (pads, orbs, wind, gravity, speed pads), mystery-box effects, finish line, second life, freeze.
-  - `LevelGenerator` – procedural track from a seed: sections ("use it or avoid it" gadgets), decorated flat runs, mystery boxes, bot hints (`Hints`), second-life respawn spots (`RespawnSpotFor`), finish at 3 km (`FinishDistance`, flat from `FlatFromDistance`).
+  - `LevelGenerator` – procedural track from a seed: sections ("use it or avoid it" gadgets), decorated flat runs, mystery boxes, bot hints (`Hints`), second-life respawn spots (`RespawnSpotFor`), two track kinds (`TrackKind`): Normal = obstacles to 2 km, flat straight to the finish at 2.5 km; Sprint = the flat straight only, 1 km. `FinishDistance` / `FlatFromDistance` / `NoTeleportFrom` are per-track properties (`ResetTrack(seed, kind)`).
   - `BotBrain` – bot AI driven by `LevelGenerator.Hints` (rates `EasyRate/NormalRate/HardRate`, `greed` for boxes).
   - `MysteryBox.cs` – `BoxEffect` enum + `BoxEffects` (titles, hints, colours, sounds), `MysteryBox`, `Explosion`.
   - `EffectBadge`, `IceShards`, `StickmanVisual`, `NeonDraw`, `Gadgets.cs` (TrackSwitch/ButtonSwitch/JumpOrb/SpeedPad/WindZone2D/GravityGate), `JumpPad`, `CrumblePlatform`, `Hazard`, `MovingPlatform`, `AudioManager`, `GameInput`, `CameraFollow`.
@@ -21,11 +21,14 @@ Mobile (landscape) + Web (itch.io). UI texts in English; talk to the developer (
 
 ## Game rules (short)
 - Auto-run, tap = jump, hold = higher. Everyone runs the same seeded track on their own machine; others are drawn as ghosts 3 m (+0.6 m each) behind you (`NetPlayer.TrailBase/TrailStep`), replaying their real path.
-- Run ends when everyone crashed or crossed the **finish line at 3000 m** (flat from 2500 m with a box every 25 m - `LevelGenerator.StraightBoxSpacing`, no TELEPORT from 2900 m). First across wins; crossings within 0.15 s share the place. Last one standing must **outrun the furthest crash** (gold line, "BEAT x m") – unless someone already finished.
-- Points per run: last 0, next 2, +1 each, winner +2 extra (`MatchState.PointsFor`). Match = 1–10 runs, ties → final run.
+- Run ends when everyone crashed or crossed the **finish line at 2500 m** (flat from 2000 m with a box every 25 m - `LevelGenerator.StraightBoxSpacing`, no TELEPORT in the last 100 m). First across wins; crossings within 0.15 s share the place. Last one standing must **outrun the furthest crash** (gold line, "BEAT x m") – unless someone already finished.
+- Points per run: last 0, next 2, +1 each, winner +2 extra (`MatchState.PointsFor`). Match = 1–10 runs, ties → final run, which is always a **1 km sprint** for everyone (`MatchState.RunKind` / `BotMatch.RunKind`).
+- **SPRINT 1 KM mode** (room option `MatchState.TrackMode` = 2 + session property `mode`; bot match option; practice option): every run is the flat 1 km straight, boxes every 25 m from 40 m. On sprint runs everyone starts at the same moment (no bot start gap). Sprint practice scores your time (`PracticeTime`, best in `MJArena.PracticeSprintBest`).
+- Bots on the straight (`BotBrain`, `Event.unlessBoosted`): take every box until they hold SPEED BOOST, then run under the rest.
+- Online, when every human in the run is out and only the host's bots still run, the host plays the rest ×3 (`MultiplayerGame.BotFastForward`).
 - Mystery boxes (~every 60 m, every 25 m on the home straight): one effect at a time, 30 s or until used, next box replaces it. Effects: SHIELD, DOUBLE JUMP, TELEPORT +25 m, SECOND LIFE (respawn ~1 s before the obstacle that killed you, that stretch resets for you), SPEED BOOST ×1.2, FREEZE (4 s ice block on landing, cracks at 3 s, shards stay), FOG. Boxes give no points.
-- Spectating: camera locks on the leader; tap/click = next runner. Bot match fast-forwards ×3 while you spectate.
-- Progress strip at the bottom (`UI/TrackBar`, filled in `MenuController.TrackBar.cs`): start → finish flag at 3 km, a dot per runner (yours bigger, cyan line up to you), an X where someone crashed, a yellow mark for your practice best / the distance to beat. Online it uses `NetPlayer.RealPosition` (not the ghost drawn behind you).
+- Spectating: camera locks on the leader; tap/click = next runner. Bot match fast-forwards ×3 while you spectate. The watched ghost is drawn where the player really is (no 3 m trail offset, no lead guess); a host watching its own bot follows the bot's runner (`NetPlayer.DisplayTransform`). A ghost that stops (crash, ice, finish) catches up to its real spot instead of hanging mid-jump.
+- Progress strip at the bottom (`UI/TrackBar`, filled in `MenuController.TrackBar.cs`): start → finish flag (2.5 km or 1 km; marks every km, every 250 m on a sprint), a dot per runner (yours bigger, cyan line up to you), an X where someone crashed, a yellow mark for your practice best / the distance to beat. Online it uses `NetPlayer.RealPosition` (not the ghost drawn behind you).
 - Multiplayer bots: host presses **+ ADD BOTS** in the room; bots are `NetPlayer`s with `BotId` (fake `PlayerRef` 1000+id), run on the host's machine (`MakeBotRunner`), Normal difficulty.
 
 ## Working with the Unity editor (MCP for Unity)

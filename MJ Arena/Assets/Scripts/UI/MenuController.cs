@@ -18,7 +18,7 @@ namespace MJArena.UI
     {
         public MultiplayerGame game;
 
-        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup }
+        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup, PracticeSetup }
 
         ScreenId current = ScreenId.Main;
         readonly Dictionary<ScreenId, RectTransform> screens = new Dictionary<ScreenId, RectTransform>();
@@ -53,6 +53,7 @@ namespace MJArena.UI
             BuildPractice();
             BuildOnline();
             BuildBotSetup();
+            BuildPracticeSetup();
             BuildOverlays();
 
             game.Notice += ShowPopup;
@@ -134,11 +135,13 @@ namespace MJArena.UI
                     SetVisibility(true);
                     SetCreateMaxPlayers(MultiplayerGame.SavedMaxPlayers);
                     SetCreateRuns(MultiplayerGame.SavedRuns);
+                    SetCreateSprint(MultiplayerGame.SavedSprint);
                     break;
                 case ScreenId.BotSetup:
                     SetBotCount(MultiplayerGame.SavedBotCount);
                     SetBotRuns(MultiplayerGame.SavedBotRuns);
                     SetBotDifficulty((int)MultiplayerGame.SavedBotDifficulty);
+                    SetBotSprint(MultiplayerGame.SavedBotSprint);
                     break;
                 case ScreenId.Join:
                     codeInput.text = "";
@@ -270,6 +273,7 @@ namespace MJArena.UI
                 case ScreenId.Settings:
                 case ScreenId.Online:
                 case ScreenId.BotSetup:
+                case ScreenId.PracticeSetup:
                     Show(ScreenId.Main);
                     break;
                 case ScreenId.Create:

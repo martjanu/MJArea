@@ -160,9 +160,16 @@ namespace MJArena
             return true;
         }
 
+        float placedAtStep = -1f;
+        /// <summary>Moved by PlaceAt during this physics step. Triggers and contacts still queued for this step
+        /// belong to where we were (e.g. the gravity gate next to the spikes that killed us) - they're ignored,
+        /// or they would flip us upside down at the respawn spot.</summary>
+        bool JustPlaced { get { return Time.fixedTime <= placedAtStep; } }
+
         /// <summary>Puts the runner on a spot mid-run (teleport, second life), upright and running.</summary>
         void PlaceAt(Vector3 spot)
         {
+            placedAtStep = Time.fixedTime;
             SetGravity(1f, false);
             transform.position = spot;
             rb.position = spot;

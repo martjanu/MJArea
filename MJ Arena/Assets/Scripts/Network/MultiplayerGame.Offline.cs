@@ -17,38 +17,54 @@ namespace MJArena.Net
         public static int SavedBotCount { get { return Mathf.Clamp(PlayerPrefs.GetInt(BotMatch.BotsKey, 5), 1, BotMatch.MaxBots); } }
         public static int SavedBotRuns { get { return Mathf.Clamp(PlayerPrefs.GetInt(BotMatch.RunsKey, 3), 1, MatchState.MaxRuns); } }
         public static BotDifficulty SavedBotDifficulty { get { return (BotDifficulty)Mathf.Clamp(PlayerPrefs.GetInt(BotMatch.DiffKey, 1), 0, 2); } }
+        public static bool SavedBotSprint { get { return PlayerPrefs.GetInt(BotMatch.SprintKey, 0) == 1; } }
 
-        public void StartBotMatch(int bots, int runs, BotDifficulty difficulty)
+        public void StartBotMatch(int bots, int runs, BotDifficulty difficulty, bool sprint = false)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
             PlayerPrefs.SetInt(BotMatch.BotsKey, bots);
             PlayerPrefs.SetInt(BotMatch.RunsKey, runs);
             PlayerPrefs.SetInt(BotMatch.DiffKey, (int)difficulty);
+            PlayerPrefs.SetInt(BotMatch.SprintKey, sprint ? 1 : 0);
             PlayerPrefs.Save();
             Status = State.BotMatch;
-            Bots = new BotMatch(this, bots, runs, difficulty);
+            Bots = new BotMatch(this, bots, runs, difficulty, sprint);
             Bots.Begin();
         }
 
         // ---------- solo practice ----------
 
-        /// <summary>Single-player test run: no room, no network, endless random track.</summary>
-        public void StartPractice()
+        /// <summary>Single-player run: no room, no network, a new random track each time (or the 1 km straight).</summary>
+        public void StartPractice(bool sprint = false)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
             Status = State.Practice;
-            PracticeBest = PlayerPrefs.GetFloat(PracticeBestKey, 0f);
+            PracticeIsSprint = sprint;
+            PracticeBest = PlayerPrefs.GetFloat(sprint ? PracticeSprintBestKey : PracticeBestKey, 0f);
             RestartPractice();
         }
+
+        /// <summary>Seconds since the start - frozen at the finish line (the sprint's score).</summary>
+        public float PracticeTime
+        {
+            get
+            {
+                if (practiceRunStart < 0f) return 0f;
+                return (practiceFinishTime >= 0f ? practiceFinishTime : Time.time) - practiceRunStart;
+            }
+        }
+        float practiceRunStart = -1f, practiceFinishTime = -1f;
 
         public void RestartPractice()
         {
             if (Status != State.Practice) return;
             runner.ResetAt(SpawnPoint);
             runner.SetHidden(false);
-            level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue));
+            level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), PracticeIsSprint ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal);
+            practiceRunStart = -1f;
+            practiceFinishTime = -1f;
             cameraFollow.target = runner.transform;
             cameraFollow.Snap();
             Practice = PracticePhase.Countdown;
@@ -66,10 +82,12 @@ namespace MJArena.Net
             {
                 Practice = PracticePhase.Running;
                 runner.StartRunning();
+                practiceRunStart = Time.time;
             }
             // safety: running phase but the runner never started (e.g. it was reset late)
             if (Practice == PracticePhase.Running && !runner.IsRunning && !runner.IsDead && !runner.Finished) runner.StartRunning();
-            // the finish line in practice: a moment of dancing, then the end card (3 km is the best there is)
+            if (Practice == PracticePhase.Running && runner.Finished && practiceFinishTime < 0f) practiceFinishTime = Time.time;   // the clock stops at the line
+            // the finish line in practice: a moment of dancing, then the end card (the full distance is the best there is)
             if (Practice == PracticePhase.Running && runner.Finished && !runner.IsRunning)
             {
                 if (practiceFinishedAt < 0f) practiceFinishedAt = Time.time;

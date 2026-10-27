@@ -4,7 +4,7 @@ using UnityEngine.UI;
 namespace MJArena.UI
 {
     /// <summary>
-    /// The strip at the bottom of the screen: start on the left, the finish line (3 km) on the right,
+    /// The strip at the bottom of the screen: start on the left, the finish line on the right,
     /// one marker per runner - a dot while running, an X where they crashed. Shows how much of the
     /// track is left and how the field is spread out. Fill it every frame: Begin, Add each runner, End.
     /// </summary>
@@ -46,10 +46,11 @@ namespace MJArena.UI
             progress.pixelsPerUnitMultiplier = 6f;
             NeonUI.Place(progress.rectTransform, NeonUI.MidLeft, NeonUI.MidLeft, Vector2.zero, new Vector2(0f, LineHeight));
 
-            // start, every kilometre, and the finish flag
+            // start, distance marks (placed by SetLength), and the finish flag
             Tick(0f, 2f, 12f, NeonUI.Alpha(NeonUI.Muted, 0.8f));
-            for (float km = 1000f; km < LevelGenerator.FinishDistance; km += 1000f) Tick(X(km), 2f, 8f, NeonUI.Alpha(NeonUI.Muted, 0.6f));
+            for (int i = 0; i < marks.Length; i++) marks[i] = Tick(0f, 2f, 8f, NeonUI.Alpha(NeonUI.Muted, 0.6f));
             Tick(Width, 3f, 20f, NeonUI.Yellow);
+            SetLength(LevelGenerator.NormalFinish);
             const float sq = 4f;
             for (int r = 0; r < 2; r++)
                 for (int c = 0; c < 3; c++)
@@ -87,15 +88,37 @@ namespace MJArena.UI
             root.gameObject.SetActive(false);
         }
 
-        static float X(float distance)
+        float length = LevelGenerator.NormalFinish;
+        bool laidOut;
+        readonly Image[] marks = new Image[4];
+
+        float X(float distance)
         {
-            return Mathf.Clamp01(distance / LevelGenerator.FinishDistance) * Width;
+            return Mathf.Clamp01(distance / length) * Width;
         }
 
-        void Tick(float x, float w, float h, Color c)
+        Image Tick(float x, float w, float h, Color c)
         {
             var t = NeonUI.Img(root, "Tick", null, c, false);
             NeonUI.Place(t.rectTransform, NeonUI.MidLeft, NeonUI.Center, new Vector2(x, 0f), new Vector2(w, h));
+            return t;
+        }
+
+        /// <summary>The finish distance of this run: the strip always spans start to finish.
+        /// Marks every kilometre (every 250 m on a short sprint).</summary>
+        public void SetLength(float finishDistance)
+        {
+            if (laidOut && Mathf.Approximately(finishDistance, length)) return;
+            laidOut = true;
+            length = Mathf.Max(1f, finishDistance);
+            float step = length <= 1000f ? 250f : 1000f;
+            for (int i = 0; i < marks.Length; i++)
+            {
+                float d = step * (i + 1);
+                bool on = d < length - 1f;
+                NeonUI.SetShown(marks[i], on);
+                if (on) marks[i].rectTransform.anchoredPosition = new Vector2(X(d), 0f);
+            }
         }
 
         public void Show(bool on) { NeonUI.SetShown(root, on); }

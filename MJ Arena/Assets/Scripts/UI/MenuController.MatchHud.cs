@@ -149,13 +149,14 @@ namespace MJArena.UI
             resultsWasOpen = resultsOpen;
         }
 
-        /// <summary>"RUN 2 / 3" (or FINAL RUN) at the top and above the countdown.</summary>
-        void ShowRunName(int run, int runs, bool final)
+        /// <summary>"RUN 2 / 3" (or the final run, a sprint to the line) at the top and above the countdown.</summary>
+        void ShowRunName(int run, int runs, bool final, bool sprintMatch)
         {
-            int key = final ? 0 : run * 100 + runs;
+            int key = final ? 1 : (run * 100 + runs) * 2 + (sprintMatch ? 1 : 0) + 2;
             if (key == shownRun) return;
             shownRun = key;
-            string runName = final ? "FINAL RUN" : "RUN " + run + " / " + runs;
+            string runName = final ? "FINAL RUN  ·  1 KM SPRINT"
+                           : (sprintMatch ? "SPRINT  ·  RUN " : "RUN ") + run + " / " + runs;
             hudRun.text = runName;
             countdownLabel.text = runName;
         }
@@ -210,7 +211,7 @@ namespace MJArena.UI
             shownWatched = watched;
             shownSpectateFlags = flags;
             hudSpectate.text = (watchedName == null ? "SPECTATING" : "WATCHING " + watchedName.ToUpperInvariant())
-                               + (fastForward ? "   x" + (int)BotMatch.SpectateSpeed : "")
+                               + (fastForward ? "   x3" : "")
                                + (canSwitch ? "   ·   TAP = NEXT" : "");
         }
 
@@ -282,7 +283,7 @@ namespace MJArena.UI
                 var w = bm.Watched;
                 ShowDistances(w != null ? w.Runner.Distance : -1f, game.runner.Distance);
                 ShowSpectating(w, w != null ? w.Name : null, bm.FastForward, w != null && bm.AliveBots > 1);
-                ShowRunName(bm.RunNumber, bm.Runs, bm.IsFinalRun);
+                ShowRunName(bm.RunNumber, bm.Runs, bm.IsFinalRun, bm.Sprint);
                 ShowAlive(bm.AliveCount, bm.Players.Count);
             }
             if (phase == BotMatch.Phase.Countdown) ShowCountdown(bm.SecondsLeft);
@@ -344,8 +345,8 @@ namespace MJArena.UI
                 var w = game.IsSpectating ? game.Watched : null;
                 bool ranThisRun = ms.IsParticipant(game.LocalPlayerRef);
                 ShowDistances(w != null ? game.level.DistanceOf(w.DisplayPosition.x) : -1f, ranThisRun ? game.runner.Distance : -1f);
-                ShowSpectating(w, w != null ? game.DisplayName(w.Owner) : null, false, game.SpectateChoices > 1);
-                ShowRunName(ms.RunNumber, ms.RunsPerMatch, ms.IsFinalRun);
+                ShowSpectating(w, w != null ? game.DisplayName(w.Owner) : null, game.BotFastForward, game.SpectateChoices > 1);
+                ShowRunName(ms.RunNumber, ms.RunsPerMatch, ms.IsFinalRun, ms.Sprint);
                 int participants;
                 int alive = game.AliveCount(ms, out participants);
                 ShowAlive(alive, participants);

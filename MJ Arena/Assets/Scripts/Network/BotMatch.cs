@@ -37,7 +37,7 @@ namespace MJArena.Net
         const float StartGap = 0.22f, StartSpread = 0.04f;   // seconds: bots set off just after you
         /// <summary>Tests only: a run lasts until every runner crashed (to measure how far bots get).</summary>
         public static bool SimRunUntilAllDead;
-        public const string BotsKey = "MJArena.BotCount", RunsKey = "MJArena.BotRuns", DiffKey = "MJArena.BotDifficulty";
+        public const string BotsKey = "MJArena.BotCount", RunsKey = "MJArena.BotRuns", DiffKey = "MJArena.BotDifficulty", SprintKey = "MJArena.BotSprint";
 
         public static readonly string[] Names =
         {
@@ -62,6 +62,10 @@ namespace MJArena.Net
         public BotDifficulty Difficulty { get; private set; }
         public Participant Winner { get; private set; }
         public bool IsFinalRun { get { return RunNumber > Runs; } }
+        /// <summary>Every run is the 1 km straight (chosen in the bot match setup).</summary>
+        public bool Sprint { get; private set; }
+        /// <summary>The track of the current run: a sprint match always sprints, and so does the tie-break run.</summary>
+        public LevelGenerator.TrackKind RunKind { get { return Sprint || IsFinalRun ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal; } }
         public float SecondsLeft { get { return Mathf.Max(0f, phaseEnd - Time.time); } }
         public bool Finished { get; private set; }
         public Participant Me { get { return Players[0]; } }
@@ -72,9 +76,10 @@ namespace MJArena.Net
         readonly float countdownSeconds = 3f, resultsSeconds = 5f, matchOverSeconds = 7f;
         const float SameMomentDistance = 0.15f;
 
-        public BotMatch(MultiplayerGame g, int bots, int runs, BotDifficulty difficulty)
+        public BotMatch(MultiplayerGame g, int bots, int runs, BotDifficulty difficulty, bool sprint = false)
         {
             game = g;
+            Sprint = sprint;
             Runs = Mathf.Clamp(runs, 1, MatchState.MaxRuns);
             Difficulty = difficulty;
             bots = Mathf.Clamp(bots, 1, MaxBots);
@@ -143,13 +148,14 @@ namespace MJArena.Net
         {
             RunNumber++;
             int seed = Random.Range(1, int.MaxValue);
+            bool together = RunKind == LevelGenerator.TrackKind.Sprint;   // a straight race: everyone off at the same moment
             for (int i = 0; i < Players.Count; i++)
             {
                 var p = Players[i];
                 p.Runner.ResetAt(game.SpawnPoint);
                 // You get a head start and the bots set off one after another, so your own runner is
                 // never buried in the pack. Distance is measured from each runner's own start.
-                p.StartDelay = p.IsBot ? StartGap + (i - 1) * StartSpread : 0f;
+                p.StartDelay = p.IsBot && !together ? StartGap + (i - 1) * StartSpread : 0f;
                 p.Started = false;
                 p.Runner.SetHidden(false);
                 p.Dead = false;
@@ -161,7 +167,7 @@ namespace MJArena.Net
             }
             finishers = 0;
             game.level.ClearInterestRange();
-            game.level.ResetTrack(seed);
+            game.level.ResetTrack(seed, RunKind);
             game.cameraFollow.target = game.runner.transform;
             game.cameraFollow.Snap();
             CurrentPhase = Phase.Countdown;

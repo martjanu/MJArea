@@ -75,7 +75,7 @@ namespace MJArena.UI
         }
 
         /// <summary>You crossed the finish line.</summary>
-        void OnCrossed() { ShowToast("FINISH!", "3 km - you made it to the line", NeonUI.Yellow); }
+        void OnCrossed() { ShowToast("FINISH!", "You made it to the line", NeonUI.Yellow); }
 
         /// <summary>SECOND LIFE just saved you.</summary>
         void OnSaved(BoxEffect e) { ShowToast("SECOND LIFE!", "Back 10 m - keep going", BoxEffects.ColorOf(e)); }

@@ -18,6 +18,7 @@ namespace MJArena.UI
         {
             bool show = false;
             float goal = -1f;
+            trackBar.SetLength(game.level.FinishDistance);
             trackBar.Begin();
 
             if (current == ScreenId.Practice && game.Status == MultiplayerGame.State.Practice
@@ -25,7 +26,8 @@ namespace MJArena.UI
             {
                 show = true;
                 trackBar.Add(game.PracticeDistance, NeonUI.Cyan, TrackBar.Mark.Running, true);
-                if (game.PracticeBest > 0f) goal = game.PracticeBest;   // your best so far
+                // your best distance so far (a sprint's best is a time, not a place on the track)
+                if (!game.PracticeIsSprint && game.PracticeBest > 0f) goal = game.PracticeBest;
             }
             else if (current == ScreenId.Match && game.Status == MultiplayerGame.State.BotMatch && game.Bots != null)
             {
@@ -35,7 +37,7 @@ namespace MJArena.UI
                     foreach (var p in bm.Players)
                     {
                         bool isMe = !p.IsBot;
-                        if (p.FinishOrder > 0) trackBar.Add(LevelGenerator.FinishDistance, isMe ? NeonUI.Cyan : p.Color, TrackBar.Mark.Finished, isMe);
+                        if (p.FinishOrder > 0) trackBar.Add(game.level.FinishDistance, isMe ? NeonUI.Cyan : p.Color, TrackBar.Mark.Finished, isMe);
                         else if (p.Dead) trackBar.Add(p.DeathDistance, isMe ? NeonUI.Cyan : p.Color, TrackBar.Mark.Crashed, isMe);
                         else trackBar.Add(Mathf.Max(0f, p.Runner.Distance), isMe ? NeonUI.Cyan : p.Color, TrackBar.Mark.Running, isMe);
                     }
@@ -51,7 +53,7 @@ namespace MJArena.UI
                         if (np.RunId != ms.RunNumber || (bool)np.Hidden) continue;   // not in this run
                         bool isMe = np == NetPlayer.Local;
                         Color c = isMe ? NeonUI.Cyan : np.PlayerColor;
-                        if (np.Finished) trackBar.Add(LevelGenerator.FinishDistance, c, TrackBar.Mark.Finished, isMe);
+                        if (np.Finished) trackBar.Add(game.level.FinishDistance, c, TrackBar.Mark.Finished, isMe);
                         else if (np.Dead) trackBar.Add(np.DeathDistance, c, TrackBar.Mark.Crashed, isMe);
                         else
                         {

@@ -16,6 +16,8 @@ namespace MJArena.Net
         public int MaxPlayers;
         public bool Open;
         public bool IsFull { get { return Players >= MaxPlayers; } }
+        /// <summary>A 1 km sprint room (the straight only) instead of the full track.</summary>
+        public bool Sprint;
     }
 
     /// <summary>
@@ -55,11 +57,14 @@ namespace MJArena.Net
         public int RoomMaxPlayers { get; private set; }
         /// <summary>Runs per match of the current room (set when it was created).</summary>
         public int RoomRuns { get; private set; }
+        /// <summary>The current room races the 1 km straight instead of the full track (set when it was created).</summary>
+        public bool RoomSprint { get; private set; }
 
         const string MaxPlayersKey = "MJArena.CreateMaxPlayers";
-        const string RunsKey = "MJArena.CreateRuns";
+        const string RunsKey = "MJArena.CreateRuns", SprintKey = "MJArena.CreateSprint";
         public static int SavedMaxPlayers { get { return Mathf.Clamp(PlayerPrefs.GetInt(MaxPlayersKey, MatchState.MaxPlayers), MatchState.MinRoomPlayers, MatchState.MaxPlayers); } }
         public static int SavedRuns { get { return Mathf.Clamp(PlayerPrefs.GetInt(RunsKey, 3), 1, MatchState.MaxRuns); } }
+        public static bool SavedSprint { get { return PlayerPrefs.GetInt(SprintKey, 0) == 1; } }
         public bool RoomListReceived { get; private set; }
         public readonly List<RoomListing> PublicRooms = new List<RoomListing>();
         public NetworkRunner Runner { get { return net; } }
@@ -74,8 +79,11 @@ namespace MJArena.Net
         public enum PracticePhase { Countdown, Running, Crashed }
         [Header("Practice")]
         public float practiceCountdownSeconds = 3f;
-        const string PracticeBestKey = "MJArena.PracticeBest";
+        const string PracticeBestKey = "MJArena.PracticeBest", PracticeSprintBestKey = "MJArena.PracticeSprintBest";
         public PracticePhase Practice { get; private set; }
+        /// <summary>Practice on the 1 km straight: the score is your time, not how far you got.</summary>
+        public bool PracticeIsSprint { get; private set; }
+        /// <summary>Best distance (normal track) or best time in seconds (sprint; 0 = none yet).</summary>
         public float PracticeBest { get; private set; }
         public bool PracticeNewBest { get; private set; }
         public float PracticeCountdownLeft { get { return Mathf.Max(0f, practiceGoTime - Time.time); } }
@@ -182,14 +190,16 @@ namespace MJArena.Net
 
             if ((phase == MatchPhase.Countdown || phase == MatchPhase.Running) && localRunId != ms.RunNumber)
             {
-                PrepareRun(ms.RunNumber, ms.Seed, !participant, me);
-                // host: the bots line up at the start too (they set off a moment after the humans)
+                PrepareRun(ms.RunNumber, ms.Seed, ms.RunKind, !participant, me);
+                // host: the bots line up at the start too (on the full track they set off a moment after
+                // the humans; a sprint is a straight race, so everyone goes at the same moment)
                 if (ms.HasStateAuthority)
                 {
+                    bool together = ms.RunKind == LevelGenerator.TrackKind.Sprint;
                     int k = 0;
                     foreach (var np in NetPlayer.All)
                         if (np != null && np.IsBot && np.HasStateAuthority && ms.IsParticipant(np.Owner))
-                            np.PrepareBotRun(ms.RunNumber, SpawnPoint, BotStartGap + (k++) * BotStartSpread);
+                            np.PrepareBotRun(ms.RunNumber, SpawnPoint, together ? 0f : BotStartGap + (k++) * BotStartSpread);
                 }
             }
             if (ms.HasStateAuthority && (phase == MatchPhase.Running || (phase == MatchPhase.Countdown && ms.Timer.Expired(net))))
@@ -220,6 +230,7 @@ namespace MJArena.Net
                 foreach (var np in NetPlayer.All) if (np != null && np.IsBot && np.HasStateAuthority) np.FreezeBot();   // the host's bots too
             }
             ShowChaseLine(ChaseTarget);
+            if (ms.HasStateAuthority) UpdateBotFastForward(ms, phase);
 
             if (phase == MatchPhase.Waiting && lastPhase != MatchPhase.Waiting)
             {

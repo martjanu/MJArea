@@ -47,7 +47,7 @@ namespace MJArena.Net
 
         // ---------- create / join / leave ----------
 
-        public void CreateRoom(string roomName, bool isPublic, int maxPlayers, int runs)
+        public void CreateRoom(string roomName, bool isPublic, int maxPlayers, int runs, bool sprint = false)
         {
             roomName = (roomName ?? "").Trim();
             if (roomName.Length == 0) roomName = LocalNick + " room";
@@ -56,15 +56,16 @@ namespace MJArena.Net
             runs = Mathf.Clamp(runs, 1, MatchState.MaxRuns);
             PlayerPrefs.SetInt(MaxPlayersKey, maxPlayers);
             PlayerPrefs.SetInt(RunsKey, runs);
+            PlayerPrefs.SetInt(SprintKey, sprint ? 1 : 0);
             PlayerPrefs.Save();
-            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs);
+            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint);
         }
 
         public void JoinRoom(string code)
         {
             code = (code ?? "").Trim().ToUpperInvariant();
             if (code.Length == 0) return;
-            StartSession(code, null, false, false, MatchState.MaxPlayers, 0);
+            StartSession(code, null, false, false, MatchState.MaxPlayers, 0, false);
         }
 
         static string NewCode()
@@ -74,7 +75,7 @@ namespace MJArena.Net
             return new string(chars);
         }
 
-        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs)
+        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
@@ -105,6 +106,7 @@ namespace MJArena.Net
                     { "name", roomName },
                     { "host", LocalNick },
                     { "runs", runs },
+                    { "mode", sprint ? 1 : 0 },
                 };
             }
 
@@ -122,6 +124,7 @@ namespace MJArena.Net
                 RoomName = ReadProperty(r.SessionInfo.Properties, "name", create ? roomName : code);
                 RoomMaxPlayers = Mathf.Clamp(r.SessionInfo.MaxPlayers > 0 ? r.SessionInfo.MaxPlayers : maxPlayers, 1, MatchState.MaxPlayers);
                 RoomRuns = Mathf.Clamp(ReadIntProperty(r.SessionInfo.Properties, "runs", create ? runs : 3), 1, MatchState.MaxRuns);
+                RoomSprint = ReadIntProperty(r.SessionInfo.Properties, "mode", create && sprint ? 1 : 0) == 1;
                 connectedTime = Time.time;
                 matchSpawnTime = -10f;
                 localRunId = -1;
@@ -156,6 +159,8 @@ namespace MJArena.Net
         public void Leave()
         {
             ChaseTarget = -1f;
+            BotFastForward = false;
+            if (Status == State.InRoom && !Mathf.Approximately(Time.timeScale, 1f)) Time.timeScale = 1f;   // bots-only fast-forward
             ShowChaseLine(-1f);
             if (Bots != null)
             {
@@ -227,6 +232,7 @@ namespace MJArena.Net
                     Players = s.PlayerCount,
                     MaxPlayers = s.MaxPlayers,
                     Open = s.IsOpen,
+                    Sprint = ReadIntProperty(s.Properties, "mode", 0) == 1,
                 });
             }
             PublicRooms.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));

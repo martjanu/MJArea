@@ -180,6 +180,16 @@ namespace MJArena.UI
             return (Mathf.Floor(meters / 10f) / 100f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " km";
         }
 
+        /// <summary>A run time: "42.3 s", or "1:05.4" from a minute on.</summary>
+        public static string FormatTime(float seconds)
+        {
+            seconds = Mathf.Max(0f, seconds);
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            if (seconds < 60f) return seconds.ToString("0.0", inv) + " s";
+            int min = Mathf.FloorToInt(seconds / 60f);
+            return min + ":" + (seconds - min * 60f).ToString("00.0", inv);
+        }
+
         /// <summary>What FormatDistance shows, as a number: the text only needs redoing when this changes.</summary>
         public static int DistanceKey(float meters)
         {

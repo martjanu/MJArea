@@ -84,7 +84,7 @@ namespace MJArena.Net
         readonly List<Sample> trail = new List<Sample>();
         Vector3 shownPos;
         bool hasShown;
-        float deadSince = -1f;
+        float trailBehind = -1f;   // how far behind its path the ghost is drawn right now (eases to the target)
         LineRenderer shieldBubble;
         GameObject ghostIce;
         bool ghostIceCracked;
@@ -98,10 +98,29 @@ namespace MJArena.Net
         /// Other players arrive a little late over the network; we estimate where they really are
         /// (network position + speed x delay), then draw them a short moment behind that.
         /// </summary>
-        public Vector3 DisplayPosition { get { return HasStateAuthority || !hasShown ? transform.position + new Vector3(lead, 0f, 0f) : shownPos; } }
+        public Vector3 DisplayPosition
+        {
+            get
+            {
+                if (ownsRunner && localRunner != null) return localRunner.transform.position;   // the host's own bot
+                return HasStateAuthority || !hasShown ? transform.position + new Vector3(lead, 0f, 0f) : shownPos;
+            }
+        }
         /// <summary>Where this player really is now (estimated), not where their ghost is drawn behind you.</summary>
-        public Vector3 RealPosition { get { return transform.position + new Vector3(lead, 0f, 0f); } }
-        public Transform DisplayTransform { get { return ghost != null && !HasStateAuthority ? ghost.transform : transform; } }
+        public Vector3 RealPosition
+        {
+            get { return ownsRunner && localRunner != null ? localRunner.transform.position : transform.position + new Vector3(lead, 0f, 0f); }
+        }
+        /// <summary>What the camera follows when you watch this player. A host's bot is its own runner here
+        /// (smooth physics) - not this object, which only moves once per network tick and made the view judder.</summary>
+        public Transform DisplayTransform
+        {
+            get
+            {
+                if (ownsRunner && localRunner != null) return localRunner.transform;
+                return ghost != null && !HasStateAuthority ? ghost.transform : transform;
+            }
+        }
         const float MaxLeadSeconds = 0.4f;
 
         /// <summary>This player's place in the queue behind you (0 = right behind), stable for the match.</summary>
@@ -274,8 +293,11 @@ namespace MJArena.Net
         {
             if (HasStateAuthority || ghost == null) return;
 
+            // the one you're watching is shown where they really are: no lead guess, no queue behind you
+            var game = MultiplayerGame.Instance;
+            bool watched = game != null && game.Watched == this;
             float target = 0f;
-            if (Running && !Dead && !Hidden)
+            if (Running && !Dead && !Hidden && !watched)
             {
                 float delay = Mathf.Clamp((float)(Runner.LocalRenderTime - Runner.RemoteRenderTime), 0f, MaxLeadSeconds);
                 target = Speed * delay;
@@ -290,17 +312,29 @@ namespace MJArena.Net
             if (trail.Count > 0 && Mathf.Abs(real.x - trail[trail.Count - 1].pos.x) > 6f) trail.Clear();   // new run / sent back: no sliding across
             if (trail.Count == 0 || real.x > trail[trail.Count - 1].pos.x + 0.01f || Mathf.Abs(real.y - trail[trail.Count - 1].pos.y) > 0.01f)
                 trail.Add(new Sample { t = now, pos = real, grounded = Grounded, flipped = Flipped });
-            float behind = TrailBase + TrailStep * TrailSlot();
-            // crashed: the ghost keeps running the remaining way to the wreck instead of hanging back
-            if (Dead && deadSince < 0f) deadSince = now;
-            if (!Dead) deadSince = -1f;
-            if (Dead) behind = Mathf.Max(0f, behind - Mathf.Max(Speed, 4f) * (now - deadSince));
+            // Drawn a few metres behind their path - except when they stop (crashed, frozen in ice, finished)
+            // or you watch them: then the ghost runs the remaining way to where they really are. Before,
+            // a stopped ghost stayed 3 m back on the path - often in mid-jump, hanging in the air.
+            bool stopped = Dead || Finished || (Running && Speed < 0.1f);
+            float wantBehind = stopped || watched ? 0f : TrailBase + TrailStep * TrailSlot();
+            if (trailBehind < 0f) trailBehind = wantBehind;
+            float catchUp = Mathf.Max(Speed, 4f) * Time.deltaTime;   // shrinking: at running speed
+            float fallBack = Mathf.Max(Speed, 2f) * 0.5f * Time.deltaTime;   // growing again: slower than they run, so it never goes backwards
+            trailBehind = trailBehind > wantBehind ? Mathf.MoveTowards(trailBehind, wantBehind, catchUp) : Mathf.MoveTowards(trailBehind, wantBehind, fallBack);
+            float behind = trailBehind;
             while (trail.Count > 2 && trail[1].pos.x < trail[trail.Count - 1].pos.x - behind - 1f) trail.RemoveAt(0);
             Sample shown = SampleBehind(behind);
             shownPos = shown.pos;
             hasShown = true;
             ghost.transform.position = shownPos;
             bool wreckReached = Dead && behind <= 0.01f;   // the drawn ghost has reached the crash spot
+            // up close (watched) the pose must match the ground you see: judge it from your own copy of the
+            // track - the network's grounded flag is newer than the (smoothed) position and runs ahead of it
+            if (watched && !shown.flipped && game.level != null)
+            {
+                float top = game.level.GroundTopAt(shownPos.x, true);
+                shown.grounded = !float.IsNaN(top) && Mathf.Abs(shownPos.y - 0.92f - top) < 0.15f;
+            }
 
             bool show = !Hidden;
             if (ghost.gameObject.activeSelf != show) ghost.gameObject.SetActive(show);

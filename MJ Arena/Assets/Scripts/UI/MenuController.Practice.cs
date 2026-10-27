@@ -11,7 +11,7 @@ namespace MJArena.UI
         // solo practice
         // =====================================================================
 
-        Text practiceDistance, practiceBest, practiceCountdown, crashDistance, crashBest, practiceNameTag, crashTitle;
+        Text practiceDistance, practiceBest, practiceCountdown, crashDistance, crashBest, practiceNameTag, crashTitle, practiceTag;
         RectTransform practiceCountdownRoot, crashCard;
         int shownPracticeDistance = -1, shownPracticeBest = -1, shownPracticeCount = -1;
 
@@ -20,7 +20,7 @@ namespace MJArena.UI
             var s = NewScreen(ScreenId.Practice, false);
 
             NeonUI.HudDistance(s, out practiceDistance, out practiceBest);
-            NeonUI.Label(s, "SOLO PRACTICE", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleCenter,
+            practiceTag = NeonUI.Label(s, "SOLO PRACTICE", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleCenter,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -14), new Vector2(300, 20));
 
             practiceNameTag = NeonUI.NameTag(s);
@@ -57,18 +57,23 @@ namespace MJArena.UI
             bool crashed = phase == MultiplayerGame.PracticePhase.Crashed;
             NeonUI.SetShown(practiceDistance, !crashed);
             NeonUI.SetShown(practiceBest, !crashed);
-            // texts are only rebuilt when the number on screen changes
-            int dist = NeonUI.DistanceKey(game.PracticeDistance), best = NeonUI.DistanceKey(game.PracticeBest);
-            if (dist != shownPracticeDistance)
+            // texts are only rebuilt when the number on screen changes. A sprint shows your time (that's
+            // its score); the full track shows how far you got.
+            bool sprint = game.PracticeIsSprint;
+            NeonUI.SetText(practiceTag, sprint ? "SPRINT PRACTICE  ·  1 KM" : "SOLO PRACTICE");
+            int main = sprint ? Mathf.FloorToInt(game.PracticeTime * 10f) * 2 + 1 : NeonUI.DistanceKey(game.PracticeDistance) * 2;
+            int best = sprint ? Mathf.RoundToInt(game.PracticeBest * 10f) * 2 + 1 : NeonUI.DistanceKey(game.PracticeBest) * 2;
+            if (main != shownPracticeDistance)
             {
-                shownPracticeDistance = dist;
-                practiceDistance.text = NeonUI.FormatDistance(game.PracticeDistance);
+                shownPracticeDistance = main;
+                practiceDistance.text = sprint ? NeonUI.FormatTime(game.PracticeTime) : NeonUI.FormatDistance(game.PracticeDistance);
                 crashDistance.text = practiceDistance.text;
             }
             if (best != shownPracticeBest)
             {
                 shownPracticeBest = best;
-                practiceBest.text = "BEST " + NeonUI.FormatDistance(game.PracticeBest);
+                if (!sprint) practiceBest.text = "BEST " + NeonUI.FormatDistance(game.PracticeBest);
+                else practiceBest.text = game.PracticeBest > 0f ? "BEST " + NeonUI.FormatTime(game.PracticeBest) : "";
             }
 
             bool counting = phase == MultiplayerGame.PracticePhase.Countdown;

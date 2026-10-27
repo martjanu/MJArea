@@ -48,7 +48,7 @@ namespace MJArena
         public StickmanVisual visual;
 
         public bool IsRunning { get; private set; }
-        /// <summary>Crossed the finish line (3 km). Can't die any more; stops a little further and dances.</summary>
+        /// <summary>Crossed the finish line (LevelGenerator.FinishDistance). Can't die any more; stops a little further and dances.</summary>
         public bool Finished { get; private set; }
         /// <summary>Fired once when this runner crosses the finish line.</summary>
         public event System.Action Crossed;
@@ -211,7 +211,7 @@ namespace MJArena
             if (level != null && (transform.position.y < level.KillY || transform.position.y > level.KillTopY)) Die("fell");
 
             // the finish line: cross it, run out a few metres, stop and celebrate
-            if (IsRunning && level != null && !Finished && Distance >= LevelGenerator.FinishDistance)
+            if (IsRunning && level != null && !Finished && Distance >= level.FinishDistance)
             {
                 Finished = true;
                 Effect = BoxEffect.None; UpdateShieldVisual(); ClearIce();
@@ -219,7 +219,7 @@ namespace MJArena
                 AudioManager.Play(Sfx.Finish, isLocalPlayer ? 1f : 0.5f);   // everyone hears a finish, yours loudest
                 if (Crossed != null) Crossed();
             }
-            if (Finished && IsRunning && Distance >= LevelGenerator.FinishDistance + RunOutAfterFinish && IsGrounded)
+            if (Finished && IsRunning && Distance >= level.FinishDistance + RunOutAfterFinish && IsGrounded)
             {
                 Freeze();
                 if (visual != null) visual.Dancing = true;
@@ -334,7 +334,7 @@ namespace MJArena
 
         void HandleCollision(Collision2D c)
         {
-            if (IsDead) return;
+            if (IsDead || JustPlaced) return;
             var hzc = c.collider.GetComponentInParent<Hazard>();
             if (hzc != null && hzc.IsArmedFor(this)) { if (ShieldBlocks(c.collider) || Time.time < reviveGraceUntil) return; Die("hazard"); return; }
 
@@ -352,7 +352,7 @@ namespace MJArena
 
         void OnTriggerEnter2D(Collider2D other)
         {
-            if (IsDead) return;
+            if (IsDead || JustPlaced) return;
             var hz = other.GetComponentInParent<Hazard>();
             if (hz != null && hz.IsArmedFor(this)) { if (ShieldBlocks(other) || Time.time < reviveGraceUntil) return; Die("hazard"); return; }
             if (!IsRunning) return;
@@ -363,7 +363,7 @@ namespace MJArena
                 if (box.TryTake(this))
                 {
                     var e = BoxEffects.All[UnityEngine.Random.Range(0, BoxEffects.All.Length)];
-                    if (e == BoxEffect.Teleport && Distance >= LevelGenerator.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport);   // no skipping the finish
+                    if (e == BoxEffect.Teleport && level != null && Distance >= level.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport);   // no skipping the finish
                     OpenBox(e);
                 }
                 return;
@@ -436,6 +436,10 @@ namespace MJArena
             ClearIce();
             IsDead = true;
             IsRunning = false;
+            // a crash ends any effect: no shield bubble or badge hanging around the wreck
+            Effect = BoxEffect.None;
+            UpdateShieldVisual();
+            UpdateBadge();
             Vector2 vel = rb.linearVelocity;
             rb.simulated = false;
             if (isLocalPlayer) AudioManager.Play(Sfx.Crash);

@@ -76,18 +76,19 @@ namespace MJArena.Net
                         { "name", RoomName ?? RoomCode },
                         { "host", LocalNick },
                         { "runs", ms.RunsPerMatch },
+                        { "mode", ms.Sprint ? 1 : 0 },
                     });
                 }
             }
             catch (Exception e) { Debug.LogWarning("Room update failed: " + e.Message); }
         }
 
-        void PrepareRun(int runId, int seed, bool spectator, NetPlayer me)
+        void PrepareRun(int runId, int seed, LevelGenerator.TrackKind kind, bool spectator, NetPlayer me)
         {
             localRunId = runId;
             runner.ResetAt(SpawnPoint);
             level.ClearInterestRange();
-            level.ResetTrack(seed);
+            level.ResetTrack(seed, kind);
             runner.SetHidden(spectator);
             me.ResetForRun(runId, spectator);
             cameraFollow.target = runner.transform;
@@ -100,17 +101,56 @@ namespace MJArena.Net
             {
                 practiceLastDistance = Mathf.Max(0f, runner.Distance);
                 Practice = PracticePhase.Crashed;
-                if (practiceLastDistance > PracticeBest)
+                if (PracticeIsSprint)
                 {
-                    PracticeBest = practiceLastDistance;
-                    PracticeNewBest = true;
-                    PlayerPrefs.SetFloat(PracticeBestKey, PracticeBest);
-                    PlayerPrefs.Save();
+                    // a sprint counts only when you reach the line; then the faster time is the better one
+                    float t = PracticeTime;
+                    if (runner.Finished && (PracticeBest <= 0f || t < PracticeBest)) SavePracticeBest(t, PracticeSprintBestKey);
                 }
+                else if (practiceLastDistance > PracticeBest) SavePracticeBest(practiceLastDistance, PracticeBestKey);
                 return;
             }
             if (Status == State.InRoom && NetPlayer.Local != null)
                 NetPlayer.Local.ReportDeath(Mathf.Max(0f, runner.Distance));
+        }
+
+        /// <summary>Speed the run plays at when only the host's bots are still running.</summary>
+        public const float BotsOnlySpeed = 3f;
+        /// <summary>Host: every human is out and only bots still run - the rest plays faster.</summary>
+        public bool BotFastForward { get; private set; }
+
+        /// <summary>
+        /// Host: when every human in the run has crashed or finished and only bots are left, play the rest
+        /// x3 (like a bot match), so nobody waits for the bots. Bots run on the host's machine, so speeding
+        /// up the host's time speeds them up; everyone else sees it through the network.
+        /// </summary>
+        void UpdateBotFastForward(MatchState ms, MatchPhase phase)
+        {
+            bool fast = false;
+            if (phase == MatchPhase.Running)
+            {
+                bool humanIn = false, botIn = false;
+                foreach (var kv in ms.RunPoints)
+                {
+                    var np = NetPlayer.Find(kv.Key);
+                    if (np == null || !ms.IsPresent(kv.Key) || np.RunId != ms.RunNumber) continue;
+                    bool stillRunning = !np.Dead && !np.Finished && !np.Outran;
+                    if (!stillRunning) continue;
+                    if (np.IsBot) botIn = true; else humanIn = true;
+                }
+                fast = botIn && !humanIn;
+            }
+            BotFastForward = fast;
+            float scale = fast ? BotsOnlySpeed : 1f;
+            if (!Mathf.Approximately(Time.timeScale, scale)) Time.timeScale = scale;
+        }
+
+        void SavePracticeBest(float value, string key)
+        {
+            PracticeBest = value;
+            PracticeNewBest = true;
+            PlayerPrefs.SetFloat(key, value);
+            PlayerPrefs.Save();
         }
 
         // ---------- last one standing: outrun the furthest crash ----------

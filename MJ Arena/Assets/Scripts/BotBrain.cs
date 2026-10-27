@@ -34,7 +34,11 @@ namespace MJArena
         // call sites check TraceOn first, so the message isn't even built when tracing is off
         void T(string m) { if (!TraceOn) return; Trace.Add(m); if (Trace.Count > 12) Trace.RemoveAt(0); }
 
-        struct Event { public float x; public float hold; public LevelGenerator.BotHint hint; public bool useDynamic; public bool air; }
+        struct Event
+        {
+            public float x; public float hold; public LevelGenerator.BotHint hint; public bool useDynamic; public bool air;
+            public bool unlessBoosted;   // a box on the straight: skipped if we already have SPEED BOOST
+        }
 
         readonly List<Event> events = new List<Event>();
         readonly HashSet<LevelGenerator.BotHint> seen = new HashSet<LevelGenerator.BotHint>();
@@ -123,6 +127,15 @@ namespace MJArena
                 {
                     if (h.optional)
                     {
+                        // On the flat straight boxes are the whole race: the only thing that wins it is SPEED
+                        // BOOST. Grab every box until we have it (decided when we get there - the box we're
+                        // about to open may be the one), then run underneath the rest, which would replace it.
+                        if (h.box != null && !perfectSkipsBoxes && level.OnStraight(level.DistanceOf(h.x)))
+                        {
+                            float sx = perfect ? 0f : Mathf.Clamp(Gauss() * TimingSigma, -2.5f * TimingSigma, 2.5f * TimingSigma) * v;
+                            events.Add(new Event { x = h.boxX + sx, hold = h.boxHold, hint = h, unlessBoosted = true });
+                            return;
+                        }
                         // a box floating over plain ground: hop for it, or just run underneath
                         if (h.box != null && !perfectSkipsBoxes && Rand() < greed)
                         {
@@ -209,6 +222,7 @@ namespace MJArena
                     if (TraceOn) T("late press@" + x.ToString("0.0") + " for " + e.x.ToString("0.0"));
                 }
                 events.RemoveAt(next);
+                if (e.unlessBoosted && runner.Effect == BoxEffect.SpeedBoost) return;   // keep the boost: run under this box
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
                 pressPending = true;
                 holdUntil = Time.time + hold;
