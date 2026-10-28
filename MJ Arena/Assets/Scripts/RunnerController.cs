@@ -171,6 +171,8 @@ namespace MJArena
             effectUntil = 0f;
             reviveGraceUntil = -10f;
             ClearIce();
+            ClearStun();
+            DropShield();
             airJumpUsed = false;
             shieldGraceUntil = -10f;
             shieldedFrom.Clear();
@@ -214,7 +216,7 @@ namespace MJArena
             if (IsRunning && level != null && !Finished && Distance >= level.FinishDistance)
             {
                 Finished = true;
-                Effect = BoxEffect.None; UpdateShieldVisual(); ClearIce();
+                Effect = BoxEffect.None; DropShield(); ClearIce();
                 Explosion.Spawn(transform.position, MJArena.UI.NeonUI.Yellow, 2.6f, 0.5f);
                 AudioManager.Play(Sfx.Finish, isLocalPlayer ? 1f : 0.5f);   // everyone hears a finish, yours loudest
                 if (Crossed != null) Crossed();
@@ -254,7 +256,7 @@ namespace MJArena
             Vector2 v = rb.linearVelocity;
             float baseSpeed = (IsRunning && level != null) ? level.SpeedAt(Distance) : 0f;
             CurrentSpeed = frozen || IsStunned ? 0f
-                         : baseSpeed * BoostFactor() * EffectSpeedFactor() * (Stun == StunKind.Jolted ? BoxEffects.SplashSlow : 1f);
+                         : baseSpeed * BoostFactor() * EffectSpeedFactor() * JoltFactor;
             v.x = CurrentSpeed;
             // no jumping out of the ice or while stunned; stay in contact with the ground
             if (frozen || IsStunned) { lastJumpPressedTime = -10f; rb.WakeUp(); }
@@ -445,7 +447,7 @@ namespace MJArena
             // a crash ends any effect: no shield bubble or badge hanging around the wreck
             Effect = BoxEffect.None;
             ClearStun();
-            UpdateShieldVisual();
+            DropShield();
             UpdateBadge();
             Vector2 vel = rb.linearVelocity;
             rb.simulated = false;

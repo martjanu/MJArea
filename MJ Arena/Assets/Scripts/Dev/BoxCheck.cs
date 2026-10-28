@@ -155,11 +155,13 @@ namespace MJArena.Dev
             float normal = h;
             Check("normal jump", normal > 2f && normal < 3f, "height " + normal.ToString("0.00"));
 
-            // a new box replaces the effect; boxes give no points
+            // a new box replaces the effect, but a shield stays on top of it; boxes give no points
             yield return FreshRun();
             r.OpenBox(BoxEffect.Fog);
             r.OpenBox(BoxEffect.Shield);
-            Check("new box replaces the effect", r.Effect == BoxEffect.Shield && r.BoxesTaken == 2, "effect " + r.Effect + ", boxes " + r.BoxesTaken);
+            r.OpenBox(BoxEffect.DoubleJump);
+            Check("new box replaces the effect, shield stays", r.Effect == BoxEffect.DoubleJump && r.HasShield && r.BoxesTaken == 3,
+                "effect " + r.Effect + ", shield " + r.HasShield + ", boxes " + r.BoxesTaken);
 
             // double jump
             yield return FreshRun();
@@ -202,7 +204,7 @@ namespace MJArena.Dev
                 while (!r.IsDead && r.transform.position.x < end && Time.time - t0 < 4f) yield return new WaitForFixedUpdate();
                 bool passed = !r.IsDead && r.transform.position.x >= end;
                 Check(shield ? "shield: run through spikes" : "no shield: spikes kill", passed == shield,
-                    (passed ? "passed" : "died") + ", effect after " + r.Effect);
+                    (passed ? "passed" : "died") + ", shield after " + r.HasShield);
             }
 
             // shield vs a closed door (jump over the green button)
@@ -312,7 +314,7 @@ namespace MJArena.Dev
                 }
             }
 
-            // speed boost: 20% faster, and back to normal after the next box
+            // speed boost: 50% faster, and back to normal after the next box
             yield return FreshRun();
             {
                 while (!r.IsGrounded) yield return new WaitForFixedUpdate();
@@ -320,10 +322,10 @@ namespace MJArena.Dev
                 r.ApplyEffect(BoxEffect.SpeedBoost);
                 yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
                 float v1 = r.CurrentSpeed;
-                r.ApplyEffect(BoxEffect.Shield);
+                r.ApplyEffect(BoxEffect.Fog);
                 yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
                 float v2 = r.CurrentSpeed;
-                Check("speed boost x1.2, gone with the next box", Mathf.Abs(v1 / v0 - 1.2f) < 0.03f && Mathf.Abs(v2 / v0 - 1f) < 0.03f,
+                Check("speed boost x1.5, gone with the next box", Mathf.Abs(v1 / v0 - 1.5f) < 0.03f && Mathf.Abs(v2 / v0 - 1f) < 0.03f,
                     v0.ToString("0.00") + " -> " + v1.ToString("0.00") + " -> " + v2.ToString("0.00"));
             }
 

@@ -81,7 +81,7 @@ namespace MJArena.UI
         /// <summary>Struck by lightning, slipped on soap, or slowed by a strike nearby.</summary>
         void OnStunned(StunKind k)
         {
-            if (k == StunKind.Zapped) ShowToast("ZAPPED!", "Struck by lightning - your effect is gone", BoxEffects.ColorOf(BoxEffect.Lightning));
+            if (k == StunKind.Zapped) ShowToast("ZAPPED!", "Struck by lightning", BoxEffects.ColorOf(BoxEffect.Lightning));
             else if (k == StunKind.Slipped) ShowToast("SLIPPED!", "Someone's pink soap", BoxEffects.ColorOf(BoxEffect.Soap));
             else if (k == StunKind.Jolted) ShowToast("JOLTED", "Lightning close by - slower for a second", BoxEffects.ColorOf(BoxEffect.Lightning));
         }
@@ -114,18 +114,23 @@ namespace MJArena.UI
                          || game.Status == MultiplayerGame.State.InRoom;
             bool live = inRun && r != null && r.IsRunning && !r.IsDead;
 
-            // what you have right now: "SHIELD  12.3s" (the text is redone only when the tenths change)
-            bool showStatus = live && r.Effect != BoxEffect.None && r.Effect != BoxEffect.Teleport;
+            // what you have right now: "SPEED BOOST  12.3s  +  SHIELD" (redone only when the tenths change)
+            var shown = live ? r.BadgeEffect : BoxEffect.None;
+            bool showStatus = shown != BoxEffect.None && shown != BoxEffect.Teleport;
             NeonUI.SetShown(effectLabel, showStatus);
             if (showStatus)
             {
-                int tenths = Mathf.RoundToInt(r.EffectSecondsLeft * 10f);
-                if (r.Effect != shownEffect || tenths != shownEffectTenths)
+                bool plusShield = r.HasShield && shown != BoxEffect.Shield;
+                float left = shown == BoxEffect.Shield ? r.ShieldSecondsLeft : r.EffectSecondsLeft;
+                int tenths = Mathf.RoundToInt(left * 10f) * 2 + (plusShield ? 1 : 0);
+                if (shown != shownEffect || tenths != shownEffectTenths)
                 {
-                    shownEffect = r.Effect;
+                    shownEffect = shown;
                     shownEffectTenths = tenths;
-                    effectLabel.text = BoxEffects.Title(r.Effect) + "  " + (tenths / 10f).ToString("0.0") + "s";
-                    effectLabel.color = BoxEffects.ColorOf(r.Effect);
+                    // LOSER BOOST shows its bonus as it changes (it shrinks while you catch up)
+                    string bonus = shown == BoxEffect.LoserBoost ? " +" + r.LoserBonusPercent + "%" : "";
+                    effectLabel.text = BoxEffects.Title(shown) + bonus + "  " + (Mathf.RoundToInt(left * 10f) / 10f).ToString("0.0") + "s" + (plusShield ? "  +  SHIELD" : "");
+                    effectLabel.color = BoxEffects.ColorOf(shown);
                 }
             }
 

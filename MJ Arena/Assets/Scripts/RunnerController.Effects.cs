@@ -28,18 +28,28 @@ namespace MJArena
         float shieldGraceUntil = -10f;
         readonly HashSet<Collider2D> shieldedFrom = new HashSet<Collider2D>();
         LineRenderer shieldBubble;
+        /// <summary>SHIELD is a layer of its own: it stays when you open other boxes and works alongside
+        /// whatever effect you have, until it takes a hit or its 30 seconds run out.</summary>
+        public bool HasShield { get; private set; }
+        float shieldUntil;
+        public float ShieldSecondsLeft { get { return HasShield ? Mathf.Max(0f, shieldUntil - Time.time) : 0f; } }
 
         // ---- sprint boxes: lightning, soap, loser boost ----
         /// <summary>Knocked out for a moment: struck (no running, no jumping), slipped (same), or jolted by a
         /// strike nearby (just slower).</summary>
-        public StunKind Stun { get; private set; }
+        public StunKind Stun { get { return hardStun != StunKind.None ? hardStun : (jolts.Count > 0 ? StunKind.Jolted : StunKind.None); } }
+        StunKind hardStun;
         float stunUntil = -10f;
+        // one entry per lightning strike close by, each slowing us for its own second; they add up
+        readonly List<float> jolts = new List<float>();
         /// <summary>Can't run or jump right now (struck by lightning or slipped on soap).</summary>
-        public bool IsStunned { get { return Stun == StunKind.Zapped || Stun == StunKind.Slipped; } }
+        public bool IsStunned { get { return hardStun == StunKind.Zapped || hardStun == StunKind.Slipped; } }
+        /// <summary>Speed left after the strikes close by: -20% for each one still on.</summary>
+        float JoltFactor { get { return Mathf.Max(0.2f, 1f - BoxEffects.SplashSlowStep * jolts.Count); } }
         /// <summary>Fired when this runner is struck, slips or is jolted.</summary>
         public event System.Action<StunKind> Stunned;
         float loserFactor = 1f;
-        /// <summary>LOSER BOOST: how much faster (percent), set when the box was opened.</summary>
+        /// <summary>LOSER BOOST: how much faster right now (percent).</summary>
         public int LoserBonusPercent { get { return Mathf.RoundToInt((loserFactor - 1f) * 100f); } }
 
         /// <summary>A runner opened LIGHTNING: whoever runs the race (bot match / online match) picks the
@@ -60,6 +70,14 @@ namespace MJArena
 
         static bool IsTimed(BoxEffect e) { return e != BoxEffect.None && e != BoxEffect.Teleport; }
 
+        /// <summary>What the badge above the head shows: the effect, or the shield when that's all we have.</summary>
+        public BoxEffect BadgeEffect { get { return Effect != BoxEffect.None ? Effect : (HasShield ? BoxEffect.Shield : BoxEffect.None); } }
+        public float BadgeFraction
+        {
+            get { return Effect != BoxEffect.None ? EffectFraction : (HasShield ? Mathf.Clamp01(ShieldSecondsLeft / BoxEffects.EffectSeconds) : 0f); }
+        }
+        public float BadgeTotalSeconds { get { return Effect != BoxEffect.None ? EffectTotalSeconds : BoxEffects.EffectSeconds; } }
+
         /// <summary>How much of the current effect is left: 1 = just taken, 0 = over.</summary>
         public float EffectFraction { get { return Effect == BoxEffect.None ? 0f : Mathf.Clamp01(EffectSecondsLeft / EffectTotalSeconds); } }
         /// <summary>How long the current effect lasts in all.</summary>
@@ -69,8 +87,17 @@ namespace MJArena
         float EffectSpeedFactor()
         {
             if (Effect == BoxEffect.SpeedBoost) return boostFactor;
-            if (Effect == BoxEffect.LoserBoost) return loserFactor;
+            if (Effect == BoxEffect.LoserBoost) { UpdateLoserFactor(); return loserFactor; }
             return 1f;
+        }
+
+        /// <summary>LOSER BOOST: +20% for every full 75 m behind the leader - measured all the time, so the
+        /// bonus shrinks as you close the gap (and is +0% once you're within 75 m).</summary>
+        void UpdateLoserFactor()
+        {
+            float leader = LeaderDistanceOf != null ? LeaderDistanceOf(this) : Distance;
+            float behind = Mathf.Max(0f, leader - Distance);
+            loserFactor = 1f + BoxEffects.LoserStep * Mathf.Floor(behind / BoxEffects.LoserMeters);
         }
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
@@ -84,10 +111,20 @@ namespace MJArena
         public void ApplyEffect(BoxEffect e)
         {
             // a SHIELD takes the FREEZE instead: no ice, and the shield is used up
-            if (e == BoxEffect.Freeze && Effect == BoxEffect.Shield)
+            if (e == BoxEffect.Freeze && HasShield)
             {
                 BreakShield();
                 if (Saved != null) Saved(BoxEffect.Shield);
+                return;
+            }
+            // SHIELD goes on top of whatever we have (and a later box doesn't take it away)
+            if (e == BoxEffect.Shield)
+            {
+                HasShield = true;
+                shieldUntil = Time.time + BoxEffects.EffectSeconds;
+                if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e));
+                UpdateShieldVisual();
+                if (BoxTaken != null) BoxTaken(e);
                 return;
             }
             Effect = BoxEffect.None;
@@ -96,27 +133,26 @@ namespace MJArena
             boostFactor = BoxEffects.SpeedBoostFactor(Sprint);
             switch (e)
             {
-                case BoxEffect.Shield:
                 case BoxEffect.SecondLife:
                 case BoxEffect.Fog: Effect = e; effectUntil = Time.time + BoxEffects.EffectSeconds; break;   // 30 s (or until used)
                 case BoxEffect.DoubleJump: Effect = e; effectUntil = Time.time + BoxEffects.EffectSeconds; airJumpUsed = false; break;
                 case BoxEffect.SpeedBoost: Effect = e; effectUntil = Time.time + effectTotal; break;
                 case BoxEffect.Freeze: Effect = e; effectUntil = Time.time + effectTotal; break;   // starts counting when you land
                 case BoxEffect.LoserBoost:
-                {
-                    // +10% for every full 75 m behind the leader, fixed for its 10 seconds (no cap)
-                    float leader = LeaderDistanceOf != null ? LeaderDistanceOf(this) : Distance;
-                    float behind = Mathf.Max(0f, leader - Distance);
-                    loserFactor = 1f + BoxEffects.LoserStep * Mathf.Floor(behind / BoxEffects.LoserMeters);
+                    // +20% for every full 75 m behind the leader (no cap), re-measured while it lasts
+                    UpdateLoserFactor();
                     Effect = e; effectUntil = Time.time + BoxEffects.LoserSeconds;
                     break;
-                }
                 case BoxEffect.Lightning:   // instant: strikes the others
                     if (LightningCast != null) LightningCast(this);
                     break;
-                case BoxEffect.Soap:        // instant: thrown ahead, for the rivals in front (or coming up behind)
+                case BoxEffect.Soap:        // instant: thrown somewhere ahead, for the rivals in front (or coming up behind)
                     if (SoapDropped != null)
-                        SoapDropped(this, Mathf.Min(Distance + BoxEffects.SoapAhead, level != null ? level.FinishDistance - 3f : Distance + BoxEffects.SoapAhead));
+                    {
+                        float at = Distance + UnityEngine.Random.Range(BoxEffects.SoapMinAhead, BoxEffects.SoapMaxAhead);
+                        if (level != null) at = Mathf.Min(at, level.FinishDistance - 3f);
+                        SoapDropped(this, at);   // online the thrower picks the spot and sends it, so it's the same for all
+                    }
                     break;
                 case BoxEffect.Teleport:
                     if (!Teleport(BoxEffects.TeleportMeters))
@@ -174,7 +210,7 @@ namespace MJArena
             if (frozen)
             {
                 Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Freeze), 2.2f, 0.45f);
-                IceShards.Spawn(transform.position, level);   // the block bursts into shards that stay on the ground
+                IceShards.Spawn(transform.position, level);   // the block bursts into shards (gone after 2 s)
                 Sound(Sfx.FxThaw);
             }
             ClearIce();
@@ -185,16 +221,14 @@ namespace MJArena
         bool CanBeHit { get { return IsRunning && !IsDead && !Finished; } }
 
         /// <summary>
-        /// Struck by LIGHTNING: 1 s stun, and the strike burns away whatever effect we had. A SHIELD takes the
-        /// hit instead (and is gone). In ice, the strike shatters the ice: free at once, no stun.
+        /// Struck by LIGHTNING: 1 s stun (the effect we have stays). A SHIELD takes the hit instead (and is gone).
+        /// In ice, the strike shatters the ice: free at once, no stun.
         /// </summary>
         public void Zap()
         {
-            if (!CanBeHit || Stun == StunKind.Zapped) return;   // already struck: a second strike doesn't start it over
-            if (Effect == BoxEffect.Shield) { BreakShield(); return; }
+            if (!CanBeHit || hardStun == StunKind.Zapped) return;   // already struck: a second strike doesn't start it over
+            if (HasShield) { BreakShield(); return; }
             if (Effect == BoxEffect.Freeze) { Thaw(); return; }
-            Effect = BoxEffect.None;
-            UpdateShieldVisual();
             StartStun(StunKind.Zapped);
         }
 
@@ -202,40 +236,53 @@ namespace MJArena
         public void Slip()
         {
             if (!CanBeHit) return;
-            if (Effect == BoxEffect.Shield) { BreakShield(); return; }
+            if (HasShield) { BreakShield(); return; }
             StartStun(StunKind.Slipped);
         }
 
-        /// <summary>A lightning strike just next to us: 20% slower for a second. A SHIELD keeps it off (and stays).</summary>
+        /// <summary>A lightning strike just next to us: 20% slower for a second. Several add up (-20% each, each
+        /// for its own second). A SHIELD doesn't keep it off - and isn't used up by it.</summary>
         public void Jolt()
         {
-            if (!CanBeHit || Effect == BoxEffect.Shield || IsStunned || frozen) return;
-            StartStun(StunKind.Jolted);
+            if (!CanBeHit) return;
+            jolts.Add(Time.time + BoxEffects.StunSeconds);
+            Sound(Sfx.FxCrack);
+            if (Stunned != null) Stunned(StunKind.Jolted);
         }
 
         void StartStun(StunKind kind)
         {
-            Stun = kind;
+            hardStun = kind;
             stunUntil = Time.time + BoxEffects.StunSeconds;
-            if (kind != StunKind.Jolted) lastJumpPressedTime = -10f;
+            lastJumpPressedTime = -10f;
             Sound(kind == StunKind.Slipped ? Sfx.FxThaw : Sfx.FxCrack);
             if (Stunned != null) Stunned(kind);
         }
 
         void UpdateStun()
         {
-            if (Stun != StunKind.None && Time.time >= stunUntil) Stun = StunKind.None;
+            if (hardStun != StunKind.None && Time.time >= stunUntil) hardStun = StunKind.None;
+            for (int i = jolts.Count - 1; i >= 0; i--) if (Time.time >= jolts[i]) jolts.RemoveAt(i);
+            if (HasShield && Time.time >= shieldUntil) { HasShield = false; UpdateShieldVisual(); }   // the shield's 30 s are up
         }
 
         void ClearStun()
         {
-            Stun = StunKind.None;
+            hardStun = StunKind.None;
             stunUntil = -10f;
+            jolts.Clear();
+        }
+
+        /// <summary>No shield any more (crash, finish, a new run) - without the "broken" burst.</summary>
+        void DropShield()
+        {
+            HasShield = false;
+            UpdateShieldVisual();
         }
 
         void BreakShield()
         {
-            Effect = BoxEffect.None;
+            HasShield = false;
             shieldGraceUntil = Time.time + 0.5f;
             Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
             if (isLocalPlayer) AudioManager.Play(Sfx.FxShield, 0.8f, 0.7f);
@@ -313,9 +360,9 @@ namespace MJArena
         /// <summary>Badge above the head showing the current effect (everyone: you, bots).</summary>
         void UpdateBadge()
         {
-            bool on = IsRunning && !IsDead && !IsHidden && Effect != BoxEffect.None;
+            bool on = IsRunning && !IsDead && !IsHidden && BadgeEffect != BoxEffect.None;
             if (on && badge == null) badge = EffectBadge.Create(transform);
-            if (badge != null) badge.Show(on ? Effect : BoxEffect.None, EffectFraction, GravityDir < 0f, EffectTotalSeconds);
+            if (badge != null) badge.Show(on ? BadgeEffect : BoxEffect.None, BadgeFraction, GravityDir < 0f, BadgeTotalSeconds);
         }
         EffectBadge badge;
 
@@ -326,7 +373,7 @@ namespace MJArena
         bool ShieldBlocks(Collider2D col)
         {
             bool grace = Time.time < shieldGraceUntil || shieldedFrom.Contains(col);
-            if (!grace && Effect != BoxEffect.Shield) return false;
+            if (!grace && !HasShield) return false;
             if (!grace) BreakShield();   // (its 0.5 s grace: the rest of the same spike strip / saw doesn't count)
             shieldedFrom.Add(col);
             if (!col.isTrigger && Collider != null) Physics2D.IgnoreCollision(Collider, col);
@@ -347,7 +394,7 @@ namespace MJArena
 
         void UpdateShieldVisual()
         {
-            bool on = Effect == BoxEffect.Shield;
+            bool on = HasShield;
             if (on && shieldBubble == null)
             {
                 shieldBubble = NeonDraw.Line(transform, "ShieldBubble", NeonDraw.Hdr(new Color(0.5f, 0.9f, 1f), 1.8f, 0.8f), 0.06f, true,

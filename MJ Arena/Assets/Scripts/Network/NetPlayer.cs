@@ -45,6 +45,8 @@ namespace MJArena.Net
         [Networked] public float EffectLeft { get; set; }
         /// <summary>Struck / slipped / jolted right now (a StunKind), so everyone sees the animation.</summary>
         [Networked] public byte StunId { get; set; }
+        /// <summary>Has a SHIELD (a layer of its own, next to whatever effect EffectId shows).</summary>
+        [Networked] public NetworkBool ShieldOn { get; set; }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
         [Networked] public int SwitchCount { get; set; }
@@ -91,7 +93,7 @@ namespace MJArena.Net
         GameObject ghostIce;
         bool ghostIceCracked;
         bool heardFinish;
-        byte lastEffect;
+        bool lastShield;
         /// <summary>How far behind you (in metres) other players are drawn: base + a bit more per player.
         /// Replaying their real path that far back keeps their jumps on the obstacles.</summary>
         public const float TrailBase = 3f, TrailStep = 0.6f;
@@ -298,9 +300,11 @@ namespace MJArena.Net
             Grounded = localRunner.IsGrounded;
             Speed = localRunner.CurrentSpeed;
             Flipped = localRunner.GravityDir < 0f;
-            EffectId = (byte)(localRunner.IsRunning && !localRunner.IsDead ? localRunner.Effect : BoxEffect.None);
+            bool live = localRunner.IsRunning && !localRunner.IsDead;
+            EffectId = (byte)(live ? localRunner.BadgeEffect : BoxEffect.None);
+            ShieldOn = live && localRunner.HasShield;
             if (localRunner.Finished && FinishTick == 0) FinishTick = Runner.Tick;
-            EffectLeft = localRunner.EffectFraction;
+            EffectLeft = localRunner.BadgeFraction;
             StunId = (byte)localRunner.Stun;
         }
 
@@ -363,14 +367,14 @@ namespace MJArena.Net
             if (!Mathf.Approximately(sc.y, wantY)) ghost.transform.localScale = new Vector3(sc.x, wantY, sc.z);
 
             // shield: the same bubble you see on yourself; a pop when it breaks
-            bool shieldOn = show && !Dead && EffectId == (byte)BoxEffect.Shield;
+            bool shieldOn = show && !Dead && ShieldOn;
             if (shieldOn && shieldBubble == null)
                 shieldBubble = NeonDraw.Line(ghost.transform, "ShieldBubble", NeonDraw.Hdr(BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.8f), 0.06f, true,
                     NeonDraw.CirclePoints(new Vector2(0f, 0.1f), 1.25f, 28), 22);
             if (shieldBubble != null && shieldBubble.gameObject.activeSelf != shieldOn) shieldBubble.gameObject.SetActive(shieldOn);
-            if (lastEffect == (byte)BoxEffect.Shield && EffectId == 0 && show && !Dead)
+            if (lastShield && !shieldOn && show && !Dead)
                 Explosion.Spawn(ghost.transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
-            lastEffect = EffectId;
+            lastShield = shieldOn;
 
             // frozen: the ice block around the ghost
             bool iceOn = show && !Dead && EffectId == (byte)BoxEffect.Freeze && Speed < 0.1f;
@@ -433,6 +437,7 @@ namespace MJArena.Net
             Outran = false;
             EffectId = 0;
             EffectLeft = 0f;
+            ShieldOn = false;
             FinishTick = 0;
             SwitchCount = 0;
             if (localRunner != null) transform.position = localRunner.transform.position;

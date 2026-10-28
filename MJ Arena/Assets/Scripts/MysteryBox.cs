@@ -34,14 +34,14 @@ namespace MJArena
         public const float TeleportMeters = 25f;
         /// <summary>Second life: you come back this far behind where you crashed.</summary>
         public const float SecondLifeBack = 10f;
-        /// <summary>LIGHTNING: strikes this many other runners; each is stunned this long and loses its effect.
-        /// Everyone within SplashMeters of a strike is slowed by SplashSlow for the same time.</summary>
+        /// <summary>LIGHTNING: strikes this many other runners; each is stunned this long (keeping its effect).
+        /// Everyone within SplashMeters of a strike is slowed by SplashSlowStep for the same time - per strike.</summary>
         public const int LightningTargets = 3;
-        public const float StunSeconds = 1f, SplashMeters = 4f, SplashSlow = 0.8f;
-        /// <summary>LOSER BOOST: +LoserStep speed for every LoserMeters behind the leader, for LoserSeconds.</summary>
-        public const float LoserMeters = 75f, LoserStep = 0.1f, LoserSeconds = 10f;
-        /// <summary>PINK SOAP: thrown this far ahead of the runner who opened the box.</summary>
-        public const float SoapAhead = 50f;
+        public const float StunSeconds = 1f, SplashMeters = 4f, SplashSlowStep = 0.2f;
+        /// <summary>LOSER BOOST: +LoserStep speed for every full LoserMeters behind the leader right now, for LoserSeconds.</summary>
+        public const float LoserMeters = 75f, LoserStep = 0.2f, LoserSeconds = 10f;
+        /// <summary>PINK SOAP: thrown somewhere this far ahead of the runner who opened the box.</summary>
+        public const float SoapMinAhead = 40f, SoapMaxAhead = 80f;
 
         public static BoxEffect[] PoolFor(bool sprint) { return sprint ? Sprint : All; }
 
@@ -72,8 +72,8 @@ namespace MJArena
             return EffectSeconds;
         }
 
-        /// <summary>SPEED BOOST: run this much faster than the track speed there (a sprint's is short and big).</summary>
-        public static float SpeedBoostFactor(bool sprint) { return sprint ? 1.5f : 1.2f; }
+        /// <summary>SPEED BOOST: run this much faster than the track speed there (on the straight it's shorter).</summary>
+        public static float SpeedBoostFactor(bool sprint) { return 1.5f; }
 
         /// <summary>Short message shown when you get it.</summary>
         public static string Title(BoxEffect e)
@@ -99,20 +99,19 @@ namespace MJArena
         {
             switch (e)
             {
-                case BoxEffect.SpeedBoost: if (sprint) return "50% faster for 15 seconds"; break;
+                case BoxEffect.SpeedBoost: return sprint ? "50% faster for 15 seconds" : "50% faster for 30 seconds";
                 case BoxEffect.Freeze: if (sprint) return "Stuck in ice for 3 seconds"; break;
-                case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun, their effects are gone";
-                case BoxEffect.LoserBoost: return "+10% speed for every 75 m behind the leader - 10 seconds";
-                case BoxEffect.Soap: return "Thrown 50 m ahead - the first rival to step on it slips";
+                case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun";
+                case BoxEffect.LoserBoost: return "+20% speed for every 75 m behind the leader - 10 seconds";
+                case BoxEffect.Soap: return "Thrown 40-80 m ahead - the first rival to step on it slips";
             }
             switch (e)
             {
-                case BoxEffect.Shield: return "Survives one hit by spikes, saws or a door - 30 seconds";
+                case BoxEffect.Shield: return "Takes one hit - stays when you open other boxes - 30 seconds";
                 case BoxEffect.DoubleJump: return "Tap again in the air - for 30 seconds";
                 case BoxEffect.Fog: return "You can't see far for 30 seconds";
                 case BoxEffect.Teleport: return "Jumped 25 m ahead";
                 case BoxEffect.SecondLife: return "Crash and come back before the obstacle - 30 seconds";
-                case BoxEffect.SpeedBoost: return "20% faster for 30 seconds";
                 case BoxEffect.Freeze: return "Stuck in ice for 4 seconds";
             }
             return "";

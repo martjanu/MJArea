@@ -10,7 +10,7 @@ namespace MJArena
     public class IceShards : MonoBehaviour
     {
         const int Count = 9;
-        const float Life = 25f;
+        const float Life = 2f;   // gone soon: they'd only clutter the track
 
         struct Shard { public Transform t; public Vector2 vel; public float spin; public bool rest; public float floorY; }
         Shard[] shards;
@@ -99,10 +99,10 @@ namespace MJArena
                 shards[i] = s;
             }
             if (age > Life) Destroy(gameObject);
-            else if (age > Life - 2f)
+            else if (age > Life - 0.6f)
             {
                 // fade out at the end
-                float a = (Life - age) / 2f;
+                float a = (Life - age) / 0.6f;
                 foreach (var lr in lines) { var col = lr.startColor; col.a = a; lr.startColor = lr.endColor = col; }
                 foreach (var sr in fills) { var col = sr.color; col.a = 0.25f * a; sr.color = col; }
             }
