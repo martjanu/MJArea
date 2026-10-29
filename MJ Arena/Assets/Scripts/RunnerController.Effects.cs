@@ -57,8 +57,9 @@ namespace MJArena
         public static event System.Action<RunnerController> LightningCast;
         /// <summary>A runner opened PINK SOAP: put it on the track at this distance (and tell the others online).</summary>
         public static event System.Action<RunnerController, float> SoapDropped;
-        /// <summary>How far the leader of the race is (for LOSER BOOST). Set by whoever runs the race.</summary>
-        public static System.Func<RunnerController, float> LeaderDistanceOf;
+        /// <summary>How many runners are ahead of this one right now - still running or already finished
+        /// (for LOSER BOOST). Set by whoever runs the race.</summary>
+        public static System.Func<RunnerController, int> RunnersAheadOf;
 
         /// <summary>On the flat straight (a sprint, the last 500 m of the full track, the tie-break): boxes come
         /// from the sprint set, with their shorter, sharper effects.</summary>
@@ -91,13 +92,12 @@ namespace MJArena
             return 1f;
         }
 
-        /// <summary>LOSER BOOST: +20% for every full 75 m behind the leader - measured all the time, so the
-        /// bonus shrinks as you close the gap (and is +0% once you're within 75 m).</summary>
+        /// <summary>LOSER BOOST: +20% for every runner ahead of you - counted all the time, so the bonus
+        /// drops by 20% each time you pass someone (and is +0% once you lead).</summary>
         void UpdateLoserFactor()
         {
-            float leader = LeaderDistanceOf != null ? LeaderDistanceOf(this) : Distance;
-            float behind = Mathf.Max(0f, leader - Distance);
-            loserFactor = 1f + BoxEffects.LoserStep * Mathf.Floor(behind / BoxEffects.LoserMeters);
+            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this) : 0;
+            loserFactor = 1f + BoxEffects.LoserStep * ahead;
         }
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
@@ -139,7 +139,7 @@ namespace MJArena
                 case BoxEffect.SpeedBoost: Effect = e; effectUntil = Time.time + effectTotal; break;
                 case BoxEffect.Freeze: Effect = e; effectUntil = Time.time + effectTotal; break;   // starts counting when you land
                 case BoxEffect.LoserBoost:
-                    // +20% for every full 75 m behind the leader (no cap), re-measured while it lasts
+                    // +20% for every runner ahead (no cap), recounted while it lasts
                     UpdateLoserFactor();
                     Effect = e; effectUntil = Time.time + BoxEffects.LoserSeconds;
                     break;

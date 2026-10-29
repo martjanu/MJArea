@@ -15,7 +15,7 @@ namespace MJArena.Net
         {
             RunnerController.LightningCast += OnLightningCast;
             RunnerController.SoapDropped += OnSoapDropped;
-            RunnerController.LeaderDistanceOf = LeaderDistance;
+            RunnerController.RunnersAheadOf = RunnersAhead;
             Soap.Stepped = OnSoapStepped;
         }
 
@@ -23,7 +23,7 @@ namespace MJArena.Net
         {
             RunnerController.LightningCast -= OnLightningCast;
             RunnerController.SoapDropped -= OnSoapDropped;
-            if (RunnerController.LeaderDistanceOf == (System.Func<RunnerController, float>)LeaderDistance) RunnerController.LeaderDistanceOf = null;
+            if (RunnerController.RunnersAheadOf == (System.Func<RunnerController, int>)RunnersAhead) RunnerController.RunnersAheadOf = null;
             Soap.Stepped = null;
         }
 
@@ -99,24 +99,28 @@ namespace MJArena.Net
 
         // ---------- LOSER BOOST ----------
 
-        /// <summary>How far the leader of this race is (finished runners count as at the line).</summary>
-        float LeaderDistance(RunnerController asking)
+        /// <summary>How many runners of this race are ahead of this one: still running further on, or already
+        /// finished. Crashed runners don't count.</summary>
+        int RunnersAhead(RunnerController asking)
         {
-            float best = asking != null ? asking.Distance : 0f;
-            if (Status == State.BotMatch && Bots != null) return Mathf.Max(best, Bots.LeaderDistance());
-            if (Status != State.InRoom) return best;
+            if (asking == null) return 0;
+            if (Status == State.BotMatch && Bots != null) return Bots.RunnersAhead(asking);
+            if (Status != State.InRoom) return 0;
             var ms = MatchState.Instance;
-            if (ms == null) return best;
-            if (!runner.IsDead) best = Mathf.Max(best, runner.Finished ? level.FinishDistance : runner.Distance);
+            if (ms == null) return 0;
+            int ahead = 0;
             foreach (var np in NetPlayer.All)
             {
+                // OwnRunner: our own player or a host bot, measured exactly; everyone else from the network
                 if (np == null || np.Object == null || !np.Object.IsValid || np.RunId != ms.RunNumber || np.Dead) continue;
-                float d = np.Finished ? level.FinishDistance
+                if (np.OwnRunner == asking) continue;
+                if (np.OwnRunner != null && np.OwnRunner.IsDead) continue;
+                float d = np.Finished || (np.OwnRunner != null && np.OwnRunner.Finished) ? level.FinishDistance
                         : np.OwnRunner != null ? np.OwnRunner.Distance
                         : level.DistanceOf(np.RealPosition.x);
-                best = Mathf.Max(best, d);
+                if (d > asking.Distance) ahead++;
             }
-            return best;
+            return ahead;
         }
     }
 }

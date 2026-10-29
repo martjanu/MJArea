@@ -38,8 +38,8 @@ namespace MJArena
         /// Everyone within SplashMeters of a strike is slowed by SplashSlowStep for the same time - per strike.</summary>
         public const int LightningTargets = 3;
         public const float StunSeconds = 1f, SplashMeters = 4f, SplashSlowStep = 0.2f;
-        /// <summary>LOSER BOOST: +LoserStep speed for every full LoserMeters behind the leader right now, for LoserSeconds.</summary>
-        public const float LoserMeters = 75f, LoserStep = 0.2f, LoserSeconds = 10f;
+        /// <summary>LOSER BOOST: +LoserStep speed for every runner ahead of you right now, for LoserSeconds.</summary>
+        public const float LoserStep = 0.2f, LoserSeconds = 20f;
         /// <summary>PINK SOAP: thrown somewhere this far ahead of the runner who opened the box.</summary>
         public const float SoapMinAhead = 40f, SoapMaxAhead = 80f;
 
@@ -102,7 +102,7 @@ namespace MJArena
                 case BoxEffect.SpeedBoost: return sprint ? "50% faster for 15 seconds" : "50% faster for 30 seconds";
                 case BoxEffect.Freeze: if (sprint) return "Stuck in ice for 3 seconds"; break;
                 case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun";
-                case BoxEffect.LoserBoost: return "+20% speed for every 75 m behind the leader - 10 seconds";
+                case BoxEffect.LoserBoost: return "+20% speed for every runner ahead of you - 20 seconds";
                 case BoxEffect.Soap: return "Thrown 40-80 m ahead - the first rival to step on it slips";
             }
             switch (e)

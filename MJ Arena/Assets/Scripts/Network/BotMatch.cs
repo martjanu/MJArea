@@ -388,16 +388,18 @@ namespace MJArena.Net
             }
         }
 
-        /// <summary>How far the leader is (finished runners count as at the line).</summary>
-        public float LeaderDistance()
+        /// <summary>How many runners are ahead of this one: still running further on, or already finished.
+        /// Crashed runners don't count.</summary>
+        public int RunnersAhead(RunnerController asking)
         {
-            float best = 0f;
+            int ahead = 0;
             foreach (var p in Players)
             {
-                if (p.Dead) continue;
-                best = Mathf.Max(best, p.FinishOrder > 0 ? game.level.FinishDistance : p.Runner.Distance);
+                if (p.Dead || p.Runner == asking || p.Runner.IsDead) continue;
+                float d = p.FinishOrder > 0 || p.Runner.Finished ? game.level.FinishDistance : p.Runner.Distance;
+                if (d > asking.Distance) ahead++;
             }
-            return best;
+            return ahead;
         }
 
         static void SetSpeed(float scale)
