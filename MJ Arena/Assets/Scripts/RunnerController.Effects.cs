@@ -27,10 +27,12 @@ namespace MJArena
         public bool IsFrozen { get { return frozen; } }
         float shieldGraceUntil = -10f;
         readonly HashSet<Collider2D> shieldedFrom = new HashSet<Collider2D>();
-        LineRenderer shieldBubble;
+        readonly LineRenderer[] shieldRings = new LineRenderer[BoxEffects.MaxShields];
         /// <summary>SHIELD is a layer of its own: it stays when you open other boxes and works alongside
-        /// whatever effect you have, until it takes a hit or its 30 seconds run out.</summary>
-        public bool HasShield { get; private set; }
+        /// whatever effect you have. Shields stack (up to MaxShields, one bubble each); every hit takes one,
+        /// and each new shield starts the 30 seconds again for all of them.</summary>
+        public int ShieldLayers { get; private set; }
+        public bool HasShield { get { return ShieldLayers > 0; } }
         float shieldUntil;
         public float ShieldSecondsLeft { get { return HasShield ? Mathf.Max(0f, shieldUntil - Time.time) : 0f; } }
 
@@ -57,9 +59,11 @@ namespace MJArena
         public static event System.Action<RunnerController> LightningCast;
         /// <summary>A runner opened PINK SOAP: put it on the track at this distance (and tell the others online).</summary>
         public static event System.Action<RunnerController, float> SoapDropped;
-        /// <summary>How many runners are ahead of this one right now - still running or already finished
-        /// (for LOSER BOOST). Set by whoever runs the race.</summary>
-        public static System.Func<RunnerController, int> RunnersAheadOf;
+        /// <summary>Counts the rivals of a runner still in the race (running or finished, not crashed) and
+        /// returns how many of them are ahead of it.</summary>
+        public delegate int RaceCount(RunnerController r, out int rivals);
+        /// <summary>For LOSER BOOST. Set by whoever runs the race.</summary>
+        public static RaceCount RunnersAheadOf;
 
         /// <summary>On the flat straight (a sprint, the last 500 m of the full track, the tie-break): boxes come
         /// from the sprint set, with their shorter, sharper effects.</summary>
@@ -92,12 +96,15 @@ namespace MJArena
             return 1f;
         }
 
-        /// <summary>LOSER BOOST: +20% for every runner ahead of you - counted all the time, so the bonus
-        /// drops by 20% each time you pass someone (and is +0% once you lead).</summary>
+        /// <summary>LOSER BOOST: only for real losers - when at least 75% of the rivals still in the race are
+        /// ahead of you, +20% for every one of them. Counted all the time, so passing someone takes 20% off,
+        /// and the boost stops once fewer than 75% are ahead.</summary>
         void UpdateLoserFactor()
         {
-            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this) : 0;
-            loserFactor = 1f + BoxEffects.LoserStep * ahead;
+            int rivals = 0;
+            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals) : 0;
+            bool loser = rivals > 0 && ahead >= BoxEffects.LoserShare * rivals - 0.001f;
+            loserFactor = loser ? 1f + BoxEffects.LoserStep * ahead : 1f;
         }
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
@@ -120,7 +127,7 @@ namespace MJArena
             // SHIELD goes on top of whatever we have (and a later box doesn't take it away)
             if (e == BoxEffect.Shield)
             {
-                HasShield = true;
+                ShieldLayers = Mathf.Min(ShieldLayers + 1, BoxEffects.MaxShields);
                 shieldUntil = Time.time + BoxEffects.EffectSeconds;
                 if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e));
                 UpdateShieldVisual();
@@ -139,7 +146,7 @@ namespace MJArena
                 case BoxEffect.SpeedBoost: Effect = e; effectUntil = Time.time + effectTotal; break;
                 case BoxEffect.Freeze: Effect = e; effectUntil = Time.time + effectTotal; break;   // starts counting when you land
                 case BoxEffect.LoserBoost:
-                    // +20% for every runner ahead (no cap), recounted while it lasts
+                    // +20% for every runner ahead while 75% of the rivals are ahead (no cap), recounted while it lasts
                     UpdateLoserFactor();
                     Effect = e; effectUntil = Time.time + BoxEffects.LoserSeconds;
                     break;
@@ -263,7 +270,7 @@ namespace MJArena
         {
             if (hardStun != StunKind.None && Time.time >= stunUntil) hardStun = StunKind.None;
             for (int i = jolts.Count - 1; i >= 0; i--) if (Time.time >= jolts[i]) jolts.RemoveAt(i);
-            if (HasShield && Time.time >= shieldUntil) { HasShield = false; UpdateShieldVisual(); }   // the shield's 30 s are up
+            if (HasShield && Time.time >= shieldUntil) { ShieldLayers = 0; UpdateShieldVisual(); }   // the shields' 30 s are up
         }
 
         void ClearStun()
@@ -276,13 +283,14 @@ namespace MJArena
         /// <summary>No shield any more (crash, finish, a new run) - without the "broken" burst.</summary>
         void DropShield()
         {
-            HasShield = false;
+            ShieldLayers = 0;
             UpdateShieldVisual();
         }
 
+        /// <summary>A hit takes one shield; the ones under it stay.</summary>
         void BreakShield()
         {
-            HasShield = false;
+            ShieldLayers = Mathf.Max(0, ShieldLayers - 1);
             shieldGraceUntil = Time.time + 0.5f;
             Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
             if (isLocalPlayer) AudioManager.Play(Sfx.FxShield, 0.8f, 0.7f);
@@ -394,13 +402,21 @@ namespace MJArena
 
         void UpdateShieldVisual()
         {
-            bool on = HasShield;
-            if (on && shieldBubble == null)
+            ShowShieldRings(transform, shieldRings, ShieldLayers, BoxEffects.ColorOf(BoxEffect.Shield));
+        }
+
+        /// <summary>One bubble per shield around the stickman, each a little wider and fainter than the one
+        /// inside it (shared with the ghosts of other players).</summary>
+        public static void ShowShieldRings(Transform parent, LineRenderer[] rings, int layers, Color c)
+        {
+            for (int i = 0; i < rings.Length; i++)
             {
-                shieldBubble = NeonDraw.Line(transform, "ShieldBubble", NeonDraw.Hdr(new Color(0.5f, 0.9f, 1f), 1.8f, 0.8f), 0.06f, true,
-                    NeonDraw.CirclePoints(new Vector2(0f, 0.1f), 1.25f, 28), 22);
+                bool on = i < layers;
+                if (on && rings[i] == null)
+                    rings[i] = NeonDraw.Line(parent, "ShieldBubble" + (i + 1), NeonDraw.Hdr(c, 1.8f, 0.8f - 0.15f * i), 0.06f - 0.01f * i, true,
+                        NeonDraw.CirclePoints(new Vector2(0f, 0.1f), 1.25f + 0.22f * i, 28 + 4 * i), 22);
+                if (rings[i] != null && rings[i].gameObject.activeSelf != on) rings[i].gameObject.SetActive(on);
             }
-            if (shieldBubble != null && shieldBubble.gameObject.activeSelf != on) shieldBubble.gameObject.SetActive(on);
         }
     }
 }

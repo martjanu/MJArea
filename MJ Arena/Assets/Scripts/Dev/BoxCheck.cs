@@ -325,7 +325,7 @@ namespace MJArena.Dev
                 r.ApplyEffect(BoxEffect.Fog);
                 yield return new WaitForFixedUpdate(); yield return new WaitForFixedUpdate();
                 float v2 = r.CurrentSpeed;
-                Check("speed boost x1.5, gone with the next box", Mathf.Abs(v1 / v0 - 1.5f) < 0.03f && Mathf.Abs(v2 / v0 - 1f) < 0.03f,
+                Check("speed boost x1.2, gone with the next box", Mathf.Abs(v1 / v0 - 1.2f) < 0.03f && Mathf.Abs(v2 / v0 - 1f) < 0.03f,
                     v0.ToString("0.00") + " -> " + v1.ToString("0.00") + " -> " + v2.ToString("0.00"));
             }
 

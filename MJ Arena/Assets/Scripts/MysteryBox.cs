@@ -37,9 +37,17 @@ namespace MJArena
         /// <summary>LIGHTNING: strikes this many other runners; each is stunned this long (keeping its effect).
         /// Everyone within SplashMeters of a strike is slowed by SplashSlowStep for the same time - per strike.</summary>
         public const int LightningTargets = 3;
+        /// <summary>SHIELD: this many can be stacked (one bubble each).</summary>
+        public const int MaxShields = 3;
+        /// <summary>LIGHTNING only strikes among the leading share of the rivals still running (the last ones are safe).</summary>
+        public const float LightningShare = 0.8f;
+        /// <summary>How many of this many runners still running lightning may pick from: rounded down, so with two
+        /// or more the last one is always safe, but a lone rival can still be struck.</summary>
+        public static int LightningPool(int running) { return Mathf.Min(running, Mathf.Max(1, Mathf.FloorToInt(running * LightningShare + 0.001f))); }
         public const float StunSeconds = 1f, SplashMeters = 4f, SplashSlowStep = 0.2f;
-        /// <summary>LOSER BOOST: +LoserStep speed for every runner ahead of you right now, for LoserSeconds.</summary>
-        public const float LoserStep = 0.2f, LoserSeconds = 20f;
+        /// <summary>LOSER BOOST: while at least LoserShare of the rivals still in the race are ahead of you,
+        /// +LoserStep speed for every one of them; lasts LoserSeconds.</summary>
+        public const float LoserStep = 0.2f, LoserShare = 0.75f, LoserSeconds = 20f;
         /// <summary>PINK SOAP: thrown somewhere this far ahead of the runner who opened the box.</summary>
         public const float SoapMinAhead = 40f, SoapMaxAhead = 80f;
 
@@ -72,8 +80,8 @@ namespace MJArena
             return EffectSeconds;
         }
 
-        /// <summary>SPEED BOOST: run this much faster than the track speed there (on the straight it's shorter).</summary>
-        public static float SpeedBoostFactor(bool sprint) { return 1.5f; }
+        /// <summary>SPEED BOOST: run this much faster than the track speed there (on the straight: shorter but stronger).</summary>
+        public static float SpeedBoostFactor(bool sprint) { return sprint ? 1.6f : 1.2f; }
 
         /// <summary>Short message shown when you get it.</summary>
         public static string Title(BoxEffect e)
@@ -99,15 +107,15 @@ namespace MJArena
         {
             switch (e)
             {
-                case BoxEffect.SpeedBoost: return sprint ? "50% faster for 15 seconds" : "50% faster for 30 seconds";
+                case BoxEffect.SpeedBoost: return sprint ? "60% faster for 15 seconds" : "20% faster for 30 seconds";
                 case BoxEffect.Freeze: if (sprint) return "Stuck in ice for 3 seconds"; break;
                 case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun";
-                case BoxEffect.LoserBoost: return "+20% speed for every runner ahead of you - 20 seconds";
+                case BoxEffect.LoserBoost: return "If 75% of rivals are ahead: +20% speed for each - 20 seconds";
                 case BoxEffect.Soap: return "Thrown 40-80 m ahead - the first rival to step on it slips";
             }
             switch (e)
             {
-                case BoxEffect.Shield: return "Takes one hit - stays when you open other boxes - 30 seconds";
+                case BoxEffect.Shield: return "Takes one hit - stacks up to 3 - stays with other boxes - 30 s";
                 case BoxEffect.DoubleJump: return "Tap again in the air - for 30 seconds";
                 case BoxEffect.Fog: return "You can't see far for 30 seconds";
                 case BoxEffect.Teleport: return "Jumped 25 m ahead";

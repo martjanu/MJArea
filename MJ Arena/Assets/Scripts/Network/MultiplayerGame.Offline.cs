@@ -86,7 +86,7 @@ namespace MJArena.Net
             }
             // safety: running phase but the runner never started (e.g. it was reset late)
             if (Practice == PracticePhase.Running && !runner.IsRunning && !runner.IsDead && !runner.Finished) runner.StartRunning();
-            if (Practice == PracticePhase.Running && runner.Finished && practiceFinishTime < 0f) practiceFinishTime = Time.time;   // the clock stops at the line
+            if (Practice == PracticePhase.Running && runner.Finished && practiceFinishTime < 0f) practiceFinishTime = runner.CrossTime;   // the clock stops at the line
             // the finish line in practice: a moment of dancing, then the end card (the full distance is the best there is)
             if (Practice == PracticePhase.Running && runner.Finished && !runner.IsRunning)
             {

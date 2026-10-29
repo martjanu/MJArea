@@ -25,6 +25,8 @@ namespace MJArena.Net
         public int minPlayersToStart = 2;
         [Tooltip("Deaths closer than this (meters) count as the same moment.")]
         public float sameMomentDistance = 0.15f;
+        [Tooltip("Finish-line crossings closer than this (seconds) share a place.")]
+        public float sameMomentSeconds = 0.02f;
 
         [Header("Timing (seconds)")]
         public float countdownSeconds = 3f;
@@ -213,14 +215,14 @@ namespace MJArena.Net
                 else if (np.RunId == RunNumber && np.Finished)                          // crossed the line: by order of crossing
                 {
                     s.outcome = RunOutcome.Finished;
-                    s.value = np.FinishTick / (float)Runner.TickRate;
+                    s.value = np.FinishTime;
                 }
                 else if (!IsOut(p)) s.outcome = RunOutcome.Standing;                    // last one standing
                 else { s.outcome = RunOutcome.Crashed; s.value = np.DeathDistance; }
                 scores.Add(s);
             }
-            // the same moment: crashes within sameMomentDistance metres, or crossings within as many seconds
-            RunRanking.Rank(scores, sameMomentDistance, sameMomentDistance);
+            // the same moment: crashes within sameMomentDistance metres, or crossings within sameMomentSeconds
+            RunRanking.Rank(scores, sameMomentDistance, sameMomentSeconds);
 
             int n = scores.Count;
             foreach (var s in scores)

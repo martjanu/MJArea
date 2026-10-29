@@ -42,11 +42,13 @@ namespace MJArena.Net
         /// <summary>Tick when this player crossed the finish line (0 = not yet). Earlier tick = better place.</summary>
         [Networked] public int FinishTick { get; set; }
         public bool Finished { get { return FinishTick != 0; } }
+        /// <summary>The exact network time (seconds) this player crossed the line - finer than a tick, used for places.</summary>
+        [Networked] public float FinishTime { get; set; }
         [Networked] public float EffectLeft { get; set; }
         /// <summary>Struck / slipped / jolted right now (a StunKind), so everyone sees the animation.</summary>
         [Networked] public byte StunId { get; set; }
-        /// <summary>Has a SHIELD (a layer of its own, next to whatever effect EffectId shows).</summary>
-        [Networked] public NetworkBool ShieldOn { get; set; }
+        /// <summary>How many SHIELDs are stacked (0-3; a layer of its own, next to whatever effect EffectId shows).</summary>
+        [Networked] public byte ShieldLayers { get; set; }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
         [Networked] public int SwitchCount { get; set; }
@@ -89,11 +91,11 @@ namespace MJArena.Net
         Vector3 shownPos;
         bool hasShown;
         float trailBehind = -1f;   // how far behind its path the ghost is drawn right now (eases to the target)
-        LineRenderer shieldBubble;
+        readonly LineRenderer[] shieldRings = new LineRenderer[BoxEffects.MaxShields];
         GameObject ghostIce;
         bool ghostIceCracked;
         bool heardFinish;
-        bool lastShield;
+        int lastShields;
         /// <summary>How far behind you (in metres) other players are drawn: base + a bit more per player.
         /// Replaying their real path that far back keeps their jumps on the obstacles.</summary>
         public const float TrailBase = 3f, TrailStep = 0.6f;
@@ -302,8 +304,14 @@ namespace MJArena.Net
             Flipped = localRunner.GravityDir < 0f;
             bool live = localRunner.IsRunning && !localRunner.IsDead;
             EffectId = (byte)(live ? localRunner.BadgeEffect : BoxEffect.None);
-            ShieldOn = live && localRunner.HasShield;
-            if (localRunner.Finished && FinishTick == 0) FinishTick = Runner.Tick;
+            ShieldLayers = (byte)(live ? localRunner.ShieldLayers : 0);
+            if (localRunner.Finished && FinishTick == 0)
+            {
+                FinishTick = Runner.Tick;
+                // the crossing happened a moment ago on this machine's clock: move it onto the shared network time
+                float ago = Mathf.Max(0f, Time.time - localRunner.CrossTime) / Mathf.Max(0.01f, Time.timeScale);
+                FinishTime = (float)Runner.SimulationTime - ago;
+            }
             EffectLeft = localRunner.BadgeFraction;
             StunId = (byte)localRunner.Stun;
         }
@@ -366,15 +374,12 @@ namespace MJArena.Net
             float wantY = Mathf.Abs(sc.y) * (shown.flipped ? -1f : 1f);
             if (!Mathf.Approximately(sc.y, wantY)) ghost.transform.localScale = new Vector3(sc.x, wantY, sc.z);
 
-            // shield: the same bubble you see on yourself; a pop when it breaks
-            bool shieldOn = show && !Dead && ShieldOn;
-            if (shieldOn && shieldBubble == null)
-                shieldBubble = NeonDraw.Line(ghost.transform, "ShieldBubble", NeonDraw.Hdr(BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.8f), 0.06f, true,
-                    NeonDraw.CirclePoints(new Vector2(0f, 0.1f), 1.25f, 28), 22);
-            if (shieldBubble != null && shieldBubble.gameObject.activeSelf != shieldOn) shieldBubble.gameObject.SetActive(shieldOn);
-            if (lastShield && !shieldOn && show && !Dead)
+            // shields: the same bubbles you see on yourself (one per shield); a pop when one breaks
+            int shields = show && !Dead ? ShieldLayers : 0;
+            RunnerController.ShowShieldRings(ghost.transform, shieldRings, shields, BoxEffects.ColorOf(BoxEffect.Shield));
+            if (shields < lastShields && show && !Dead)
                 Explosion.Spawn(ghost.transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
-            lastShield = shieldOn;
+            lastShields = shields;
 
             // frozen: the ice block around the ghost
             bool iceOn = show && !Dead && EffectId == (byte)BoxEffect.Freeze && Speed < 0.1f;
@@ -437,8 +442,9 @@ namespace MJArena.Net
             Outran = false;
             EffectId = 0;
             EffectLeft = 0f;
-            ShieldOn = false;
+            ShieldLayers = 0;
             FinishTick = 0;
+            FinishTime = 0f;
             SwitchCount = 0;
             if (localRunner != null) transform.position = localRunner.transform.position;
         }

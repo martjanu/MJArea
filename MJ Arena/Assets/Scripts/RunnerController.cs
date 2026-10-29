@@ -50,6 +50,10 @@ namespace MJArena
         public bool IsRunning { get; private set; }
         /// <summary>Crossed the finish line (LevelGenerator.FinishDistance). Can't die any more; stops a little further and dances.</summary>
         public bool Finished { get; private set; }
+        /// <summary>The exact moment (Time.time) the finish line was crossed, between two frames - not just the
+        /// frame it was noticed in, so close finishes (and fast-forward) still get a clear order.</summary>
+        public float CrossTime { get; private set; }
+        float lastFrameDistance, lastFrameTime;
         /// <summary>Fired once when this runner crosses the finish line.</summary>
         public event System.Action Crossed;
         const float RunOutAfterFinish = 10f;
@@ -144,6 +148,7 @@ namespace MJArena
             IsDead = false;
             IsRunning = false;
             Finished = false;
+            lastFrameTime = 0f;
             if (visual != null) visual.Dancing = false;
             IsGrounded = false;
             CurrentSpeed = 0f;
@@ -216,11 +221,17 @@ namespace MJArena
             if (IsRunning && level != null && !Finished && Distance >= level.FinishDistance)
             {
                 Finished = true;
+                // where between the last frame and this one we reached the line (the speed is steady over a frame)
+                float moved = Distance - lastFrameDistance;
+                float part = moved > 0.0001f && lastFrameTime > 0f ? Mathf.Clamp01((level.FinishDistance - lastFrameDistance) / moved) : 1f;
+                CrossTime = lastFrameTime > 0f ? Mathf.Lerp(lastFrameTime, Time.time, part) : Time.time;
                 Effect = BoxEffect.None; DropShield(); ClearIce();
                 Explosion.Spawn(transform.position, MJArena.UI.NeonUI.Yellow, 2.6f, 0.5f);
                 AudioManager.Play(Sfx.Finish, isLocalPlayer ? 1f : 0.5f);   // everyone hears a finish, yours loudest
                 if (Crossed != null) Crossed();
             }
+            lastFrameDistance = Distance;
+            lastFrameTime = Time.time;
             if (Finished && IsRunning && Distance >= level.FinishDistance + RunOutAfterFinish && IsGrounded)
             {
                 Freeze();

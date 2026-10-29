@@ -74,6 +74,7 @@ namespace MJArena.UI
             bool straight = r != null && game.level != null && game.level.OnStraight(r.Distance);
             string title = BoxEffects.Title(e);
             if (e == BoxEffect.LoserBoost && r != null) title += "  +" + r.LoserBonusPercent + "%";
+            if (e == BoxEffect.Shield && r != null && r.ShieldLayers > 1) title += "  x" + r.ShieldLayers;
             ShowToast(title, BoxEffects.Hint(e, straight), BoxEffects.ColorOf(e));
             if (e == BoxEffect.Fog) fogAge = 0f;
         }
@@ -122,14 +123,17 @@ namespace MJArena.UI
             {
                 bool plusShield = r.HasShield && shown != BoxEffect.Shield;
                 float left = shown == BoxEffect.Shield ? r.ShieldSecondsLeft : r.EffectSecondsLeft;
-                int tenths = Mathf.RoundToInt(left * 10f) * 2 + (plusShield ? 1 : 0);
+                int tenths = Mathf.RoundToInt(left * 10f) * 8 + (plusShield ? 4 : 0) + r.ShieldLayers;
                 if (shown != shownEffect || tenths != shownEffectTenths)
                 {
                     shownEffect = shown;
                     shownEffectTenths = tenths;
                     // LOSER BOOST shows its bonus as it changes (it shrinks while you catch up)
                     string bonus = shown == BoxEffect.LoserBoost ? " +" + r.LoserBonusPercent + "%" : "";
-                    effectLabel.text = BoxEffects.Title(shown) + bonus + "  " + (Mathf.RoundToInt(left * 10f) / 10f).ToString("0.0") + "s" + (plusShield ? "  +  SHIELD" : "");
+                    // several shields: "SHIELD x2"
+                    string stack = r.ShieldLayers > 1 ? " x" + r.ShieldLayers : "";
+                    if (shown == BoxEffect.Shield) bonus = stack;
+                    effectLabel.text = BoxEffects.Title(shown) + bonus + "  " + (Mathf.RoundToInt(left * 10f) / 10f).ToString("0.0") + "s" + (plusShield ? "  +  SHIELD" + stack : "");
                     effectLabel.color = BoxEffects.ColorOf(shown);
                 }
             }

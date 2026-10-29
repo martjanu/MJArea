@@ -75,6 +75,8 @@ namespace MJArena.Net
         float phaseEnd;
         readonly float countdownSeconds = 3f, resultsSeconds = 5f, matchOverSeconds = 7f;
         const float SameMomentDistance = 0.15f;
+        /// <summary>Crossings closer than this (seconds) share a place - only a real photo finish.</summary>
+        const float SameMomentSeconds = 0.02f;
 
         public BotMatch(MultiplayerGame g, int bots, int runs, BotDifficulty difficulty, bool sprint = false)
         {
@@ -215,7 +217,7 @@ namespace MJArena.Net
                     foreach (var p in Players)
                     {
                         if (!p.Dead && p.Runner.IsDead) { p.Dead = true; p.DeathDistance = Mathf.Max(0f, p.Runner.Distance); }
-                        if (p.FinishOrder == 0 && p.Runner.Finished) { p.FinishOrder = ++finishers; p.FinishTime = Time.time; }
+                        if (p.FinishOrder == 0 && p.Runner.Finished) { p.FinishOrder = ++finishers; p.FinishTime = p.Runner.CrossTime; }
                     }
                     if (AliveCount == 0 || (Players.Count >= 2 && !SimRunUntilAllDead && finishers == 0 && LastOneOutran()))
                     {
@@ -315,7 +317,7 @@ namespace MJArena.Net
                 else { s.outcome = RunOutcome.Standing; p.Runner.Freeze(); }
                 scores.Add(s);
             }
-            RunRanking.Rank(scores, SameMomentDistance, SameMomentDistance);   // crashes within 0.15 m, or crossings within 0.15 s
+            RunRanking.Rank(scores, SameMomentDistance, SameMomentSeconds);   // crashes within 0.15 m, or crossings within 0.02 s
 
             int n = scores.Count;
             foreach (var s in scores)
@@ -375,6 +377,10 @@ namespace MJArena.Net
             zapPick.Clear();
             foreach (var p in Players)
                 if (p.Runner != caster && p.Started && !p.Dead && p.FinishOrder == 0) zapPick.Add(p);
+            // only the leading 80% of them can be struck
+            zapPick.Sort((a, b) => b.Runner.Distance.CompareTo(a.Runner.Distance));
+            int pool = BoxEffects.LightningPool(zapPick.Count);
+            zapPick.RemoveRange(pool, zapPick.Count - pool);
             for (int i = 0; i < BoxEffects.LightningTargets && zapPick.Count > 0; i++)
             {
                 int k = Random.Range(0, zapPick.Count);
@@ -388,15 +394,17 @@ namespace MJArena.Net
             }
         }
 
-        /// <summary>How many runners are ahead of this one: still running further on, or already finished.
-        /// Crashed runners don't count.</summary>
-        public int RunnersAhead(RunnerController asking)
+        /// <summary>Rivals of this runner still in the race (running or finished; crashed ones don't count),
+        /// and how many of them are ahead of it.</summary>
+        public int RunnersAhead(RunnerController asking, out int rivals)
         {
             int ahead = 0;
+            rivals = 0;
             foreach (var p in Players)
             {
                 if (p.Dead || p.Runner == asking || p.Runner.IsDead) continue;
                 float d = p.FinishOrder > 0 || p.Runner.Finished ? game.level.FinishDistance : p.Runner.Distance;
+                rivals++;
                 if (d > asking.Distance) ahead++;
             }
             return ahead;

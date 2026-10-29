@@ -23,7 +23,7 @@ namespace MJArena.Net
         {
             RunnerController.LightningCast -= OnLightningCast;
             RunnerController.SoapDropped -= OnSoapDropped;
-            if (RunnerController.RunnersAheadOf == (System.Func<RunnerController, int>)RunnersAhead) RunnerController.RunnersAheadOf = null;
+            if (RunnerController.RunnersAheadOf == (RunnerController.RaceCount)RunnersAhead) RunnerController.RunnersAheadOf = null;
             Soap.Stepped = null;
         }
 
@@ -36,7 +36,7 @@ namespace MJArena.Net
             var ms = MatchState.Instance;
             if (ms == null) return;
             var by = NetPlayer.FindByRunner(caster);
-            // three random rivals still running this run
+            // three random rivals among the leading 80% still running this run
             zapCandidates.Clear();
             foreach (var np in NetPlayer.All)
             {
@@ -44,12 +44,21 @@ namespace MJArena.Net
                 if (np.RunId != ms.RunNumber || np.Dead || np.Finished || np.Hidden || !np.Running) continue;
                 zapCandidates.Add(np);
             }
+            zapCandidates.Sort((a, b) => DistanceOf(b).CompareTo(DistanceOf(a)));
+            int pool = BoxEffects.LightningPool(zapCandidates.Count);
+            zapCandidates.RemoveRange(pool, zapCandidates.Count - pool);
             for (int i = 0; i < BoxEffects.LightningTargets && zapCandidates.Count > 0; i++)
             {
                 int k = Random.Range(0, zapCandidates.Count);
                 zapCandidates[k].RPC_Zap(by != null ? by.Owner : PlayerRef.None);
                 zapCandidates.RemoveAt(k);
             }
+        }
+
+        /// <summary>How far this player is on the track right now (our own runners exactly, others from the network).</summary>
+        float DistanceOf(NetPlayer np)
+        {
+            return np.OwnRunner != null ? np.OwnRunner.Distance : level.DistanceOf(np.RealPosition.x);
         }
 
         /// <summary>
@@ -99,12 +108,13 @@ namespace MJArena.Net
 
         // ---------- LOSER BOOST ----------
 
-        /// <summary>How many runners of this race are ahead of this one: still running further on, or already
-        /// finished. Crashed runners don't count.</summary>
-        int RunnersAhead(RunnerController asking)
+        /// <summary>Rivals of this runner still in the race (running or finished; crashed ones don't count),
+        /// and how many of them are ahead of it.</summary>
+        int RunnersAhead(RunnerController asking, out int rivals)
         {
+            rivals = 0;
             if (asking == null) return 0;
-            if (Status == State.BotMatch && Bots != null) return Bots.RunnersAhead(asking);
+            if (Status == State.BotMatch && Bots != null) return Bots.RunnersAhead(asking, out rivals);
             if (Status != State.InRoom) return 0;
             var ms = MatchState.Instance;
             if (ms == null) return 0;
@@ -118,6 +128,7 @@ namespace MJArena.Net
                 float d = np.Finished || (np.OwnRunner != null && np.OwnRunner.Finished) ? level.FinishDistance
                         : np.OwnRunner != null ? np.OwnRunner.Distance
                         : level.DistanceOf(np.RealPosition.x);
+                rivals++;
                 if (d > asking.Distance) ahead++;
             }
             return ahead;
