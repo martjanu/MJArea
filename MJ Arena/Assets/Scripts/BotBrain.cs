@@ -37,7 +37,7 @@ namespace MJArena
         struct Event
         {
             public float x; public float hold; public LevelGenerator.BotHint hint; public bool useDynamic; public bool air;
-            public bool unlessBoosted;   // a box on the straight: skipped if we already have SPEED BOOST
+            public bool unlessBoosted;   // a box on the straight: skipped while we hold a boost worth keeping (see Boosted)
         }
 
         readonly List<Event> events = new List<Event>();
@@ -174,11 +174,18 @@ namespace MJArena
             }
         }
 
-        /// <summary>Holding an effect worth keeping on the straight: SPEED BOOST, or a LOSER BOOST that adds speed.</summary>
+        /// <summary>Holding an effect worth keeping on the straight: SPEED BOOST, or a LOSER BOOST still worth more
+        /// than +40%. In its last 3 seconds a boost isn't worth keeping any more - a new box may give another.</summary>
         bool Boosted
         {
-            get { return runner.Effect == BoxEffect.SpeedBoost || (runner.Effect == BoxEffect.LoserBoost && runner.LoserBonusPercent > 0); }
+            get
+            {
+                if (runner.EffectSecondsLeft <= KeepBoostSeconds) return false;
+                return runner.Effect == BoxEffect.SpeedBoost || (runner.Effect == BoxEffect.LoserBoost && runner.LoserBonusPercent > WeakLoserPercent);
+            }
         }
+        const float KeepBoostSeconds = 3f;
+        const int WeakLoserPercent = 40;
 
         /// <summary>How often a bot sees pink soap in time and hops over it.</summary>
         float SoapAvoid { get { return difficulty == BotDifficulty.Easy ? 0.5f : difficulty == BotDifficulty.Normal ? 0.8f : 0.95f; } }

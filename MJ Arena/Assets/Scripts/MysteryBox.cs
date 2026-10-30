@@ -45,8 +45,8 @@ namespace MJArena
         /// or more the last one is always safe, but a lone rival can still be struck.</summary>
         public static int LightningPool(int running) { return Mathf.Min(running, Mathf.Max(1, Mathf.FloorToInt(running * LightningShare + 0.001f))); }
         public const float StunSeconds = 1f, SplashMeters = 4f, SplashSlowStep = 0.2f;
-        /// <summary>LOSER BOOST: while at least LoserShare of the rivals still in the race are ahead of you,
-        /// +LoserStep speed for every one of them; lasts LoserSeconds.</summary>
+        /// <summary>LOSER BOOST: switches on only if at least LoserShare of the rivals still in the race are ahead
+        /// when you open it; then +LoserStep speed for every runner ahead (recounted), for LoserSeconds.</summary>
         public const float LoserStep = 0.2f, LoserShare = 0.75f, LoserSeconds = 20f;
         /// <summary>PINK SOAP: thrown somewhere this far ahead of the runner who opened the box.</summary>
         public const float SoapMinAhead = 40f, SoapMaxAhead = 80f;

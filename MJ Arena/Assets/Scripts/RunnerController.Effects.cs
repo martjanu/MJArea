@@ -51,6 +51,7 @@ namespace MJArena
         /// <summary>Fired when this runner is struck, slips or is jolted.</summary>
         public event System.Action<StunKind> Stunned;
         float loserFactor = 1f;
+        bool loserActive;   // were 75% of the rivals ahead when the box was opened?
         /// <summary>LOSER BOOST: how much faster right now (percent).</summary>
         public int LoserBonusPercent { get { return Mathf.RoundToInt((loserFactor - 1f) * 100f); } }
 
@@ -96,15 +97,15 @@ namespace MJArena
             return 1f;
         }
 
-        /// <summary>LOSER BOOST: only for real losers - when at least 75% of the rivals still in the race are
-        /// ahead of you, +20% for every one of them. Counted all the time, so passing someone takes 20% off,
-        /// and the boost stops once fewer than 75% are ahead.</summary>
-        void UpdateLoserFactor()
+        /// <summary>LOSER BOOST: +20% for every runner ahead of you, counted all the time, so each one you pass
+        /// takes 20% off (down to +0% once you lead). It only switches on for real losers: at least 75% of the
+        /// rivals still in the race must be ahead when the box is opened - after that it lasts the full time.</summary>
+        void UpdateLoserFactor(bool opening = false)
         {
             int rivals = 0;
             int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals) : 0;
-            bool loser = rivals > 0 && ahead >= BoxEffects.LoserShare * rivals - 0.001f;
-            loserFactor = loser ? 1f + BoxEffects.LoserStep * ahead : 1f;
+            if (opening) loserActive = rivals > 0 && ahead >= BoxEffects.LoserShare * rivals - 0.001f;
+            loserFactor = loserActive ? 1f + BoxEffects.LoserStep * ahead : 1f;
         }
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
@@ -146,8 +147,8 @@ namespace MJArena
                 case BoxEffect.SpeedBoost: Effect = e; effectUntil = Time.time + effectTotal; break;
                 case BoxEffect.Freeze: Effect = e; effectUntil = Time.time + effectTotal; break;   // starts counting when you land
                 case BoxEffect.LoserBoost:
-                    // +20% for every runner ahead while 75% of the rivals are ahead (no cap), recounted while it lasts
-                    UpdateLoserFactor();
+                    // only if 75% of the rivals are ahead right now; then +20% per runner ahead (no cap), recounted while it lasts
+                    UpdateLoserFactor(true);
                     Effect = e; effectUntil = Time.time + BoxEffects.LoserSeconds;
                     break;
                 case BoxEffect.Lightning:   // instant: strikes the others
