@@ -79,7 +79,13 @@ namespace MJArena
 
         // ---------- DARK MAGE trail: black flames with a blue rim rising off the whole body (a particle system) ----------
 
+        // The faster the runner, the more flames and the taller the fire: a flame triangle, tall at the body
+        // (about the runner's height at top speed), narrowing to a point at the far end; slow = a short low wedge.
+        // The flames stay where they rose, so the faster you run, the longer it gets as well.
         ParticleSystem darkFire;
+        ParticleSystem.Particle[] fireBuf;
+        const float FeetY = StickmanVisual.HipY - StickmanVisual.Thigh - StickmanVisual.Shin;
+        const float PreviewSpeed = 15f;   // the customize preview runs slower than a race: show a fast one
 
         void UpdateDarkFlames(bool on)
         {
@@ -88,6 +94,33 @@ namespace MJArena
             var emission = darkFire.emission;
             emission.enabled = on;
             if (on && !darkFire.isPlaying) darkFire.Play();
+            if (!on) return;
+
+            float k = Mathf.InverseLerp(5f, 20f, useMine ? PreviewSpeed : (visual != null ? visual.Speed : 0f));
+            float h = Mathf.Lerp(0.5f, 1.8f, k);
+            emission.rateOverTime = Mathf.Lerp(20f, 90f, k) * Particles.Density;
+            var shape = darkFire.shape;
+            shape.scale = new Vector3(0.4f, h, 0.01f);
+            shape.position = new Vector3(0f, FeetY + 0.1f + h * 0.5f, 0f);   // from the feet up (the system sits at y -0.1)
+            var main = darkFire.main;
+            main.startSize = new ParticleSystem.MinMaxCurve(Mathf.Lerp(0.25f, 0.45f, k) * 0.55f, Mathf.Lerp(0.25f, 0.45f, k));
+
+            // each flame drifts in towards the middle line as it ages: the fire narrows to a point
+            int n = darkFire.particleCount;
+            if (n == 0) return;
+            if (fireBuf == null || fireBuf.Length < darkFire.main.maxParticles) fireBuf = new ParticleSystem.Particle[darkFire.main.maxParticles];
+            n = darkFire.GetParticles(fireBuf);
+            float mid = root.position.y + FeetY + h * 0.4f, dt = Time.deltaTime;
+            for (int i = 0; i < n; i++)
+            {
+                float life = fireBuf[i].startLifetime, left = fireBuf[i].remainingLifetime;
+                if (life <= 0f || left <= 0f) continue;
+                float ratio = left / Mathf.Min(life, left + dt);   // spread shrinks linearly to nothing at the end of its life
+                var pos = fireBuf[i].position;
+                pos.y = mid + (pos.y - mid) * ratio;
+                fireBuf[i].position = pos;
+            }
+            darkFire.SetParticles(fireBuf, n);
         }
 
         // ---------- SPARTAN trail: flaming spears flying back from chest height ----------
@@ -115,6 +148,11 @@ namespace MJArena
                                           16 + (visual != null ? visual.SortingOffset : 0));
             var main = ps.main;
             main.startColor = new Color(1f, 1f, 1f, visual != null ? visual.alpha : 1f);   // see-through on ghosts
+            main.maxParticles = 160;
+            var vel = ps.velocityOverLifetime;   // only a little lift, so the triangle keeps its shape
+            vel.y = new ParticleSystem.MinMaxCurve(0.1f, 0.4f);
+            var noise = ps.noise;
+            noise.strength = 0.25f;
             return ps;
         }
 

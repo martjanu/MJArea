@@ -14,13 +14,38 @@ namespace MJArena.UI
         int lastCountdown = -1;
         float newBestAt = -1f;
 
+        /// <summary>Whose music plays: online, a room host wearing a unique set's TOP gives everyone in the room its
+        /// music; otherwise (and alone: practice, bot match, menus) your own set's, if you wear one.</summary>
+        static MusicSet RoomMusicSet(MatchState ms)
+        {
+            if (ms != null && ms.Object != null && ms.Object.IsValid)
+                foreach (var np in NetPlayer.All)
+                {
+                    if (np == null || np.Object == null || !np.Object.IsValid || np.IsBot || np.Owner != ms.Host) continue;
+                    var host = SetOf(np.Look[CosmeticSlot.Top]);
+                    if (host != MusicSet.Normal) return host;
+                    break;
+                }
+            return SetOf(Cosmetics.Mine[CosmeticSlot.Top]);
+        }
+
+        static MusicSet SetOf(int top)
+        {
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Top, top)) return MusicSet.DarkMage;
+            if (Cosmetics.IsSpartan(CosmeticSlot.Top, top)) return MusicSet.Spartan;
+            return MusicSet.Normal;
+        }
+
         void UpdateAudio()
         {
             bool practice = game.Status == MultiplayerGame.State.Practice;
             var ms = game.Status == MultiplayerGame.State.InRoom ? MatchState.Instance : null;
             var bm = game.Status == MultiplayerGame.State.BotMatch ? game.Bots : null;
             bool inGame = practice || (ms != null && ms.Phase != MatchPhase.Waiting) || bm != null;
-            AudioManager.SetMusic(inGame ? Music.Game : Music.Menu);
+            var set = RoomMusicSet(ms);
+            var r = game.runner;
+            bool sprint = inGame && r != null && r.IsRunning && game.level != null && game.level.OnStraight(r.Distance);
+            AudioManager.SetMusic(!inGame ? Music.Menu : (sprint ? Music.Sprint : Music.Game), set);
 
             int countdown = -1;
             if (practice && game.Practice == MultiplayerGame.PracticePhase.Countdown) countdown = Mathf.CeilToInt(game.PracticeCountdownLeft);
@@ -61,7 +86,7 @@ namespace MJArena.UI
                 bool matchOver = (ms != null && matchPhase == MatchPhase.MatchOver) || (bm != null && bm.CurrentPhase == BotMatch.Phase.MatchOver);
                 if (go) AudioManager.Play(Sfx.Go);
                 else if (runResults) AudioManager.Play(Sfx.RunResults);
-                else if (matchOver) AudioManager.Play(Sfx.Winner);
+                else if (matchOver && !AudioManager.PlayVictory(set)) AudioManager.Play(Sfx.Winner);
                 else if (practice && game.Practice == MultiplayerGame.PracticePhase.Crashed && game.PracticeNewBest) newBestAt = Time.time + 0.8f;
                 lastAudioPhase = phase;
             }

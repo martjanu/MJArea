@@ -8,7 +8,10 @@ namespace MJArena
         DmLightning, DmPages, DmTeleport, DmShield, DmLevitate, DmFog, DmBox, DmRune,
         // SPARTAN styles
         SpImpact, SpClang, SpArrows, SpWhoosh, SpShatter, SpScrape, SpFanfare }
-    public enum Music { None, Menu, Game }
+    public enum Music { None, Menu, Game, Sprint }
+
+    /// <summary>Whose music plays: the normal tracks, or a unique set's own (menu / room, race, final sprint, victory).</summary>
+    public enum MusicSet { Normal, DarkMage, Spartan }
 
     /// <summary>
     /// All game audio: one-shot effects and two music tracks with a crossfade.
@@ -37,6 +40,11 @@ namespace MJArena
 
         AudioClip[] clips;
         AudioClip menuClip, gameClip;
+        // a unique set's own tracks: [set][menu, race, sprint, victory jingle]; a missing one falls back to the normal track
+        readonly AudioClip[][] setClips = new AudioClip[3][];
+        static readonly string[] SetPrefix = { null, "music_dm_", "music_sp_" };
+        static readonly string[] SetTrack = { "menu", "race", "sprint", "victory" };
+        MusicSet currentSet = MusicSet.Normal;
         readonly AudioSource[] music = new AudioSource[2];
         AudioSource[] pool;
         int nextVoice, activeMusic;
@@ -81,6 +89,11 @@ namespace MJArena
             for (int i = 0; i < SfxFiles.Length; i++) clips[i] = Resources.Load<AudioClip>("Audio/" + SfxFiles[i]);
             menuClip = Resources.Load<AudioClip>("Audio/music_menu");
             gameClip = Resources.Load<AudioClip>("Audio/music_game");
+            for (int k = 1; k < 3; k++)
+            {
+                setClips[k] = new AudioClip[SetTrack.Length];
+                for (int j = 0; j < SetTrack.Length; j++) setClips[k][j] = Resources.Load<AudioClip>("Audio/" + SetPrefix[k] + SetTrack[j]);
+            }
 
             for (int i = 0; i < 2; i++)
             {
@@ -121,19 +134,50 @@ namespace MJArena
 
         // ---------- music ----------
 
-        public static void SetMusic(Music m)
+        public static void SetMusic(Music m, MusicSet set = MusicSet.Normal)
         {
             var a = Ensure();
-            if (a.current == m) return;
+            if (a.current == m && a.currentSet == set) return;
+            var old = a.ClipFor(a.current, a.currentSet);
             a.current = m;
+            a.currentSet = set;
             if (m == Music.None) return;   // the playing track fades out in Update
 
-            var clip = m == Music.Menu ? a.menuClip : a.gameClip;
+            var clip = a.ClipFor(m, set);
+            if (clip == old && a.music[a.activeMusic].isPlaying) return;   // the same track (normal race and sprint): keep it going
             a.activeMusic = 1 - a.activeMusic;
             var src = a.music[a.activeMusic];
             src.clip = clip;
             src.volume = 0f;
             if (clip != null) src.Play();
+        }
+
+        AudioClip ClipFor(Music m, MusicSet set)
+        {
+            if (m == Music.None) return null;
+            var own = set == MusicSet.Normal ? null : setClips[(int)set][m == Music.Menu ? 0 : (m == Music.Game ? 1 : 2)];
+            if (own == null && m == Music.Sprint && set != MusicSet.Normal) own = setClips[(int)set][1];   // no sprint track: the race one
+            if (own != null) return own;
+            return m == Music.Menu ? menuClip : gameClip;
+        }
+
+        /// <summary>A unique set's victory jingle (at the music volume). False if the set has none.</summary>
+        public static bool PlayVictory(MusicSet set)
+        {
+            var a = Ensure();
+            if (set == MusicSet.Normal) return false;
+            var clip = a.setClips[(int)set][3];
+            if (clip == null) return false;
+            float v = MusicVolume * 0.9f;
+            if (v <= 0.001f) return true;
+            var src = a.pool[a.nextVoice];
+            a.nextVoice = (a.nextVoice + 1) % a.pool.Length;
+            src.Stop();
+            src.clip = clip;
+            src.volume = v;
+            src.pitch = 1f;
+            src.Play();
+            return true;
         }
 
         float TrackGain { get { return current == Music.Menu ? 0.7f : 0.55f; } }

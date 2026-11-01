@@ -8,8 +8,9 @@ namespace MJArena
     public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SecondLife, SpeedBoost, Freeze, Lightning, LoserBoost, Soap }
 
     /// <summary>Knocked out of running for a moment (sprint boxes): struck by lightning, slipped on soap,
-    /// or slowed by a lightning strike nearby. Sent over the network so everyone sees it.</summary>
-    public enum StunKind : byte { None, Zapped, Slipped, Jolted }
+    /// or slowed by a lightning strike nearby. Sent over the network so everyone sees it. Cursed / Surfed are
+    /// slips on a unique set's soap (DARK MAGE book, SPARTAN shield): the same 1 s, only the animation differs.</summary>
+    public enum StunKind : byte { None, Zapped, Slipped, Jolted, Cursed, Surfed }
 
     public static class BoxEffects
     {

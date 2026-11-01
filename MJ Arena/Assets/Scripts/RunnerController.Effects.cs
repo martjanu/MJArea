@@ -45,7 +45,7 @@ namespace MJArena
         // one entry per lightning strike close by, each slowing us for its own second; they add up
         readonly List<float> jolts = new List<float>();
         /// <summary>Can't run or jump right now (struck by lightning or slipped on soap).</summary>
-        public bool IsStunned { get { return hardStun == StunKind.Zapped || hardStun == StunKind.Slipped; } }
+        public bool IsStunned { get { return hardStun != StunKind.None; } }
         /// <summary>Speed left after the strikes close by: -20% for each one still on.</summary>
         float JoltFactor { get { return Mathf.Max(0.2f, 1f - BoxEffects.SplashSlowStep * jolts.Count); } }
         /// <summary>Fired when this runner is struck, slips or is jolted.</summary>
@@ -235,12 +235,20 @@ namespace MJArena
             StartStun(StunKind.Zapped);
         }
 
-        /// <summary>Stepped on SOAP: 1 s on the ground (the effect we have stays). A SHIELD takes it instead.</summary>
-        public void Slip()
+        /// <summary>Stepped on SOAP: 1 s on the ground (the effect we have stays). A SHIELD takes it instead.
+        /// A unique set's soap has its own fall (cursed by the DARK MAGE book, surfing the SPARTAN shield).</summary>
+        public void Slip(int soapStyle = 0)
         {
             if (!CanBeHit) return;
             if (HasShield) { BreakShield(); return; }
-            StartStun(StunKind.Slipped);
+            StartStun(SlipKind(soapStyle));
+        }
+
+        public static StunKind SlipKind(int soapStyle)
+        {
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Soap, soapStyle)) return StunKind.Cursed;
+            if (Cosmetics.IsSpartan(CosmeticSlot.Soap, soapStyle)) return StunKind.Surfed;
+            return StunKind.Slipped;
         }
 
         /// <summary>A lightning strike just next to us: 20% slower for a second. Several add up (-20% each, each
@@ -258,7 +266,7 @@ namespace MJArena
             hardStun = kind;
             stunUntil = Time.time + BoxEffects.StunSeconds;
             lastJumpPressedTime = -10f;
-            Sound(kind == StunKind.Slipped ? Sfx.FxThaw : Sfx.FxCrack);
+            Sound(kind == StunKind.Zapped ? Sfx.FxCrack : (kind == StunKind.Cursed ? Sfx.DmPages : (kind == StunKind.Surfed ? Sfx.SpClang : Sfx.FxThaw)));
             if (Stunned != null) Stunned(kind);
         }
 

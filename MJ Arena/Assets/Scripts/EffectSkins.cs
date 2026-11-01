@@ -14,6 +14,67 @@ namespace MJArena
 
         static readonly Color Brown = new Color(0.65f, 0.38f, 0.18f), Black = new Color(0.05f, 0.05f, 0.08f);
 
+        /// <summary>
+        /// What goes with a slip on a unique set's soap, on the slipping runner (also a ghost): the DARK MAGE book's
+        /// pages swirling round the body, or the SPARTAN shield to surf on (the stickman moves it under its feet).
+        /// Gone when the slip ends.
+        /// </summary>
+        public static Transform SlipProp(Transform runner, StunKind kind, int order)
+        {
+            var go = new GameObject(kind == StunKind.Cursed ? "Curse" : "Sled");
+            go.transform.SetParent(runner, false);
+            if (kind == StunKind.Cursed)
+            {
+                go.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+                Particles.Burst(runner.position + Vector3.up * 0.3f, Cosmetics.DarkLight, 18, 4f, 0.16f, 0.5f, Particles.Tex.Spark);
+                // torn pages flying round in a swirl, magic dust between them
+                var pages = Particles.Create(go.transform, Vector3.zero, Particles.Tex.Square, order + 3, true);
+                var main = pages.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.8f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.6f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.22f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+                main.startColor = new ParticleSystem.MinMaxGradient(Cosmetics.DarkLight, Cosmetics.DarkBlue);
+                var em = pages.emission;
+                em.rateOverTime = 40f * Particles.Density;
+                var shape = pages.shape;
+                shape.radius = 0.75f;
+                Particles.Orbit(pages, 7f, -0.1f);
+                var spin = pages.rotationOverLifetime;
+                spin.enabled = true;
+                spin.z = new ParticleSystem.MinMaxCurve(-8f, 8f);
+                pages.Play();
+                Particles.Motes(go.transform, Vector3.zero, 25f, 0.6f, Cosmetics.DarkLight, order + 2);
+            }
+            else
+            {
+                var body = new GameObject("Shield").transform;
+                body.SetParent(go.transform, false);
+                body.localScale = new Vector3(1.5f, 1.5f, 1f);
+                DrawSoap(body, Cosmetics.Spartan(CosmeticSlot.Soap), null);
+                // sparks spraying back from under it as it scrapes along
+                var sparks = Particles.Create(go.transform, new Vector3(-0.45f, 0.05f, 0f), Particles.Tex.Spark, order + 2, true);
+                var main = sparks.main;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.2f, 0.45f);
+                main.startSpeed = 0f;
+                main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.13f);
+                main.startColor = new ParticleSystem.MinMaxGradient(Cosmetics.HotGold, new Color(1f, 0.55f, 0.2f));
+                main.gravityModifier = 1.2f;
+                var em = sparks.emission;
+                em.rateOverTime = 60f * Particles.Density;
+                var vel = sparks.velocityOverLifetime;
+                vel.enabled = true;
+                vel.space = ParticleSystemSimulationSpace.World;
+                vel.x = new ParticleSystem.MinMaxCurve(-4f, -1.5f);
+                vel.y = new ParticleSystem.MinMaxCurve(0.5f, 2f);
+                vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+                sparks.Play();
+                go.SetActive(false);   // shown once the runner is on it
+            }
+            return go.transform;
+        }
+
         /// <summary>Draws the slippery object of a SOAP style. `tint` (the thrower's own, shown green) replaces every colour.</summary>
         public static void DrawSoap(Transform body, int style, Color? tint)
         {

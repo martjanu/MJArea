@@ -32,8 +32,72 @@ namespace MJArena.UI
         {
             if (!animate) return;
             age += Time.unscaledDeltaTime;
-            pose = StickPose.Waiting(age, seed, Ready);
+            if (!Ready && Cosmetics.IsDarkMage(CosmeticSlot.Top, look[CosmeticSlot.Top])) pose = MageWaiting(age + seed);
+            else if (!Ready && Cosmetics.IsSpartan(CosmeticSlot.Top, look[CosmeticSlot.Top])) pose = SpartanWaiting(age + seed);
+            else pose = StickPose.Waiting(age, seed, Ready);
             SetVerticesDirty();
+        }
+
+        // A unique set's own waiting (wearing its TOP): DARK MAGE floats with a flame between his hands,
+        // SPARTAN stands guard, salutes with the spear and stamps the shield down.
+        const float SpartanCycle = 6f, StampAt = 4.3f;
+
+        static StickPose MageWaiting(float t)
+        {
+            float bob = 0.14f + Mathf.Sin(t * 2.2f) * 0.05f;
+            float sway = Mathf.Sin(t * 1.3f) * 0.08f;
+            return StickPose.Make(new Vector2(0f, StickmanVisual.HipY + bob), new Vector2(sway * 0.3f, StickmanVisual.NeckY + bob),
+                0.2f + sway, 0.5f, -0.1f + sway, 0.6f, 1.05f, 0.75f, 0.85f, 0.95f);
+        }
+
+        static StickPose SpartanWaiting(float t)
+        {
+            float c = Mathf.Repeat(t, SpartanCycle);
+            float salute = c > 1.8f && c < 3.4f ? Mathf.Sin((c - 1.8f) / 1.6f * Mathf.PI) : 0f;
+            // the stamp: shield lifted a moment, then slammed down, the body dipping with it
+            float stamp = 0f, dip = 0f;
+            if (c > StampAt - 0.35f && c < StampAt) stamp = -Mathf.Sin((c - StampAt + 0.35f) / 0.35f * Mathf.PI * 0.5f) * 0.4f;
+            else if (c >= StampAt && c < StampAt + 0.4f) { float u = (c - StampAt) / 0.4f; stamp = (1f - u) * 0.7f; dip = (1f - u) * 0.08f; }
+            float hipY = StickmanVisual.HipY - dip;
+            return StickPose.Make(new Vector2(0f, hipY), new Vector2(0.02f, StickmanVisual.NeckY - dip),
+                0.24f, 0.05f, -0.24f, 0.05f,
+                Mathf.Lerp(0.6f, 2.8f, salute), Mathf.Lerp(1.0f, 0.1f, salute), 0.9f - stamp, 0.6f - stamp * 0.8f);
+        }
+
+        /// <summary>The unique sets' extras on top: the Dark Mage's flame, the dust of the Spartan's shield stamp.</summary>
+        void UniqueExtras()
+        {
+            if (Ready) return;
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Top, look[CosmeticSlot.Top]))
+            {
+                // a little dark-blue flame dancing between the hands
+                Vector2 c = (pose.handF + pose.handB) * 0.5f + new Vector2(0f, 0.08f);
+                float f = age * 11f;
+                float h = 0.2f + Mathf.Sin(f) * 0.04f, w = 0.07f + Mathf.Sin(f * 1.7f) * 0.015f, lean = Mathf.Sin(f * 0.8f) * 0.04f;
+                strokes.Begin(Cosmetics.DarkBlue, 0.06f, 2, true);
+                strokes.Add(c + new Vector2(-w, 0f)); strokes.Add(c + new Vector2(-w * 0.6f, h * 0.5f)); strokes.Add(c + new Vector2(lean, h));
+                strokes.Add(c + new Vector2(w * 0.6f, h * 0.5f)); strokes.Add(c + new Vector2(w, 0f)); strokes.Add(c + new Vector2(0f, -w * 0.6f));
+                strokes.End();
+                strokes.Begin(Cosmetics.DarkLight, 0.04f, 2, true);
+                strokes.Add(c + new Vector2(-w * 0.45f, 0.01f)); strokes.Add(c + new Vector2(lean * 0.6f, h * 0.62f)); strokes.Add(c + new Vector2(w * 0.45f, 0.01f));
+                strokes.End();
+            }
+            else if (Cosmetics.IsSpartan(CosmeticSlot.Top, look[CosmeticSlot.Top]))
+            {
+                float since = Mathf.Repeat(age + seed, SpartanCycle) - StampAt;
+                if (since < 0f || since > 0.35f) return;
+                // dust kicked up where the shield hit the ground
+                float k = since / 0.35f;
+                var dust = new Color(0.85f, 0.6f, 0.4f, 1f - k);
+                float x = pose.handB.x, y = -0.92f;
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    strokes.Begin(dust, 0.05f, 2);
+                    strokes.Add(new Vector2(x + i * (0.12f + k * 0.15f), y));
+                    strokes.Add(new Vector2(x + i * (0.25f + k * 0.3f), y + 0.08f + k * 0.08f));
+                    strokes.End();
+                }
+            }
         }
 
         /// <summary>Redraws only when something changed (called every frame by the room screen).</summary>
@@ -69,6 +133,7 @@ namespace MJArena.UI
                 }
             }
             OutfitShapes.Draw(strokes, look, pose, age, animate);
+            if (animate) UniqueExtras();
 
             // the body first, then the outfit on top in layer order
             AddBody(vh, origin, k);

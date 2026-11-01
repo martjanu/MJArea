@@ -386,7 +386,7 @@ namespace MJArena
             if (!IsRunning) return;
 
             var soap = other.GetComponentInParent<Soap>();
-            if (soap != null) { if (soap.TryStep(this)) Slip(); return; }
+            if (soap != null) { if (soap.TryStep(this)) Slip(soap.Style); return; }
 
             var box = other.GetComponentInParent<MysteryBox>();
             if (box != null)

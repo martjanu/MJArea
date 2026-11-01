@@ -82,6 +82,9 @@ namespace MJArena
             UpdatePose(0f);
         }
 
+        /// <summary>Running speed right now (m/s), as last set.</summary>
+        public float Speed { get { return speed; } }
+
         public void SetState(bool isGrounded, float currentSpeed, bool isRunning)
         {
             grounded = isGrounded;
@@ -105,10 +108,18 @@ namespace MJArena
         public StunKind Stun
         {
             get { return stun; }
-            set { if (value != stun) { stun = value; stunAge = 0f; } }
+            set
+            {
+                if (value == stun) return;
+                stun = value;
+                stunAge = 0f;
+                if (slipProp != null) { Destroy(slipProp.gameObject); slipProp = null; }
+                if (stun == StunKind.Cursed || stun == StunKind.Surfed) slipProp = EffectSkins.SlipProp(transform, stun, 20 + SortingOffset);
+            }
         }
         StunKind stun;
         float stunAge;
+        Transform slipProp;   // the swirling pages / the shield sled of a unique set's soap
         LineRenderer sparks;
         readonly Vector3[] sparkPts = new Vector3[9];
         static readonly Color SparkColor = new Color(1f, 0.95f, 0.45f);
@@ -125,6 +136,8 @@ namespace MJArena
             stunAge += dt;
             UpdateSparks();
             if (stun == StunKind.Slipped) { SlipPose(); return; }
+            if (stun == StunKind.Cursed) { CursePose(); return; }
+            if (stun == StunKind.Surfed) { SurfPose(); return; }
             if (Frozen != FrozenPose.None && stun != StunKind.Zapped) { FrozenPoseNow(); return; }
 
             float lean = running ? Mathf.Clamp(speed * 0.014f, 0f, 0.2f) : 0f;
@@ -273,6 +286,100 @@ namespace MJArena
             SetLimb(legL, hip, Mathf.Lerp(-0.2f, 1.5f, down), Thigh, Mathf.Lerp(-0.1f, 1.3f, down), Shin, out pose.kneeB, out pose.footB);
             SetLimb(armR, shoulder, Mathf.Lerp(0.3f, 2.6f, down) + flail, UpperArm, Mathf.Lerp(0.5f, 3.0f, down) + flail, Forearm, out pose.elbowF, out pose.handF);
             SetLimb(armL, shoulder, Mathf.Lerp(-0.3f, 2.0f, down) - flail, UpperArm, Mathf.Lerp(-0.1f, 2.6f, down) - flail, Forearm, out pose.elbowB, out pose.handB);
+        }
+
+        /// <summary>DARK MAGE soap: the book's curse. Pages swirl round, lift it up and turn it upside down,
+        /// then drop it on its back; it gets up (the same second as a normal slip).</summary>
+        void CursePose()
+        {
+            float t = Mathf.Clamp01(stunAge / BoxEffects.StunSeconds);
+            float flail = Mathf.Sin(stunAge * 26f) * 0.35f;
+            float angle, lift, limp = 0f;
+            if (t < 0.35f)
+            {
+                float u = Mathf.SmoothStep(0f, 1f, t / 0.35f);
+                angle = 180f * u; lift = 1f * u;
+            }
+            else if (t < 0.7f)
+            {
+                // hanging upside down in the air, swaying in the swirl
+                angle = 180f + Mathf.Sin(stunAge * 9f) * 10f; lift = 1f + Mathf.Sin(stunAge * 6f) * 0.08f;
+            }
+            else if (t < 0.82f)
+            {
+                // dropped: falls onto its back
+                float u = (t - 0.7f) / 0.12f;
+                angle = Mathf.Lerp(180f, 90f, u); lift = Mathf.Lerp(1f, -0.74f, u * u); limp = u;
+            }
+            else
+            {
+                float u = Mathf.SmoothStep(0f, 1f, (t - 0.82f) / 0.18f);
+                angle = Mathf.Lerp(90f, 0f, u); lift = Mathf.Lerp(-0.74f, 0f, u); limp = 1f - u;
+            }
+            flail *= 1f - limp;
+            var p = StickPose.Make(new Vector2(0f, HipY), new Vector2(0f, NeckY),
+                0.15f + flail * 0.5f, 0.2f, -0.15f - flail * 0.5f, 0.2f,
+                Mathf.Lerp(2.6f, 0.3f, limp) + flail, 0.4f, Mathf.Lerp(-2.6f, -0.3f, limp) - flail, -0.4f);
+            ApplyPose(Moved(p, angle, new Vector2(0f, lift)));
+        }
+
+        /// <summary>SPARTAN soap: hops onto the shield and surfs it like a sled, then falls off on its back.</summary>
+        void SurfPose()
+        {
+            float t = Mathf.Clamp01(stunAge / BoxEffects.StunSeconds);
+            float angle = 0f, lift, slide, down = 0f;
+            if (t < 0.15f) { float u = t / 0.15f; lift = Mathf.Sin(u * Mathf.PI) * 0.3f + 0.1f * u; slide = 0f; }
+            else if (t < 0.7f) { float u = (t - 0.15f) / 0.55f; lift = 0.1f; slide = 0.7f * u; }
+            else if (t < 0.84f)
+            {
+                // the shield shoots on, he goes over backwards
+                float u = (t - 0.7f) / 0.14f;
+                angle = 90f * u * u; lift = Mathf.Lerp(0.1f, -0.74f, u * u); slide = 0.7f; down = u;
+            }
+            else
+            {
+                float u = Mathf.SmoothStep(0f, 1f, (t - 0.84f) / 0.16f);
+                angle = Mathf.Lerp(90f, 0f, u); lift = Mathf.Lerp(-0.74f, 0f, u); slide = Mathf.Lerp(0.7f, 0f, u); down = 1f - u;
+            }
+            // crouched sideways on the shield, arms out for balance (wobbling)
+            float wob = Mathf.Sin(stunAge * 14f) * 0.25f * (1f - down);
+            float crouch = 1f - down;
+            var hip = new Vector2(0f, HipY - 0.22f * crouch);
+            var p = StickPose.Make(hip, hip + new Vector2(0.1f * crouch + wob * 0.2f, 0.52f),
+                Mathf.Lerp(0.2f, 0.7f, crouch), Mathf.Lerp(0f, 1.3f, crouch), Mathf.Lerp(-0.2f, -0.3f, crouch), Mathf.Lerp(0f, 0.7f, crouch),
+                1.6f + wob, 0.2f, -1.6f + wob, -0.2f);
+            ApplyPose(Moved(p, angle, new Vector2(slide, lift)));
+            if (slipProp != null)
+            {
+                // the sled: under the feet while surfing, then it slides on alone
+                float x = t < 0.7f ? slide : 0.7f + (t - 0.7f) * 6f;
+                slipProp.localPosition = new Vector3(x, HipY - 0.84f + (t < 0.15f ? 0f : 0.02f), 0f);
+                slipProp.gameObject.SetActive(t >= 0.12f);
+            }
+        }
+
+        /// <summary>A pose turned around its hips (degrees, positive = backwards) and moved.</summary>
+        static StickPose Moved(StickPose p, float degrees, Vector2 offset)
+        {
+            var pivot = p.hip;
+            var rot = Quaternion.Euler(0f, 0f, degrees);
+            System.Func<Vector2, Vector2> M = v => pivot + (Vector2)(rot * (v - pivot)) + offset;
+            p.hip = M(p.hip); p.neck = M(p.neck); p.shoulder = M(p.shoulder); p.head = M(p.head);
+            p.kneeF = M(p.kneeF); p.footF = M(p.footF); p.kneeB = M(p.kneeB); p.footB = M(p.footB);
+            p.elbowF = M(p.elbowF); p.handF = M(p.handF); p.elbowB = M(p.elbowB); p.handB = M(p.handB);
+            return p;
+        }
+
+        void ApplyPose(StickPose p)
+        {
+            pose = p;
+            torso.SetPosition(0, p.hip);
+            torso.SetPosition(1, p.neck);
+            head.SetPositions(NeonDraw.CirclePoints(p.head, HeadR, headPts));
+            legR.SetPosition(0, p.hip); legR.SetPosition(1, p.kneeF); legR.SetPosition(2, p.footF);
+            legL.SetPosition(0, p.hip); legL.SetPosition(1, p.kneeB); legL.SetPosition(2, p.footB);
+            armR.SetPosition(0, p.shoulder); armR.SetPosition(1, p.elbowF); armR.SetPosition(2, p.handF);
+            armL.SetPosition(0, p.shoulder); armL.SetPosition(1, p.elbowB); armL.SetPosition(2, p.handB);
         }
 
         /// <summary>Little yellow arcs crackling around the body: lots when struck, a few when jolted.</summary>

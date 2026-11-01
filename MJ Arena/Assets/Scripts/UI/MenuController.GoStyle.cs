@@ -57,7 +57,7 @@ namespace MJArena.UI
             if (current == ScreenId.Practice && practiceCountdownRoot != null && practiceCountdownRoot.gameObject.activeInHierarchy) number = practiceCountdown;
             else if (current == ScreenId.Match && countdownRoot != null && countdownRoot.gameObject.activeInHierarchy) number = countdownBig;
             bool counting = number != null;
-            int style = Cosmetics.Mine[CosmeticSlot.Go];
+            int style = current == ScreenId.Match ? RoomGoStyle() : Cosmetics.Mine[CosmeticSlot.Go];
 
             if (counting)
             {
@@ -68,7 +68,7 @@ namespace MJArena.UI
                 PlaceGoShield(number, Time.unscaledTime - countChangedAt, Cosmetics.IsSpartan(CosmeticSlot.Go, style));
             }
             else if (current != ScreenId.Customize) NeonUI.SetShown(goShield, false);
-            else if (wasCounting && (current == ScreenId.Practice || current == ScreenId.Match))
+            if (!counting && wasCounting && (current == ScreenId.Practice || current == ScreenId.Match))
             {
                 goFlashAt = Time.unscaledTime;
                 GoBurst(style);
@@ -87,6 +87,22 @@ namespace MJArena.UI
                 c.a = Mathf.Clamp01((GoFlashSeconds - age) / 0.3f);
                 goFlash.color = c;
             }
+        }
+
+        /// <summary>The GO style shown in a match: online, a room host wearing a unique set's GO (DARK MAGE / SPARTAN)
+        /// shows it to the whole room; otherwise (and in a bot match, where you are the host) your own.</summary>
+        static int RoomGoStyle()
+        {
+            int mine = Cosmetics.Mine[CosmeticSlot.Go];
+            var ms = MJArena.Net.MatchState.Instance;
+            if (ms == null || ms.Object == null || !ms.Object.IsValid) return mine;
+            foreach (var np in MJArena.Net.NetPlayer.All)
+            {
+                if (np == null || np.Object == null || !np.Object.IsValid || np.IsBot || np.Owner != ms.Host) continue;
+                int host = np.Look[CosmeticSlot.Go];
+                return Cosmetics.IsDarkMage(CosmeticSlot.Go, host) || Cosmetics.IsSpartan(CosmeticSlot.Go, host) ? host : mine;
+            }
+            return mine;
         }
 
         /// <summary>Colour, glow and motion of a countdown number (n = 3, 2, 1; 0 = the GO).</summary>
