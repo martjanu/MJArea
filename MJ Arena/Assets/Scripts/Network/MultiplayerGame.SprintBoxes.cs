@@ -71,7 +71,8 @@ namespace MJArena.Net
             if (target == null) return;
             var struck = target.OwnRunner;
             Vector3 at = struck != null ? struck.transform.position : target.DisplayPosition;
-            LightningFx.Strike(at);
+            var caster = NetPlayer.Find(by);   // the bolt in the caster's LIGHTNING style
+            LightningFx.Strike(at, caster != null ? caster.Look[CosmeticSlot.Lightning] : 0);
             if (struck != null) struck.Zap();
 
             float realX = struck != null ? struck.transform.position.x : target.RealPosition.x;
@@ -97,7 +98,7 @@ namespace MJArena.Net
                 if (by != null) by.RPC_DropSoap(distance, id);   // every machine (this one too) places a copy
                 return;
             }
-            Soap.Spawn(level, distance, id, caster, caster.transform.position);
+            Soap.Spawn(level, distance, id, caster, caster.transform.position, caster.Outfit != null ? caster.Outfit.look[CosmeticSlot.Soap] : 0);
         }
 
         void OnSoapStepped(int id)

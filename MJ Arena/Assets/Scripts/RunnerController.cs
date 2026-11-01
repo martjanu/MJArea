@@ -46,6 +46,8 @@ namespace MJArena
         [Header("References")]
         public LevelGenerator level;
         public StickmanVisual visual;
+        /// <summary>The clothes and trail drawn on the visual (your saved outfit on your own runner).</summary>
+        public StickmanOutfit Outfit { get; private set; }
 
         public bool IsRunning { get; private set; }
         /// <summary>Crossed the finish line (LevelGenerator.FinishDistance). Can't die any more; stops a little further and dances.</summary>
@@ -130,6 +132,11 @@ namespace MJArena
 
             startX = transform.position.x;
             if (visual == null) visual = GetComponentInChildren<StickmanVisual>();
+            if (visual != null)
+            {
+                Outfit = visual.GetComponent<StickmanOutfit>();
+                if (Outfit == null) Outfit = visual.gameObject.AddComponent<StickmanOutfit>();
+            }
         }
 
         public void StartRunning()
@@ -203,6 +210,7 @@ namespace MJArena
         void Update()
         {
             UpdateBadge();
+            if (HasShield && OutfitShapes.ShieldAnimated(ShieldStyle)) UpdateShieldVisual();   // spinning / wobbling shields
             if (IsDead) return;
 
             if (input == null)   // the player; bots are read in FixedUpdate (frame-rate independent)

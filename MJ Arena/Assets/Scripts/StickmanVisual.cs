@@ -12,8 +12,14 @@ namespace MJArena
         [Tooltip("Running steps per meter.")]
         public float strideFrequency = 0.32f;
 
-        const float HipY = -0.1f, NeckY = 0.42f, HeadR = 0.2f;
-        const float Thigh = 0.42f, Shin = 0.42f, UpperArm = 0.3f, Forearm = 0.28f;
+        public const float HipY = -0.1f, NeckY = 0.42f, HeadR = 0.2f;
+        public const float Thigh = 0.42f, Shin = 0.42f, UpperArm = 0.3f, Forearm = 0.28f;
+
+        /// <summary>Where the joints are right now (local space), for the outfit drawn on top.</summary>
+        public StickPose Pose { get { return pose; } }
+        StickPose pose;
+        /// <summary>Broken apart (crash): the outfit hides too.</summary>
+        public bool IsShattered { get { return shattered; } }
 
         LineRenderer head, torso, armL, armR, legL, legR;
         readonly Vector3[] headPts = new Vector3[16];   // reused: the head is redrawn every frame
@@ -41,9 +47,13 @@ namespace MJArena
             UpdatePose(0f);
         }
 
+        /// <summary>How far this stickman is drawn behind (negative) others; the outfit follows it.</summary>
+        public int SortingOffset { get; private set; }
+
         /// <summary>Draw this stickman behind (negative) or in front of (positive) others.</summary>
         public void SetSortingOffset(int offset)
         {
+            SortingOffset = offset;
             if (head == null) return;
             head.sortingOrder = 20 + offset; torso.sortingOrder = 20 + offset;
             armL.sortingOrder = 19 + offset; legL.sortingOrder = 19 + offset;
@@ -82,6 +92,10 @@ namespace MJArena
         /// <summary>Victory dance (after crossing the finish line).</summary>
         public bool Dancing { get; set; }
 
+        /// <summary>How a frozen stickman holds still in some FREEZE styles (typing at a desk, asleep...).</summary>
+        public enum FrozenPose { None, Typing, Sleeping, Hero, Phone }
+        public FrozenPose Frozen { get; set; }
+
         /// <summary>Struck by lightning (shaking with electricity), slipped on soap (falls on its back and gets
         /// up), or jolted by a strike nearby (a few sparks). Set every frame by the runner, or by the network
         /// for another player's ghost.</summary>
@@ -107,6 +121,7 @@ namespace MJArena
             stunAge += dt;
             UpdateSparks();
             if (stun == StunKind.Slipped) { SlipPose(); return; }
+            if (Frozen != FrozenPose.None && stun != StunKind.Zapped) { FrozenPoseNow(); return; }
 
             float lean = running ? Mathf.Clamp(speed * 0.014f, 0f, 0.2f) : 0f;
             Vector2 hip = new Vector2(0f, HipY);
@@ -124,6 +139,7 @@ namespace MJArena
             torso.SetPosition(0, hip);
             torso.SetPosition(1, neck);
             head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR, headPts));
+            pose.hip = hip; pose.neck = neck; pose.shoulder = shoulder; pose.head = headCenter;
 
             float tB, kB, tF, kF, aB, eB, aF, eF;
             if (stun == StunKind.Zapped)
@@ -164,10 +180,55 @@ namespace MJArena
                 aF = 2.3f; eF = 0.5f; aB = -0.9f; eB = 0.8f;
             }
 
-            SetLimb(legR, hip, tF, Thigh, tF - kF, Shin);
-            SetLimb(legL, hip, tB, Thigh, tB - kB, Shin);
-            SetLimb(armR, shoulder, aF, UpperArm, aF + eF, Forearm);
-            SetLimb(armL, shoulder, aB, UpperArm, aB + eB, Forearm);
+            SetLimb(legR, hip, tF, Thigh, tF - kF, Shin, out pose.kneeF, out pose.footF);
+            SetLimb(legL, hip, tB, Thigh, tB - kB, Shin, out pose.kneeB, out pose.footB);
+            SetLimb(armR, shoulder, aF, UpperArm, aF + eF, Forearm, out pose.elbowF, out pose.handF);
+            SetLimb(armL, shoulder, aB, UpperArm, aB + eB, Forearm, out pose.elbowB, out pose.handB);
+        }
+
+        /// <summary>Holding still inside a FREEZE prop: sitting at a desk typing, lying asleep, a statue's pose, on the phone.</summary>
+        void FrozenPoseNow()
+        {
+            Vector2 hip, neck;
+            float tF, kF, tB, kB, aF, eF, aB, eB;
+            if (Frozen == FrozenPose.Sleeping)
+            {
+                // flat on the ground, head forward, legs back
+                hip = new Vector2(-0.25f, -0.84f); neck = new Vector2(0.27f, -0.84f);
+                tF = -1.55f; kF = 0f; tB = -1.5f; kB = -0.1f;
+                aF = -1.4f; eF = 0f; aB = -1.3f; eB = 0f;
+            }
+            else if (Frozen == FrozenPose.Typing)
+            {
+                // on a chair, thighs level, fingers on the keyboard
+                hip = new Vector2(0f, -0.47f); neck = new Vector2(0.06f, 0.05f);
+                tF = 1.57f; kF = 1.57f; tB = 1.5f; kB = 1.5f;
+                float tap = Mathf.Sin(Time.time * 24f) * 0.12f;
+                aF = 0.9f + tap; eF = 0.65f; aB = 0.8f - tap; eB = 0.75f;
+            }
+            else if (Frozen == FrozenPose.Phone)
+            {
+                hip = new Vector2(0f, HipY); neck = new Vector2(0f, NeckY);
+                tF = 0.12f; kF = 0f; tB = -0.12f; kB = 0f;
+                aF = 2.4f; eF = -4.3f; aB = -0.15f; eB = 0.2f;
+            }
+            else
+            {
+                // STATUE: one fist raised high
+                hip = new Vector2(0f, HipY); neck = new Vector2(0f, NeckY);
+                tF = 0.3f; kF = 0f; tB = -0.2f; kB = 0f;
+                aF = 2.9f; eF = 0f; aB = -0.4f; eB = 0.3f;
+            }
+            Vector2 shoulder = Vector2.Lerp(hip, neck, 0.9f);
+            Vector2 headCenter = neck + (neck - hip).normalized * (HeadR + 0.03f);
+            torso.SetPosition(0, hip);
+            torso.SetPosition(1, neck);
+            head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR, headPts));
+            pose.hip = hip; pose.neck = neck; pose.shoulder = shoulder; pose.head = headCenter;
+            SetLimb(legR, hip, tF, Thigh, tF - kF, Shin, out pose.kneeF, out pose.footF);
+            SetLimb(legL, hip, tB, Thigh, tB - kB, Shin, out pose.kneeB, out pose.footB);
+            SetLimb(armR, shoulder, aF, UpperArm, aF + eF, Forearm, out pose.elbowF, out pose.handF);
+            SetLimb(armL, shoulder, aB, UpperArm, aB + eB, Forearm, out pose.elbowB, out pose.handB);
         }
 
         /// <summary>Slipped on soap: feet fly forward, it lands on its back, then scrambles up (one second).</summary>
@@ -186,12 +247,13 @@ namespace MJArena
             torso.SetPosition(0, hip);
             torso.SetPosition(1, neck);
             head.SetPositions(NeonDraw.CirclePoints(headCenter, HeadR, headPts));
+            pose.hip = hip; pose.neck = neck; pose.shoulder = shoulder; pose.head = headCenter;
             float flail = Mathf.Sin(stunAge * 30f) * 0.4f * down;
             // legs kicked up in front, arms thrown up and waving
-            SetLimb(legR, hip, Mathf.Lerp(0.2f, 1.9f, down), Thigh, Mathf.Lerp(0f, 1.6f, down), Shin);
-            SetLimb(legL, hip, Mathf.Lerp(-0.2f, 1.5f, down), Thigh, Mathf.Lerp(-0.1f, 1.3f, down), Shin);
-            SetLimb(armR, shoulder, Mathf.Lerp(0.3f, 2.6f, down) + flail, UpperArm, Mathf.Lerp(0.5f, 3.0f, down) + flail, Forearm);
-            SetLimb(armL, shoulder, Mathf.Lerp(-0.3f, 2.0f, down) - flail, UpperArm, Mathf.Lerp(-0.1f, 2.6f, down) - flail, Forearm);
+            SetLimb(legR, hip, Mathf.Lerp(0.2f, 1.9f, down), Thigh, Mathf.Lerp(0f, 1.6f, down), Shin, out pose.kneeF, out pose.footF);
+            SetLimb(legL, hip, Mathf.Lerp(-0.2f, 1.5f, down), Thigh, Mathf.Lerp(-0.1f, 1.3f, down), Shin, out pose.kneeB, out pose.footB);
+            SetLimb(armR, shoulder, Mathf.Lerp(0.3f, 2.6f, down) + flail, UpperArm, Mathf.Lerp(0.5f, 3.0f, down) + flail, Forearm, out pose.elbowF, out pose.handF);
+            SetLimb(armL, shoulder, Mathf.Lerp(-0.3f, 2.0f, down) - flail, UpperArm, Mathf.Lerp(-0.1f, 2.6f, down) - flail, Forearm, out pose.elbowB, out pose.handB);
         }
 
         /// <summary>Little yellow arcs crackling around the body: lots when struck, a few when jolted.</summary>
@@ -219,10 +281,9 @@ namespace MJArena
         }
 
         // Angles are measured from straight down; positive = forward (+x).
-        static void SetLimb(LineRenderer lr, Vector2 root, float a1, float len1, float a2, float len2)
+        static void SetLimb(LineRenderer lr, Vector2 root, float a1, float len1, float a2, float len2, out Vector2 mid, out Vector2 end)
         {
-            Vector2 mid = root + new Vector2(Mathf.Sin(a1), -Mathf.Cos(a1)) * len1;
-            Vector2 end = mid + new Vector2(Mathf.Sin(a2), -Mathf.Cos(a2)) * len2;
+            StickPose.Limb(root, a1, len1, a2, len2, out mid, out end);
             lr.SetPosition(0, root);
             lr.SetPosition(1, mid);
             lr.SetPosition(2, end);

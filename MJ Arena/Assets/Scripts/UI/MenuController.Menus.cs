@@ -76,6 +76,9 @@ namespace MJArena.UI
             gear.onClick.AddListener(() => Show(ScreenId.Settings));
 
             NeonUI.Logo(s, new Vector2(64, 10), 1f);
+            var customize = NeonUI.Button(s, "CUSTOMIZE", ButtonStyle.Ghost, 18,
+                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(64, -112), new Vector2(240, 50));
+            customize.onClick.AddListener(() => Show(ScreenId.Customize));
 
             var practice = NeonUI.Button(s, "PRACTICE", ButtonStyle.Ghost, 22,
                 NeonUI.MidRight, NeonUI.MidRight, new Vector2(-64, 72), new Vector2(280, 60));

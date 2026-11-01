@@ -1,0 +1,135 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace MJArena
+{
+    /// <summary>
+    /// Draws an outfit (hat, top, pants, gloves, shoes) and the trail on a StickmanVisual. Sits on the same
+    /// GameObject and runs after it, so the clothes follow this frame's pose.
+    /// </summary>
+    [DefaultExecutionOrder(50)]
+    public class StickmanOutfit : MonoBehaviour
+    {
+        /// <summary>What this stickman wears. Your own runner (and the customize preview) follow your saved outfit.</summary>
+        public Look look;
+        /// <summary>Always wear your saved outfit (the customize preview has no runner to ask).</summary>
+        public bool useMine;
+
+        StickmanVisual visual;
+        RunnerController runner;
+        Transform root;
+        readonly List<LineRenderer> lines = new List<LineRenderer>();
+        readonly List<Color> lineColors = new List<Color>();
+        readonly StrokeList strokes = new StrokeList();
+        readonly Dictionary<int, Vector3[]> buffers = new Dictionary<int, Vector3[]>();
+
+        TrailRenderer trail;
+        int trailStyle = -1;
+        float trailAlpha = -1f;
+        Vector3 lastPos;
+        static readonly Vector2 TrailFrom = new Vector2(-0.05f, 0.05f);
+
+        void Awake()
+        {
+            visual = GetComponent<StickmanVisual>();
+            runner = GetComponentInParent<RunnerController>();
+            // a runner cloned at runtime (bots) copies this one's lines: drop them and draw our own
+            var old = transform.Find("Outfit");
+            if (old != null) { old.SetParent(null); Destroy(old.gameObject); }
+            root = new GameObject("Outfit").transform;
+            root.SetParent(transform, false);
+            var trailGo = new GameObject("Trail");
+            trailGo.transform.SetParent(root, false);
+            trailGo.transform.localPosition = TrailFrom;
+            trail = trailGo.AddComponent<TrailRenderer>();
+            trail.minVertexDistance = 0.08f;
+            trail.numCapVertices = 2;
+            trail.sortingOrder = 17;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            trail.receiveShadows = false;
+            trail.enabled = false;
+        }
+
+        void OnEnable()
+        {
+            lastPos = transform.position;
+            if (trail != null) trail.Clear();
+        }
+
+        /// <summary>Forget the trail behind (after a jump in position, so it doesn't draw a long streak).</summary>
+        public void ClearTrail()
+        {
+            if (trail != null) trail.Clear();
+            lastPos = transform.position;
+        }
+
+        void LateUpdate()
+        {
+            if (useMine || (runner != null && runner.isLocalPlayer)) look = Cosmetics.Mine;
+            bool show = visual != null && !visual.IsShattered;
+
+            strokes.Clear();
+            if (show) OutfitShapes.Draw(strokes, look, visual.Pose, Time.time, true);
+            DrawStrokes();
+            UpdateTrail(show);
+        }
+
+        void DrawStrokes()
+        {
+            float glow = visual != null ? visual.glow * 0.75f : 1.8f, alpha = visual != null ? visual.alpha : 1f;
+            int sortBase = 20 + (visual != null ? visual.SortingOffset : 0);
+            var pts = strokes.points;
+            for (int i = 0; i < strokes.strokes.Count; i++)
+            {
+                var st = strokes.strokes[i];
+                Color col = NeonDraw.Hdr(st.color, glow, alpha);
+                LineRenderer lr;
+                if (i < lines.Count) lr = lines[i];
+                else
+                {
+                    lr = NeonDraw.Line(root, "Item", col, st.width, st.loop, new Vector3[2], sortBase);
+                    lr.numCapVertices = 2;
+                    lines.Add(lr);
+                    lineColors.Add(col);
+                }
+                if (!lr.enabled) lr.enabled = true;
+                if (lineColors[i] != col) { lr.sharedMaterial = NeonDraw.GetMaterial(col); lineColors[i] = col; }
+                lr.widthMultiplier = st.width;
+                lr.loop = st.loop;
+                lr.sortingOrder = sortBase + st.layer;
+                // later strokes a hair closer to the camera, so a stripe drawn over a leg stays on top
+                float z = -0.01f - i * 0.0005f;
+                var buf = Buffer(st.count);
+                for (int k = 0; k < st.count; k++) { var v = pts[st.start + k]; buf[k] = new Vector3(v.x, v.y, z); }
+                if (lr.positionCount != st.count) lr.positionCount = st.count;
+                lr.SetPositions(buf);
+            }
+            for (int i = strokes.strokes.Count; i < lines.Count; i++) if (lines[i].enabled) lines[i].enabled = false;
+        }
+
+        Vector3[] Buffer(int n)
+        {
+            Vector3[] b;
+            if (!buffers.TryGetValue(n, out b)) { b = new Vector3[n]; buffers[n] = b; }
+            return b;
+        }
+
+        void UpdateTrail(bool show)
+        {
+            int style = show ? look[CosmeticSlot.Trail] : 0;
+            float alpha = visual != null ? visual.alpha : 1f;
+            if (style != trailStyle || !Mathf.Approximately(alpha, trailAlpha))
+            {
+                trailStyle = style;
+                trailAlpha = alpha;
+                OutfitShapes.SetupTrail(trail, style, alpha);
+                trail.Clear();
+            }
+            if (style == 0) return;
+            // a jump in position (teleport, second life, a new run) would draw a long streak
+            if ((transform.position - lastPos).sqrMagnitude > 9f) trail.Clear();
+            lastPos = transform.position;
+            trail.transform.localPosition = TrailFrom + OutfitShapes.TrailWiggle(style, Time.time);
+        }
+    }
+}

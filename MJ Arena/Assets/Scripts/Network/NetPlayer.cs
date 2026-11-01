@@ -49,6 +49,9 @@ namespace MJArena.Net
         [Networked] public byte StunId { get; set; }
         /// <summary>How many SHIELDs are stacked (0-3; a layer of its own, next to whatever effect EffectId shows).</summary>
         [Networked] public byte ShieldLayers { get; set; }
+        /// <summary>The player's outfit and effect styles (a packed Look): everyone draws them the same.</summary>
+        [Networked] public long LookCode { get; set; }
+        public Look Look { get { return new Look(LookCode); } }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
         [Networked] public int SwitchCount { get; set; }
@@ -92,8 +95,7 @@ namespace MJArena.Net
         bool hasShown;
         float trailBehind = -1f;   // how far behind its path the ghost is drawn right now (eases to the target)
         readonly LineRenderer[] shieldRings = new LineRenderer[BoxEffects.MaxShields];
-        GameObject ghostIce;
-        bool ghostIceCracked;
+        FreezeProp ghostIce;
         bool heardFinish;
         int lastShields;
         /// <summary>How far behind you (in metres) other players are drawn: base + a bit more per player.
@@ -168,7 +170,9 @@ namespace MJArena.Net
 
             if (HasStateAuthority && IsBot)
             {
-                // the host runs this bot: its own runner on the host's track, driven by a BotBrain
+                // the host runs this bot: its own runner on the host's track, driven by a BotBrain;
+                // it gets a random outfit, the same on every screen
+                LookCode = Cosmetics.Random(new System.Random(BotId * 131 + 7)).code;
                 MakeBotRunner();
                 if (ghost != null) ghost.gameObject.SetActive(false);
                 Ready = true;
@@ -177,6 +181,7 @@ namespace MJArena.Net
             {
                 Local = this;
                 Nick = MultiplayerGame.LocalNick;
+                LookCode = Cosmetics.Mine.code;
                 // your own runner (FindFirstObjectByType could return a bot's clone of it)
                 localRunner = MultiplayerGame.Instance != null ? MultiplayerGame.Instance.runner : FindFirstObjectByType<RunnerController>();
                 if (ghost != null) ghost.gameObject.SetActive(false);
@@ -185,10 +190,14 @@ namespace MJArena.Net
             {
                 ghost.SetColor(PlayerColor, ghostGlow, ghostAlpha);
                 ghost.SetSortingOffset(-10);   // your own stickman is always drawn in front
+                ghostOutfit = ghost.GetComponent<StickmanOutfit>();
+                if (ghostOutfit == null) ghostOutfit = ghost.gameObject.AddComponent<StickmanOutfit>();
+                ghostOutfit.look = Look;
             }
         }
 
         EffectBadge badge;
+        StickmanOutfit ghostOutfit;
 
         /// <summary>The point on the recorded path that is `back` metres (along x) behind its end.</summary>
         Sample SampleBehind(float back)
@@ -222,6 +231,7 @@ namespace MJArena.Net
             botBrain.Setup(localRunner, game.level, BotDifficulty.Normal, BotMatch.Talent(rnd), rnd.Next());
             var vis = go.GetComponentInChildren<StickmanVisual>();
             if (vis != null) { vis.SetColor(PlayerColor, ghostGlow, ghostAlpha); vis.SetSortingOffset(-10); }
+            if (localRunner.Outfit != null) localRunner.Outfit.look = Look;
             // runners pass through each other
             foreach (var other in FindObjectsByType<RunnerController>(FindObjectsSortMode.None))
                 if (other != localRunner && other.Collider != null && localRunner.Collider != null)
@@ -287,6 +297,7 @@ namespace MJArena.Net
         public override void FixedUpdateNetwork()
         {
             if (!HasStateAuthority) return;
+            if (!IsBot && LookCode != Cosmetics.Mine.code) LookCode = Cosmetics.Mine.code;
             if (IsBot && localRunner == null) MakeBotRunner();   // host changed: the new host takes the bot over
             if (localRunner == null) return;
             if (IsBot)
@@ -351,6 +362,8 @@ namespace MJArena.Net
             float behind = trailBehind;
             while (trail.Count > 2 && trail[1].pos.x < trail[trail.Count - 1].pos.x - behind - 1f) trail.RemoveAt(0);
             Sample shown = SampleBehind(behind);
+            // a big jump forward in one frame is a TELEPORT: show it in their style
+            if (hasShown && !Dead && shown.pos.x - shownPos.x > 6f) TeleportFx.Play(shownPos, shown.pos, Look[CosmeticSlot.Teleport]);
             shownPos = shown.pos;
             hasShown = true;
             ghost.transform.position = shownPos;
@@ -376,7 +389,8 @@ namespace MJArena.Net
 
             // shields: the same bubbles you see on yourself (one per shield); a pop when one breaks
             int shields = show && !Dead ? ShieldLayers : 0;
-            RunnerController.ShowShieldRings(ghost.transform, shieldRings, shields, BoxEffects.ColorOf(BoxEffect.Shield));
+            RunnerController.ShowShieldRings(ghost.transform, shieldRings, shields, Look[CosmeticSlot.Shield]);
+            if (ghostOutfit != null) ghostOutfit.look = Look;
             if (shields < lastShields && show && !Dead)
                 Explosion.Spawn(ghost.transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
             lastShields = shields;
@@ -385,24 +399,18 @@ namespace MJArena.Net
             bool iceOn = show && !Dead && EffectId == (byte)BoxEffect.Freeze && Speed < 0.1f;
             if (iceOn && ghostIce == null)
             {
-                ghostIceCracked = false;
-                ghostIce = new GameObject("Ice");
-                ghostIce.transform.SetParent(ghost.transform, false);
-                var ic = BoxEffects.ColorOf(BoxEffect.Freeze);
-                NeonDraw.Fill(ghostIce.transform, "Fill", new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f), new Color(ic.r, ic.g, ic.b, 0.22f), 5);
-                NeonDraw.Line(ghostIce.transform, "Edge", NeonDraw.Hdr(ic, 1.6f, 0.8f), 0.06f, true, NeonDraw.RectPoints(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f)), 12);
+                int fs = Look[CosmeticSlot.Freeze];   // stuck in their own FREEZE style
+                ghostIce = EffectSkins.MakeFreeze(ghost.transform, fs, 0.8f, 5, 12);
+                ghost.Frozen = EffectSkins.PoseFor(fs);
             }
-            if (iceOn && ghostIce != null && !ghostIceCracked && EffectLeft < 0.25f)
-            {
-                ghostIceCracked = true;   // last second: the crack shows on their block too
-                NeonDraw.Line(ghostIce.transform, "Crack", NeonDraw.Hdr(Color.white, 2.2f, 0.9f), 0.035f, false,
-                    new[] { new Vector3(-0.7f, 0.95f), new Vector3(-0.2f, 0.4f), new Vector3(0.15f, 0.5f), new Vector3(0.1f, -0.2f), new Vector3(0.45f, -0.6f), new Vector3(0.3f, -1.05f) }, 13);
-            }
+            // last second: the crack (or the shaking) shows on theirs too
+            if (iceOn && ghostIce != null && EffectLeft < 0.25f) ghostIce.Crack(0.9f, 13);
             if (!iceOn && ghostIce != null)
             {
-                // the block broke: shards on the ground where they stood (only when the effect ended, not when they died)
-                if (!Dead && EffectId != (byte)BoxEffect.Freeze) IceShards.Spawn(ghost.transform.position, MultiplayerGame.Instance != null ? MultiplayerGame.Instance.level : null);
-                Destroy(ghostIce); ghostIce = null;
+                // it broke: shards / a flash where they stood (only when the effect ended, not when they died)
+                if (!Dead && EffectId != (byte)BoxEffect.Freeze) ghostIce.Burst(MultiplayerGame.Instance != null ? MultiplayerGame.Instance.level : null);
+                Destroy(ghostIce.gameObject); ghostIce = null;
+                ghost.Frozen = StickmanVisual.FrozenPose.None;
             }
 
             // the box effect this player has right now, over its head
@@ -484,7 +492,7 @@ namespace MJArena.Net
         {
             if (MultiplayerGame.Instance == null) return;
             Vector3 from = OwnRunner != null ? OwnRunner.transform.position : DisplayPosition;   // where the thrower is on this screen
-            Soap.Spawn(MultiplayerGame.Instance.level, distance, id, OwnRunner, from);
+            Soap.Spawn(MultiplayerGame.Instance.level, distance, id, OwnRunner, from, Look[CosmeticSlot.Soap]);
         }
 
         /// <summary>Someone stepped on the soap with this id: it's gone everywhere.</summary>

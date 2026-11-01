@@ -22,7 +22,7 @@ namespace MJArena
         // FREEZE: taken -> stuck in ice from the next landing for FreezeSeconds
         float frozenUntil = -10f;
         bool frozen, cracked;
-        GameObject ice;
+        FreezeProp ice;   // what we're stuck in (in our FREEZE style)
         /// <summary>Stuck in the ice block right now (speed 0, can't jump).</summary>
         public bool IsFrozen { get { return frozen; } }
         float shieldGraceUntil = -10f;
@@ -200,13 +200,7 @@ namespace MJArena
             {
                 cracked = true;
                 Sound(Sfx.FxCrack);
-                if (ice != null)
-                {
-                    foreach (var sr in ice.GetComponentsInChildren<SpriteRenderer>()) sr.color = new Color(sr.color.r, sr.color.g, sr.color.b, sr.color.a * 0.6f);
-                    var cc = NeonDraw.Hdr(Color.white, 2.2f);   // a bright crack across the block
-                    NeonDraw.Line(ice.transform, "Crack", cc, 0.035f, false,
-                        new[] { new Vector3(-0.7f, 0.95f), new Vector3(-0.2f, 0.4f), new Vector3(0.15f, 0.5f), new Vector3(0.1f, -0.2f), new Vector3(0.45f, -0.6f), new Vector3(0.3f, -1.05f) }, 24);
-                }
+                if (ice != null) ice.Crack(1f, 24);   // a bright crack across the ice; the other styles shake
             }
             if (left <= 0f) Thaw();
         }
@@ -217,8 +211,8 @@ namespace MJArena
             Effect = BoxEffect.None;
             if (frozen)
             {
-                Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Freeze), 2.2f, 0.45f);
-                IceShards.Spawn(transform.position, level);   // the block bursts into shards (gone after 2 s)
+                Explosion.Spawn(transform.position, ice != null ? ice.color : BoxEffects.ColorOf(BoxEffect.Freeze), 2.2f, 0.45f);
+                if (ice != null) ice.Burst(level);   // the ice bursts into shards (gone after 2 s)
                 Sound(Sfx.FxThaw);
             }
             ClearIce();
@@ -301,22 +295,16 @@ namespace MJArena
         void MakeIce()
         {
             ClearIce();
-            ice = new GameObject("Ice");
-            ice.transform.SetParent(transform, false);
-            var c = BoxEffects.ColorOf(BoxEffect.Freeze);
-            NeonDraw.Fill(ice.transform, "Fill", new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f), new Color(c.r, c.g, c.b, 0.28f), 15);
-            NeonDraw.Line(ice.transform, "Edge", NeonDraw.Hdr(c, 2f), 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f)), 23);
-            // a few frost lines inside
-            NeonDraw.Line(ice.transform, "Frost", NeonDraw.Hdr(c, 1.6f, 0.7f), 0.03f, false,
-                new[] { new Vector3(-0.55f, 0.9f), new Vector3(-0.2f, 0.3f), new Vector3(-0.45f, -0.4f) }, 23);
-            NeonDraw.Line(ice.transform, "Frost2", NeonDraw.Hdr(c, 1.6f, 0.7f), 0.03f, false,
-                new[] { new Vector3(0.5f, 0.7f), new Vector3(0.25f, 0.0f), new Vector3(0.5f, -0.8f) }, 23);
+            int style = Outfit != null ? Outfit.look[CosmeticSlot.Freeze] : 0;
+            ice = EffectSkins.MakeFreeze(transform, style, 1f, 15, 23);
+            if (visual != null) visual.Frozen = EffectSkins.PoseFor(style);
         }
 
         void ClearIce()
         {
             frozen = false; cracked = false;
-            if (ice != null) { Destroy(ice); ice = null; }
+            if (ice != null) { Destroy(ice.gameObject); ice = null; }
+            if (visual != null) visual.Frozen = StickmanVisual.FrozenPose.None;
         }
 
         /// <summary>Second life: instead of dying, come back a bit behind on safe ground.</summary>
@@ -395,28 +383,40 @@ namespace MJArena
             Vector3 from = transform.position;
             Vector3 spot;
             if (!level.FindSafeSpot(from.x + meters, 18f, out spot)) return false;
-            Explosion.Spawn(from, new Color(1f, 0.4f, 0.9f), 1.6f, 0.4f);
             PlaceAt(spot);
-            Explosion.Spawn(spot, new Color(1f, 0.4f, 0.9f), 1.6f, 0.4f);
+            TeleportFx.Play(from, spot, Outfit != null ? Outfit.look[CosmeticSlot.Teleport] : 0);
             return true;
         }
 
+        /// <summary>The shield shape this runner wears (its outfit's SHIELD style).</summary>
+        int ShieldStyle { get { return Outfit != null ? Outfit.look[CosmeticSlot.Shield] : 0; } }
+
         void UpdateShieldVisual()
         {
-            ShowShieldRings(transform, shieldRings, ShieldLayers, BoxEffects.ColorOf(BoxEffect.Shield));
+            ShowShieldRings(transform, shieldRings, ShieldLayers, ShieldStyle);
         }
 
         /// <summary>One bubble per shield around the stickman, each a little wider and fainter than the one
-        /// inside it (shared with the ghosts of other players).</summary>
-        public static void ShowShieldRings(Transform parent, LineRenderer[] rings, int layers, Color c)
+        /// inside it, in the wearer's SHIELD style (shared with the ghosts and the customize preview).
+        /// Call every frame while shown: some styles move.</summary>
+        public static void ShowShieldRings(Transform parent, LineRenderer[] rings, int layers, int style)
         {
+            Color c = Cosmetics.ColorOf(CosmeticSlot.Shield, style);
             for (int i = 0; i < rings.Length; i++)
             {
                 bool on = i < layers;
                 if (on && rings[i] == null)
-                    rings[i] = NeonDraw.Line(parent, "ShieldBubble" + (i + 1), NeonDraw.Hdr(c, 1.8f, 0.8f - 0.15f * i), 0.06f - 0.01f * i, true,
-                        NeonDraw.CirclePoints(new Vector2(0f, 0.1f), 1.25f + 0.22f * i, 28 + 4 * i), 22);
-                if (rings[i] != null && rings[i].gameObject.activeSelf != on) rings[i].gameObject.SetActive(on);
+                    rings[i] = NeonDraw.Line(parent, "ShieldBubble" + (i + 1), NeonDraw.Hdr(c, 1.8f, 0.8f - 0.15f * i), 0.06f - 0.01f * i, true, new Vector3[2], 22);
+                var lr = rings[i];
+                if (lr == null) continue;
+                if (lr.gameObject.activeSelf != on) lr.gameObject.SetActive(on);
+                if (!on) continue;
+                lr.sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(c, 1.8f, 0.8f - 0.15f * i));
+                bool loop;
+                var pts = OutfitShapes.ShieldShape(style, new Vector2(0f, 0.1f), 1.25f + 0.22f * i, Time.time, out loop);
+                lr.loop = loop;
+                if (lr.positionCount != pts.Length) lr.positionCount = pts.Length;
+                lr.SetPositions(pts);
             }
         }
     }

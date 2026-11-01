@@ -17,8 +17,8 @@ namespace MJArena.UI
 
         class Slot
         {
-            public RectTransform box, filled, empty, avatar;
-            public Image[] avatarImages;   // cached: the avatar is tinted every frame
+            public RectTransform box, filled, empty;
+            public UIStickman avatar;   // the player in their outfit
             public Text name, status;
             public Button kick;
             public Button addBots;
@@ -76,15 +76,17 @@ namespace MJArena.UI
 
                 slot.filled = NeonUI.Node("Filled", slot.box);
                 NeonUI.Stretch(slot.filled);
-                slot.avatar = NeonUI.Stickman(slot.filled, NeonUI.Cyan, 40, false);
-                NeonUI.Place(slot.avatar, NeonUI.MidLeft, NeonUI.Center, new Vector2(28, 0), new Vector2(32, 40));
+                var avatarNode = NeonUI.Node("Avatar", slot.filled);
+                NeonUI.Place(avatarNode, NeonUI.MidLeft, NeonUI.Center, new Vector2(30, 0), new Vector2(46, 64));
+                slot.avatar = avatarNode.gameObject.AddComponent<UIStickman>();
+                slot.avatar.raycastTarget = false;
                 // name spans the whole card width (minus avatar and kick button)
                 slot.name = NeonUI.Label(slot.filled, "", NeonUI.BodyBold, 17, NeonUI.TextColor, TextAnchor.MiddleLeft);
-                NeonUI.TopStretch(slot.name.rectTransform, 11, 24, 54, 50);
+                NeonUI.TopStretch(slot.name.rectTransform, 11, 24, 58, 50);
                 slot.name.horizontalOverflow = HorizontalWrapMode.Wrap;
                 slot.name.verticalOverflow = VerticalWrapMode.Truncate;
                 slot.status = NeonUI.Label(slot.filled, "", NeonUI.Display, 12, NeonUI.Muted, TextAnchor.MiddleLeft);
-                NeonUI.TopStretch(slot.status.rectTransform, 37, 18, 54, 50);
+                NeonUI.TopStretch(slot.status.rectTransform, 37, 18, 58, 50);
                 slot.kick = NeonUI.IconButton(slot.filled, "Kick", NeonUI.MidRight, NeonUI.MidRight, new Vector2(-8, 0), 40);
                 NeonUI.IconClose(slot.kick.transform, NeonUI.Muted, 14);
                 var captured = slot;
@@ -168,9 +170,7 @@ namespace MJArena.UI
                 NeonUI.SetText(slot.name, isMe ? game.DisplayName(np.Owner) + " (you)" : game.DisplayName(np.Owner));
                 NeonUI.SetText(slot.status, isHost ? "HOST" : (np.IsBot ? "BOT" : (np.Ready ? "READY" : "NOT READY")));
                 NeonUI.SetColor(slot.status, isHost ? NeonUI.Yellow : (np.IsBot ? NeonUI.Magenta : (np.Ready ? NeonUI.Cyan : NeonUI.Muted)));
-                if (slot.avatarImages == null) slot.avatarImages = slot.avatar.GetComponentsInChildren<Image>(true);
-                Color avatarColor = isMe ? NeonUI.Cyan : np.PlayerColor;
-                foreach (var img in slot.avatarImages) NeonUI.SetColor(img, avatarColor);
+                slot.avatar.Set(isMe ? NeonUI.Cyan : np.PlayerColor, isMe ? Cosmetics.Mine : np.Look);
                 NeonUI.SetBoxColors(slot.box, NeonUI.Surface, (np.Ready && !isHost) ? NeonUI.Alpha(NeonUI.Cyan, 0.6f) : NeonUI.Border, 0f);
                 NeonUI.SetShown(slot.kick, iAmHost && !isMe);
             }

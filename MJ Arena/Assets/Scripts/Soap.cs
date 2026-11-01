@@ -28,14 +28,18 @@ namespace MJArena
         readonly HashSet<RunnerController> landedOn = new HashSet<RunnerController>();
         const float FlightSeconds = 0.75f, ArcHeight = 4f;
         public float X { get { return transform.position.x; } }
+        /// <summary>Its SOAP style (the thrower's): a bar of soap, a banana peel, ...</summary>
+        public int Style { get; private set; }
+        /// <summary>What a runner on this machine last slipped on ("YELLOW BANANA"), for the message.</summary>
+        public static string LastSlipName = "PINK SOAP";
         /// <summary>The runner who threw it (on its own machine; null elsewhere online). Safe on its own soap.</summary>
         public RunnerController Owner { get; private set; }
         Transform body;
 
-        static readonly Color Pink = new Color(1f, 0.55f, 0.85f), Green = new Color(0.45f, 1f, 0.45f);
+        static readonly Color Green = new Color(0.45f, 1f, 0.45f);
 
         /// <summary>Throws a bar of soap from `from` onto the ground at this track distance (null if there's no ground).</summary>
-        public static Soap Spawn(LevelGenerator level, float distance, int id, RunnerController owner, Vector3 from)
+        public static Soap Spawn(LevelGenerator level, float distance, int id, RunnerController owner, Vector3 from, int style = 0)
         {
             if (level == null || Find(id) != null) return null;
             float x = level.XOf(distance);
@@ -50,19 +54,15 @@ namespace MJArena
             go.transform.position = s.flyFrom;
             s.Id = id;
             s.Owner = owner;
-            // yours is green (you're safe on it), everyone else's is pink
-            Color c = owner != null && owner.isLocalPlayer ? Green : Pink;
+            s.Style = style;
+            // yours is green (you're safe on it), everyone else sees it in its own colours
+            bool mine = owner != null && owner.isLocalPlayer;
+            Color c = mine ? Green : Cosmetics.ColorOf(CosmeticSlot.Soap, style);
 
             s.body = new GameObject("Body").transform;
             s.body.SetParent(go.transform, false);
             s.body.localScale = new Vector3(1.5f, 1.5f, 1f);   // drawn bigger than it is, so you see it coming
-            NeonDraw.Fill(s.body, "Fill", new Vector2(0f, 0.12f), new Vector2(0.62f, 0.22f), new Color(c.r, c.g, c.b, 0.55f), 12);
-            NeonDraw.Line(s.body, "Edge", NeonDraw.Hdr(c, 2.4f), 0.05f, true, NeonDraw.RectPoints(new Vector2(0f, 0.12f), new Vector2(0.62f, 0.22f)), 13);
-            NeonDraw.Line(s.body, "Shine", NeonDraw.Hdr(Color.white, 1.6f, 0.8f), 0.03f, false,
-                new[] { new Vector3(-0.2f, 0.17f), new Vector3(0.05f, 0.17f) }, 13);
-            // a couple of bubbles on top
-            NeonDraw.Line(s.body, "Bubble", NeonDraw.Hdr(c, 1.8f, 0.8f), 0.025f, true, NeonDraw.CirclePoints(new Vector2(0.12f, 0.32f), 0.06f, 10), 13);
-            NeonDraw.Line(s.body, "Bubble2", NeonDraw.Hdr(c, 1.8f, 0.7f), 0.02f, true, NeonDraw.CirclePoints(new Vector2(-0.08f, 0.4f), 0.04f, 8), 13);
+            EffectSkins.DrawSoap(s.body, style, mine ? Green : (Color?)null);
             s.color = c;
 
             // low and small: running into it means stepping on it, any jump clears it
@@ -88,6 +88,7 @@ namespace MJArena
             // only running or jumping onto it counts - not having it land on you
             if (Used || r == Owner || landedOn.Contains(r)) return false;
             Used = true;
+            if (r.isLocalPlayer) LastSlipName = Cosmetics.StyleName(CosmeticSlot.Soap, Style);
             if (Stepped != null) Stepped(Id);
             Pop();
             return true;

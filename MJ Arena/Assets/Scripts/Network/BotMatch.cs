@@ -114,6 +114,7 @@ namespace MJArena.Net
                 // a sprint has no difficulty levels: every bot is the same (Normal timing, average talent)
                 if (sprint) brain.Setup(r, g.level, BotDifficulty.Normal, 1f, rnd.Next());
                 else brain.Setup(r, g.level, difficulty, Talent(rnd), rnd.Next());
+                if (r.Outfit != null) r.Outfit.look = Cosmetics.Random(rnd);   // after Setup: no longer the local player
                 var vis = go.GetComponentInChildren<StickmanVisual>();
                 Color c = Palette[i % Palette.Length];
                 if (vis != null)
@@ -386,7 +387,7 @@ namespace MJArena.Net
                 int k = Random.Range(0, zapPick.Count);
                 var hit = zapPick[k].Runner;
                 zapPick.RemoveAt(k);
-                LightningFx.Strike(hit.transform.position);
+                LightningFx.Strike(hit.transform.position, caster != null && caster.Outfit != null ? caster.Outfit.look[CosmeticSlot.Lightning] : 0);
                 hit.Zap();
                 foreach (var p in Players)
                     if (p.Runner != hit && p.Runner != caster && Mathf.Abs(p.Runner.transform.position.x - hit.transform.position.x) <= BoxEffects.SplashMeters)

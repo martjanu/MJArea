@@ -75,6 +75,7 @@ namespace MJArena.UI
             string title = BoxEffects.Title(e);
             if (e == BoxEffect.LoserBoost && r != null) title += "  +" + r.LoserBonusPercent + "%";
             if (e == BoxEffect.Shield && r != null && r.ShieldLayers > 1) title += "  x" + r.ShieldLayers;
+            if (e == BoxEffect.Soap) title = Cosmetics.StyleName(CosmeticSlot.Soap, Cosmetics.Mine[CosmeticSlot.Soap]);   // your own soap
             ShowToast(title, BoxEffects.Hint(e, straight), BoxEffects.ColorOf(e));
             if (e == BoxEffect.Fog) fogAge = 0f;
         }
@@ -83,7 +84,7 @@ namespace MJArena.UI
         void OnStunned(StunKind k)
         {
             if (k == StunKind.Zapped) ShowToast("ZAPPED!", "Struck by lightning", BoxEffects.ColorOf(BoxEffect.Lightning));
-            else if (k == StunKind.Slipped) ShowToast("SLIPPED!", "Someone's pink soap", BoxEffects.ColorOf(BoxEffect.Soap));
+            else if (k == StunKind.Slipped) ShowToast("SLIPPED!", "On someone's " + Soap.LastSlipName, BoxEffects.ColorOf(BoxEffect.Soap));
             else if (k == StunKind.Jolted) ShowToast("JOLTED", "Lightning close by - slower for a second", BoxEffects.ColorOf(BoxEffect.Lightning));
         }
 

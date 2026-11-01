@@ -1,0 +1,416 @@
+using UnityEngine;
+
+namespace MJArena
+{
+    /// <summary>
+    /// How the box effects look in each EFFECTS style: the thing you slip on (SOAP), what you're stuck in
+    /// (FREEZE) and the teleport flash. Lightning lives in LightningFx, shields in OutfitShapes.
+    /// </summary>
+    public static class EffectSkins
+    {
+        // =====================================================================
+        // SOAP: the object on the track (local space, its bottom on the ground at y = 0)
+        // =====================================================================
+
+        static readonly Color Brown = new Color(0.65f, 0.38f, 0.18f), Black = new Color(0.05f, 0.05f, 0.08f);
+
+        /// <summary>Draws the slippery object of a SOAP style. `tint` (the thrower's own, shown green) replaces every colour.</summary>
+        public static void DrawSoap(Transform body, int style, Color? tint)
+        {
+            Color main = tint ?? Cosmetics.ColorOf(CosmeticSlot.Soap, style);
+            System.Func<Color, Color> C = col => tint ?? col;
+            System.Action<string, Color, float, bool, Vector3[]> L = (n, col, w, loop, pts) => NeonDraw.Line(body, n, NeonDraw.Hdr(col, 2.2f), w, loop, pts, 13);
+            System.Action<Vector2, Vector2, Color> F = (c, s, col) => NeonDraw.Fill(body, "Fill", c, s, new Color(col.r, col.g, col.b, 0.5f), 12);
+            switch (style)
+            {
+                case 1:   // YELLOW BANANA peel
+                    L("Peel", main, 0.05f, true, new[] { new Vector3(-0.32f, 0.04f), new Vector3(-0.15f, 0.14f), new Vector3(0.15f, 0.14f), new Vector3(0.32f, 0.04f), new Vector3(0.12f, 0.08f), new Vector3(-0.12f, 0.08f) });
+                    L("Flap", main, 0.045f, false, new[] { new Vector3(-0.04f, 0.13f), new Vector3(-0.22f, 0.32f) });
+                    L("Flap2", main, 0.045f, false, new[] { new Vector3(0.04f, 0.13f), new Vector3(0.2f, 0.34f) });
+                    L("Tip", C(Brown), 0.05f, false, new[] { new Vector3(0.3f, 0.04f), new Vector3(0.37f, 0.02f) });
+                    break;
+                case 2:   // BROWN POOP: three swirls and a tip
+                    F(new Vector2(0f, 0.08f), new Vector2(0.5f, 0.14f), main);
+                    L("Swirl1", main, 0.05f, true, NeonDraw.CirclePoints(Vector2.zero, 1f, 12).Scale(0.25f, 0.07f, 0f, 0.08f));
+                    L("Swirl2", main, 0.05f, true, NeonDraw.CirclePoints(Vector2.zero, 1f, 12).Scale(0.18f, 0.06f, 0f, 0.2f));
+                    L("Swirl3", main, 0.05f, true, NeonDraw.CirclePoints(Vector2.zero, 1f, 12).Scale(0.1f, 0.05f, 0f, 0.3f));
+                    L("Tip", main, 0.05f, false, new[] { new Vector3(0f, 0.35f), new Vector3(0.05f, 0.42f) });
+                    break;
+                case 3:   // OIL PUDDLE: black with a rainbow sheen
+                    NeonDraw.Fill(body, "Fill", new Vector2(0f, 0.03f), new Vector2(0.85f, 0.08f), tint.HasValue ? new Color(main.r, main.g, main.b, 0.4f) : new Color(0.05f, 0.05f, 0.1f, 0.85f), 12);
+                    L("Sheen", main, 0.04f, true, NeonDraw.CirclePoints(Vector2.zero, 1f, 16).Scale(0.43f, 0.06f, 0f, 0.04f));
+                    L("Sheen2", C(new Color(0.3f, 0.9f, 1f)), 0.03f, false, new[] { new Vector3(-0.2f, 0.05f), new Vector3(0.1f, 0.06f) });
+                    break;
+                case 4:   // ICE CUBE
+                    F(new Vector2(0f, 0.16f), new Vector2(0.3f, 0.3f), main);
+                    L("Edge", main, 0.045f, true, NeonDraw.RectPoints(new Vector2(0f, 0.16f), new Vector2(0.3f, 0.3f)));
+                    L("Frost", C(Color.white), 0.025f, false, new[] { new Vector3(-0.08f, 0.24f), new Vector3(0.02f, 0.14f) });
+                    break;
+                case 5:   // MARBLES scattered about
+                {
+                    Color[] mc = { new Color(0.3f, 0.9f, 1f), new Color(1f, 0.4f, 0.75f), new Color(1f, 0.85f, 0.25f), new Color(0.35f, 1f, 0.45f), new Color(0.7f, 0.4f, 1f) };
+                    float[] xs = { -0.3f, -0.12f, 0.05f, 0.2f, 0.34f };
+                    for (int i = 0; i < 5; i++) L("Marble", C(mc[i]), 0.035f, true, NeonDraw.CirclePoints(new Vector2(xs[i], 0.06f + (i % 2) * 0.03f), 0.055f, 8));
+                    break;
+                }
+                case 6:   // SKATEBOARD
+                    L("Deck", main, 0.05f, false, new[] { new Vector3(-0.42f, 0.2f), new Vector3(-0.33f, 0.12f), new Vector3(0.33f, 0.12f), new Vector3(0.42f, 0.2f) });
+                    L("Wheel", C(Color.white), 0.035f, true, NeonDraw.CirclePoints(new Vector2(-0.22f, 0.05f), 0.05f, 8));
+                    L("Wheel2", C(Color.white), 0.035f, true, NeonDraw.CirclePoints(new Vector2(0.22f, 0.05f), 0.05f, 8));
+                    break;
+                case 7:   // GREEN SLIME: a blob with drips
+                    F(new Vector2(0f, 0.05f), new Vector2(0.7f, 0.1f), main);
+                    L("Blob", main, 0.045f, true, new[] { new Vector3(-0.38f, 0.01f), new Vector3(-0.3f, 0.1f), new Vector3(-0.1f, 0.14f), new Vector3(0.05f, 0.2f), new Vector3(0.2f, 0.12f), new Vector3(0.38f, 0.08f), new Vector3(0.4f, 0.01f) });
+                    L("Drop", main, 0.04f, true, NeonDraw.CirclePoints(new Vector2(0.1f, 0.32f), 0.04f, 8));
+                    break;
+                case 8:   // RUBBER DUCK
+                    L("Body", main, 0.05f, true, NeonDraw.CirclePoints(Vector2.zero, 1f, 14).Scale(0.22f, 0.12f, 0f, 0.13f));
+                    L("Head", main, 0.05f, true, NeonDraw.CirclePoints(new Vector2(0.12f, 0.33f), 0.09f, 10));
+                    L("Beak", C(new Color(1f, 0.55f, 0.15f)), 0.04f, true, new[] { new Vector3(0.2f, 0.34f), new Vector3(0.32f, 0.31f), new Vector3(0.2f, 0.29f) });
+                    break;
+                case 9:   // ROLLER SKATE
+                    L("Boot", main, 0.05f, true, new[] { new Vector3(-0.2f, 0.1f), new Vector3(0.25f, 0.1f), new Vector3(0.25f, 0.18f), new Vector3(0.0f, 0.22f), new Vector3(0.0f, 0.42f), new Vector3(-0.2f, 0.42f) });
+                    L("Wheel", C(new Color(1f, 0.85f, 0.25f)), 0.035f, true, NeonDraw.CirclePoints(new Vector2(-0.12f, 0.04f), 0.05f, 8));
+                    L("Wheel2", C(new Color(1f, 0.85f, 0.25f)), 0.035f, true, NeonDraw.CirclePoints(new Vector2(0.17f, 0.04f), 0.05f, 8));
+                    break;
+                default:  // PINK SOAP: a bar with bubbles
+                    F(new Vector2(0f, 0.12f), new Vector2(0.62f, 0.22f), main);
+                    L("Edge", main, 0.05f, true, NeonDraw.RectPoints(new Vector2(0f, 0.12f), new Vector2(0.62f, 0.22f)));
+                    L("Shine", C(Color.white), 0.03f, false, new[] { new Vector3(-0.2f, 0.17f), new Vector3(0.05f, 0.17f) });
+                    L("Bubble", main, 0.025f, true, NeonDraw.CirclePoints(new Vector2(0.12f, 0.32f), 0.06f, 10));
+                    L("Bubble2", main, 0.02f, true, NeonDraw.CirclePoints(new Vector2(-0.08f, 0.4f), 0.04f, 8));
+                    break;
+            }
+        }
+
+        /// <summary>Squash a unit shape into an ellipse at a centre.</summary>
+        static Vector3[] Scale(this Vector3[] pts, float sx, float sy, float cx, float cy)
+        {
+            for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(cx + pts[i].x * sx, cy + pts[i].y * sy, 0f);
+            return pts;
+        }
+
+        // =====================================================================
+        // FREEZE: what you're stuck in (around a stickman: feet at y = -0.94)
+        // =====================================================================
+
+        /// <summary>How the stickman stands while stuck (0 = as it was).</summary>
+        public static StickmanVisual.FrozenPose PoseFor(int style)
+        {
+            switch (style)
+            {
+                case 1: return StickmanVisual.FrozenPose.Typing;     // HOT DESK
+                case 7: return StickmanVisual.FrozenPose.Sleeping;   // SLEEPING
+                case 8: return StickmanVisual.FrozenPose.Hero;       // STATUE
+                case 9: return StickmanVisual.FrozenPose.Phone;      // PHONE BOOTH
+                default: return StickmanVisual.FrozenPose.None;
+            }
+        }
+
+        /// <summary>Builds what a FREEZE style traps you in. `alpha` = see-through ghosts; `fillOrder` / `lineOrder` = sorting.</summary>
+        public static FreezeProp MakeFreeze(Transform parent, int style, float alpha, int fillOrder, int lineOrder)
+        {
+            var go = new GameObject("Ice");
+            go.transform.SetParent(parent, false);
+            var prop = go.AddComponent<FreezeProp>();
+            prop.style = style;
+            var t = go.transform;
+            Color c = Cosmetics.ColorOf(CosmeticSlot.Freeze, style);
+            prop.color = c;
+            System.Action<string, Color, float, bool, Vector3[]> L = (n, col, w, loop, pts) => NeonDraw.Line(t, n, NeonDraw.Hdr(col, 2f, alpha), w, loop, pts, lineOrder);
+            System.Func<Vector2, Vector2, Color, float, SpriteRenderer> F = (cen, size, col, a) => NeonDraw.Fill(t, "Fill", cen, size, new Color(col.r, col.g, col.b, a * alpha), fillOrder);
+            switch (style)
+            {
+                case 1:   // HOT DESK: desk, chair and a computer with a flickering screen
+                    L("Desk", c, 0.06f, false, new[] { new Vector3(0.95f, -0.94f), new Vector3(0.95f, -0.3f), new Vector3(0.15f, -0.3f), new Vector3(0.15f, -0.94f) });
+                    L("Screen", c, 0.06f, true, NeonDraw.RectPoints(new Vector2(0.62f, 0.05f), new Vector2(0.5f, 0.36f)));
+                    L("Stand", c, 0.05f, false, new[] { new Vector3(0.62f, -0.13f), new Vector3(0.62f, -0.3f) });
+                    L("Chair", c, 0.05f, false, new[] { new Vector3(-0.32f, 0.05f), new Vector3(-0.28f, -0.47f), new Vector3(0.12f, -0.47f) });
+                    L("ChairLeg", c, 0.05f, false, new[] { new Vector3(-0.1f, -0.47f), new Vector3(-0.1f, -0.94f) });
+                    prop.flicker = F(new Vector2(0.62f, 0.05f), new Vector2(0.46f, 0.32f), c, 0.5f);
+                    break;
+                case 2:   // CARDBOARD BOX, flaps open on top
+                    F(new Vector2(0f, -0.15f), new Vector2(1.3f, 1.6f), c, 0.9f);
+                    L("Edge", c, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, -0.15f), new Vector2(1.3f, 1.6f)));
+                    L("Tape", new Color(1f, 0.9f, 0.6f), 0.04f, false, new[] { new Vector3(0f, 0.65f), new Vector3(0f, -0.95f) });
+                    L("Flap", c, 0.06f, false, new[] { new Vector3(-0.65f, 0.65f), new Vector3(-0.95f, 0.95f) });
+                    L("Flap2", c, 0.06f, false, new[] { new Vector3(0.65f, 0.65f), new Vector3(0.95f, 0.95f) });
+                    break;
+                case 3:   // COFFIN
+                {
+                    var shape = new[] { new Vector3(0f, 1.1f), new Vector3(0.5f, 0.8f), new Vector3(0.4f, -0.98f), new Vector3(-0.4f, -0.98f), new Vector3(-0.5f, 0.8f) };
+                    F(new Vector2(0f, 0f), new Vector2(0.85f, 1.9f), c, 0.85f);
+                    L("Edge", c, 0.07f, true, shape);
+                    L("Cross", new Color(1f, 0.85f, 0.4f), 0.05f, false, new[] { new Vector3(0f, 0.65f), new Vector3(0f, 0.05f) });
+                    L("Cross2", new Color(1f, 0.85f, 0.4f), 0.05f, false, new[] { new Vector3(-0.2f, 0.45f), new Vector3(0.2f, 0.45f) });
+                    break;
+                }
+                case 4:   // CAGE with bars
+                    L("Frame", c, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, 0.05f), new Vector2(1.4f, 2.1f)));
+                    for (int i = 1; i < 5; i++) L("Bar", c, 0.04f, false, new[] { new Vector3(-0.7f + i * 0.28f, 1.1f), new Vector3(-0.7f + i * 0.28f, -1f) });
+                    L("Hook", c, 0.05f, false, new[] { new Vector3(0f, 1.1f), new Vector3(0f, 1.35f) });
+                    break;
+                case 5:   // JELLY: a wobbling green block
+                    F(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f), c, 0.4f);
+                    L("Edge", c, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f)));
+                    L("Shine", Color.white, 0.04f, false, new[] { new Vector3(-0.5f, 0.9f), new Vector3(-0.2f, 0.9f) });
+                    prop.wobble = true;
+                    break;
+                case 6:   // BUBBLE: floats a little
+                    F(new Vector2(0f, 0.05f), new Vector2(1.6f, 1.6f), c, 0.12f);
+                    L("Edge", c, 0.06f, true, NeonDraw.CirclePoints(new Vector2(0f, 0.05f), 1.2f, 28));
+                    L("Shine", Color.white, 0.05f, false, new[] { new Vector3(-0.75f, 0.55f), new Vector3(-0.55f, 0.85f), new Vector3(-0.25f, 1.05f) });
+                    prop.bob = true;
+                    break;
+                case 7:   // SLEEPING: a "Z Z Z" floating up
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float s = 0.12f + i * 0.05f;
+                        var z = new GameObject("Z").transform;
+                        z.SetParent(t, false);
+                        NeonDraw.Line(z, "Z", NeonDraw.Hdr(c, 2f, alpha), 0.04f, false, new[] { new Vector3(-s, s), new Vector3(s, s), new Vector3(-s, -s), new Vector3(s, -s) }, lineOrder);
+                        prop.zs[i] = z;
+                    }
+                    break;
+                case 8:   // STATUE on a golden plinth
+                    F(new Vector2(0f, -1.1f), new Vector2(1.2f, 0.32f), c, 0.6f);
+                    L("Plinth", c, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, -1.1f), new Vector2(1.2f, 0.32f)));
+                    L("Glint", Color.white, 0.04f, false, new[] { new Vector3(0.45f, 0.75f), new Vector3(0.55f, 0.85f) });
+                    L("Glint2", Color.white, 0.04f, false, new[] { new Vector3(-0.5f, 0.2f), new Vector3(-0.42f, 0.3f) });
+                    break;
+                case 9:   // PHONE BOOTH
+                    F(new Vector2(0f, 0.1f), new Vector2(1.3f, 2.3f), c, 0.15f);
+                    L("Booth", c, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, 0.1f), new Vector2(1.3f, 2.3f)));
+                    L("Sign", c, 0.1f, false, new[] { new Vector3(-0.45f, 1.1f), new Vector3(0.45f, 1.1f) });
+                    L("Pane", c, 0.03f, false, new[] { new Vector3(-0.65f, 0.4f), new Vector3(0.65f, 0.4f) });
+                    L("Pane2", c, 0.03f, false, new[] { new Vector3(-0.65f, -0.3f), new Vector3(0.65f, -0.3f) });
+                    break;
+                default:  // ICE BLOCK with frost lines
+                    F(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f), c, 0.28f);
+                    L("Edge", c, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, 0.05f), new Vector2(1.5f, 2.2f)));
+                    L("Frost", c, 0.03f, false, new[] { new Vector3(-0.55f, 0.9f), new Vector3(-0.2f, 0.3f), new Vector3(-0.45f, -0.4f) });
+                    L("Frost2", c, 0.03f, false, new[] { new Vector3(0.5f, 0.7f), new Vector3(0.25f, 0.0f), new Vector3(0.5f, -0.8f) });
+                    break;
+            }
+            return prop;
+        }
+    }
+
+    /// <summary>
+    /// Something a frozen runner is stuck in (FreezeProp from EffectSkins.MakeFreeze): animates it (screen
+    /// flicker, jelly wobble, floating Zs) and cracks / shakes in the last second.
+    /// </summary>
+    public class FreezeProp : MonoBehaviour
+    {
+        public int style;
+        public Color color;
+        public SpriteRenderer flicker;
+        public bool wobble, bob;
+        public readonly Transform[] zs = new Transform[3];
+        bool cracked;
+        float age;
+
+        /// <summary>The last second: the ice cracks, everything else starts to shake.</summary>
+        public void Crack(float alpha, int lineOrder)
+        {
+            if (cracked) return;
+            cracked = true;
+            if (style == 0)
+                NeonDraw.Line(transform, "Crack", NeonDraw.Hdr(Color.white, 2.2f, 0.9f * alpha), 0.035f, false,
+                    new[] { new Vector3(-0.6f, 0.75f), new Vector3(-0.1f, 0.25f), new Vector3(-0.3f, -0.2f), new Vector3(0.25f, -0.6f), new Vector3(0.1f, -1f) }, lineOrder);
+        }
+
+        /// <summary>The ice bursts into shards; the other styles pop in a flash of their colour.</summary>
+        public void Burst(LevelGenerator level)
+        {
+            if (style == 0) IceShards.Spawn(transform.position, level);
+            else Explosion.Spawn(transform.position, color, 2f, 0.4f);
+        }
+
+        void Update()
+        {
+            age += Time.deltaTime;
+            Vector3 shake = cracked && style != 0 ? (Vector3)(Random.insideUnitCircle * 0.05f) : Vector3.zero;
+            transform.localPosition = shake + (bob ? new Vector3(0f, 0.15f + Mathf.Sin(age * 3f) * 0.08f, 0f) : Vector3.zero);
+            if (wobble) transform.localScale = new Vector3(1f + Mathf.Sin(age * 9f) * 0.05f, 1f - Mathf.Sin(age * 9f) * 0.05f, 1f);
+            if (flicker != null)
+            {
+                var c = flicker.color;
+                c.a = 0.25f + 0.3f * Mathf.PerlinNoise(age * 8f, 0f);
+                flicker.color = c;
+            }
+            for (int i = 0; i < zs.Length; i++)
+            {
+                if (zs[i] == null) continue;
+                float k = Mathf.Repeat(age * 0.5f + i / 3f, 1f);
+                zs[i].localPosition = new Vector3(0.35f + k * 0.5f, 0.1f + k * 1.1f, 0f);
+                zs[i].localScale = Vector3.one * (0.6f + k * 0.6f);
+            }
+        }
+    }
+
+    /// <summary>The TELEPORT flash in a style: something where you vanish, something where you appear.</summary>
+    public class TeleportFx : MonoBehaviour
+    {
+        const float Life = 0.6f;
+        int style;
+        Vector3 from, to;
+        float age;
+        LineRenderer[] lines;
+        Transform a, b;
+
+        public static void Play(Vector3 from, Vector3 to, int style)
+        {
+            Color c = Cosmetics.ColorOf(CosmeticSlot.Teleport, style);
+            if (style == 0)
+            {
+                Explosion.Spawn(from, c, 1.6f, 0.4f);
+                Explosion.Spawn(to, c, 1.6f, 0.4f);
+                return;
+            }
+            var go = new GameObject("Teleport");
+            var fx = go.AddComponent<TeleportFx>();
+            fx.style = style; fx.from = from; fx.to = to;
+            fx.Build(c);
+        }
+
+        void Build(Color c)
+        {
+            a = new GameObject("From").transform; a.SetParent(transform, false); a.position = from;
+            b = new GameObject("To").transform; b.SetParent(transform, false); b.position = to;
+            switch (style)
+            {
+                case 1:   // PORTAL: blue where you go in, orange where you come out
+                    NeonDraw.Line(a, "Portal", NeonDraw.Hdr(new Color(0.3f, 0.6f, 1f), 2.5f), 0.1f, true, Oval(0.45f, 1.2f), 25);
+                    NeonDraw.Line(b, "Portal", NeonDraw.Hdr(new Color(1f, 0.55f, 0.15f), 2.5f), 0.1f, true, Oval(0.45f, 1.2f), 25);
+                    break;
+                case 2:   // SMOKE puffs
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Vector2 o = Random.insideUnitCircle * 0.5f;
+                        NeonDraw.Line(a, "Puff", NeonDraw.Hdr(c, 1.4f, 0.8f), 0.08f, true, NeonDraw.CirclePoints(o, 0.35f, 12), 25);
+                        NeonDraw.Line(b, "Puff", NeonDraw.Hdr(c, 1.4f, 0.8f), 0.08f, true, NeonDraw.CirclePoints(-o, 0.35f, 12), 25);
+                    }
+                    break;
+                case 3:   // PIXELS: squares flying apart (and together where you appear)
+                    for (int i = 0; i < 10; i++)
+                    {
+                        Vector2 o = Random.insideUnitCircle * 0.9f;
+                        NeonDraw.Line(a, "Pixel", NeonDraw.Hdr(c, 2.2f), 0.06f, true, NeonDraw.RectPoints(o, new Vector2(0.18f, 0.18f)), 25);
+                        NeonDraw.Line(b, "Pixel", NeonDraw.Hdr(c, 2.2f), 0.06f, true, NeonDraw.RectPoints(o, new Vector2(0.18f, 0.18f)), 25);
+                    }
+                    break;
+                case 4:   // BEAM from the sky
+                    NeonDraw.Line(a, "Beam", NeonDraw.Hdr(c, 2f, 0.6f), 1f, false, new[] { new Vector3(0f, -1f), new Vector3(0f, 14f) }, 25);
+                    NeonDraw.Line(b, "Beam", NeonDraw.Hdr(c, 2f, 0.6f), 1f, false, new[] { new Vector3(0f, -1f), new Vector3(0f, 14f) }, 25);
+                    break;
+                case 5:   // BLACK HOLE: a spiral
+                    NeonDraw.Line(a, "Spiral", NeonDraw.Hdr(c, 2.4f), 0.07f, false, Spiral(1.1f), 25);
+                    NeonDraw.Line(b, "Spiral", NeonDraw.Hdr(c, 2.4f), 0.07f, false, Spiral(1.1f), 25);
+                    break;
+                case 6:   // GLITCH: red / green / blue copies of your outline, shifted
+                {
+                    Color[] rgb = { new Color(1f, 0.2f, 0.25f), new Color(0.3f, 1f, 0.4f), new Color(0.3f, 0.5f, 1f) };
+                    for (int i = 0; i < 3; i++)
+                    {
+                        var r = NeonDraw.RectPoints(new Vector2((i - 1) * 0.15f, 0f), new Vector2(0.8f, 1.9f));
+                        NeonDraw.Line(a, "Glitch", NeonDraw.Hdr(rgb[i], 2.2f), 0.06f, true, r, 25);
+                        NeonDraw.Line(b, "Glitch", NeonDraw.Hdr(rgb[i], 2.2f), 0.06f, true, r, 25);
+                    }
+                    break;
+                }
+                case 7:   // CONFETTI
+                {
+                    Color[] cc = { new Color(1f, 0.4f, 0.75f), new Color(1f, 0.85f, 0.25f), new Color(0.3f, 0.9f, 1f), new Color(0.35f, 1f, 0.45f) };
+                    for (int i = 0; i < 16; i++)
+                    {
+                        Vector2 o = Random.insideUnitCircle * 1.3f;
+                        var bit = new[] { new Vector3(o.x, o.y), new Vector3(o.x + 0.12f, o.y + 0.06f) };
+                        NeonDraw.Line(i % 2 == 0 ? a : b, "Bit", NeonDraw.Hdr(cc[i % cc.Length], 2.2f), 0.06f, false, bit, 25);
+                    }
+                    Explosion.Spawn(to, c, 1.4f, 0.35f);
+                    break;
+                }
+                case 8:   // LIGHTNING DASH: a jagged line from there to here
+                {
+                    var pts = new Vector3[10];
+                    for (int i = 0; i < pts.Length; i++)
+                    {
+                        float t = i / (float)(pts.Length - 1);
+                        pts[i] = Vector3.Lerp(from, to, t) + (i == 0 || i == pts.Length - 1 ? Vector3.zero : new Vector3(0f, Random.Range(-0.5f, 0.5f), 0f));
+                    }
+                    var lr = NeonDraw.Line(transform, "Dash", NeonDraw.Hdr(c, 2.8f), 0.12f, false, pts, 25);
+                    lr.useWorldSpace = true;
+                    break;
+                }
+                default:  // RAINBOW WARP: rainbow stripes from there to here
+                {
+                    Color[] rb = { new Color(1f, 0.25f, 0.3f), new Color(1f, 0.6f, 0.15f), new Color(1f, 0.92f, 0.25f), new Color(0.35f, 1f, 0.45f), new Color(0.3f, 0.6f, 1f), new Color(0.7f, 0.4f, 1f) };
+                    for (int i = 0; i < rb.Length; i++)
+                    {
+                        float y = 0.4f - i * 0.15f;
+                        var lr = NeonDraw.Line(transform, "Stripe", NeonDraw.Hdr(rb[i], 2.2f), 0.12f, false, new[] { from + new Vector3(0f, y), to + new Vector3(0f, y) }, 25);
+                        lr.useWorldSpace = true;
+                    }
+                    break;
+                }
+            }
+            lines = GetComponentsInChildren<LineRenderer>();
+        }
+
+        static Vector3[] Oval(float rx, float ry)
+        {
+            var p = NeonDraw.CirclePoints(Vector2.zero, 1f, 20);
+            for (int i = 0; i < p.Length; i++) p[i] = new Vector3(p[i].x * rx, p[i].y * ry, 0f);
+            return p;
+        }
+
+        static Vector3[] Spiral(float r)
+        {
+            var p = new Vector3[40];
+            for (int i = 0; i < p.Length; i++)
+            {
+                float t = i / (float)(p.Length - 1), ang = t * Mathf.PI * 6f;
+                p[i] = new Vector3(Mathf.Cos(ang) * r * t, Mathf.Sin(ang) * r * t, 0f);
+            }
+            return p;
+        }
+
+        void Update()
+        {
+            age += Time.deltaTime;
+            if (age >= Life) { Destroy(gameObject); return; }
+            float k = age / Life;
+            // where you vanish things shrink / scatter; where you appear they grow in
+            switch (style)
+            {
+                case 3: case 7:
+                    a.localScale = Vector3.one * (1f + k * 1.5f);
+                    b.localScale = Vector3.one * Mathf.Max(0.05f, 1.6f - k * 1.5f);
+                    break;
+                case 5:
+                    a.localRotation = Quaternion.Euler(0f, 0f, age * 720f); b.localRotation = Quaternion.Euler(0f, 0f, -age * 720f);
+                    a.localScale = Vector3.one * (1f - k); b.localScale = Vector3.one * k * 1.2f;
+                    break;
+                case 6:
+                    a.localPosition = new Vector3(Random.Range(-0.2f, 0.2f), 0f, 0f); b.localPosition = new Vector3(Random.Range(-0.2f, 0.2f), 0f, 0f);
+                    break;
+                default:
+                    a.localScale = new Vector3(1f, 1f - k * 0.5f, 1f);
+                    b.localScale = new Vector3(1f, 0.5f + k * 0.5f, 1f);
+                    break;
+            }
+            float w = 1f - k;
+            foreach (var lr in lines) if (lr != null) lr.widthMultiplier = Mathf.Max(0.01f, w) * BaseWidth(lr);
+        }
+
+        float BaseWidth(LineRenderer lr)
+        {
+            float bw;
+            if (!baseWidths.TryGetValue(lr, out bw)) { bw = lr.widthMultiplier; baseWidths[lr] = bw; }
+            return bw;
+        }
+
+        readonly System.Collections.Generic.Dictionary<LineRenderer, float> baseWidths = new System.Collections.Generic.Dictionary<LineRenderer, float>();
+    }
+}
