@@ -144,7 +144,15 @@ namespace MJArena
                 for (int i = 0; i < shape.Length; i++) spikes[i] = shape[i] + new Vector3(2.2f, 0f, 0f);
             }
             else for (int i = 0; i < spikes.Length; i++) spikes[i] = new Vector3(2.2f + i * 0.3f, i % 2 == 1 ? 0.7f : 0f, 0f);
-            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(t.hazard, 2.6f), 0.08f, false, spikes, 6);
+            if (Cosmetics.IsSpartan(CosmeticSlot.Obstacles, Cosmetics.Mine[CosmeticSlot.Obstacles]))
+            {
+                // the same little spear-holding soldiers the SPARTAN track uses
+                var row = new GameObject("Soldiers").transform;
+                row.SetParent(go.transform, false);
+                row.localPosition = new Vector3(2.2f, 0f, 0f);
+                LevelGenerator.DrawSoldiers(row, 4, 0.6f, 0.7f, 1f, 0.08f, 2.6f);
+            }
+            else NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(t.hazard, 2.6f), 0.08f, false, spikes, 6);
             NeonDraw.Fill(go.transform, "BlockFill", new Vector2(5.6f, 0.9f), new Vector2(1.2f, 0.5f), t.fill, 4);
             NeonDraw.Line(go.transform, "Block", NeonDraw.Hdr(t.moving, 1.8f), 0.08f, true, NeonDraw.RectPoints(new Vector2(5.6f, 0.9f), new Vector2(1.2f, 0.5f)), 5);
             NeonDraw.Line(go.transform, "Pad", NeonDraw.Hdr(t.pad, 2.4f), 0.08f, false, new[] { new Vector3(-1.6f, 0.05f), new Vector3(-0.8f, 0.05f) }, 6);

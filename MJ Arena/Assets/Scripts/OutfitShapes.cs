@@ -117,6 +117,34 @@ namespace MJArena
         static readonly float[] MageCone = { -0.22f, 0.12f, -0.12f, 0.55f, -0.38f, 0.86f, -0.02f, 0.62f, 0.22f, 0.12f };
         static readonly float[] MageBoot = { -0.06f, -0.035f, 0.18f, -0.035f, 0.26f, 0.05f, 0.21f, 0.1f, 0.17f, 0.06f, 0.05f, 0.07f, 0.05f, 0.17f, -0.06f, 0.17f };
 
+        // ---------- SPARTAN: red with a bright gold edge, bronze, white-hot gold glints ----------
+
+        /// <summary>The points collected in `dm`, drawn as a wide body in `body` with a thin gold edge on it.</summary>
+        static void GoldStroke(StrokeList s, Color body, int layer, bool loop, float width = 0.1f)
+        {
+            s.Begin(body, width, layer, loop);
+            for (int i = 0; i < dm.Count; i++) s.Add(dm[i]);
+            s.End();
+            s.Begin(Cosmetics.SpartaGold, width * 0.3f, layer, loop);
+            for (int i = 0; i < dm.Count; i++) s.Add(dm[i]);
+            s.End();
+            dm.Clear();
+        }
+
+        static readonly Color Slit = new Color(0.04f, 0.02f, 0.02f);
+
+        /// <summary>A round aspis: red disc, gold rim, gold lambda.</summary>
+        public static void Aspis(StrokeList s, Vector2 c, float r, int layer)
+        {
+            s.Begin(Cosmetics.SpartaRed, r, layer, true);   // a ring as wide as half the radius fills the disc
+            for (int i = 0; i < 14; i++) { float a = i * Mathf.PI * 2f / 14f; s.Add(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * 0.5f); }
+            s.End();
+            Circle(s, c, r, Cosmetics.SpartaGold, r * 0.18f, layer, 16);
+            s.Begin(Cosmetics.SpartaGold, r * 0.14f, layer);
+            s.Add(c + new Vector2(-r * 0.45f, -r * 0.45f)); s.Add(c + new Vector2(0f, r * 0.5f)); s.Add(c + new Vector2(r * 0.45f, -r * 0.45f));
+            s.End();
+        }
+
         /// <summary>The robe hides the legs (StickmanVisual.HideLegs).</summary>
         public static bool HidesLegs(Look look) { return Cosmetics.IsDarkMage(CosmeticSlot.Top, look[CosmeticSlot.Top]); }
 
@@ -156,6 +184,28 @@ namespace MJArena
                 // the big mage hat: wide brim, tall cone with a bent tip
                 DarkPoly(s, f, 2, false, MageBrim, 0.1f);
                 DarkPoly(s, f, 2, false, MageCone);
+                return;
+            }
+            if (Cosmetics.IsSpartan(CosmeticSlot.Head, style))
+            {
+                // Corinthian helmet: bronze dome down to the cheek guards, a T-shaped opening
+                dm.Add(f.P(-0.21f, -0.2f));
+                for (int i = 0; i <= 10; i++) { float a = Mathf.Lerp(195f, 15f, i / 10f) * Mathf.Deg2Rad; dm.Add(f.P(Mathf.Cos(a) * (r + 0.045f), Mathf.Sin(a) * (r + 0.045f))); }
+                dm.Add(f.P(0.23f, -0.02f)); dm.Add(f.P(0.2f, -0.22f));
+                GoldStroke(s, Cosmetics.Bronze, 2, false, 0.09f);
+                Seg(s, Slit, 0.05f, 2, f.P(0.02f, 0.04f), f.P(0.24f, 0.04f));
+                Seg(s, Slit, 0.05f, 2, f.P(0.13f, 0.04f), f.P(0.13f, -0.2f));
+                // a tall crest of red horsehair: strands from front to back, rippling in a wave
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = Mathf.Lerp(100f, 175f, i / 5f) * Mathf.Deg2Rad;
+                    float wave = animate ? Mathf.Sin(time * 9f - i * 0.9f) * 0.05f : 0f;
+                    Vector2 b = f.P(Mathf.Cos(a) * (r + 0.05f), Mathf.Sin(a) * (r + 0.05f));
+                    dm.Add(b);
+                    dm.Add(b + f.y * (0.16f + wave) + f.x * (-0.05f - i * 0.02f));
+                    dm.Add(b + f.y * (0.12f - wave) + f.x * (-0.18f - i * 0.03f));
+                    GoldStroke(s, Cosmetics.SpartaRed, 2, false, 0.06f);
+                }
                 return;
             }
             switch (style)
@@ -268,6 +318,28 @@ namespace MJArena
                 }
                 return;
             }
+            if (Cosmetics.IsSpartan(CosmeticSlot.Top, style))
+            {
+                // red cloak from the shoulders, flapping behind (faster than a cape)
+                float f1 = animate ? Mathf.Sin(time * 13f) * 0.06f : 0f, f2 = animate ? Mathf.Sin(time * 13f + 1.1f) * 0.1f : 0f;
+                dm.Add(f.P(0f, L * 0.96f)); dm.Add(f.P(-0.3f, L * 0.62f + f1)); dm.Add(f.P(-0.6f, 0.05f + f2)); dm.Add(f.P(-0.2f, -0.1f)); dm.Add(f.P(-0.07f, L * 0.55f));
+                GoldStroke(s, Cosmetics.SpartaRed, -2, false, 0.08f);
+                // bronze muscle cuirass: outline, chest curve, abs line
+                dm.Add(f.P(-hw, 0.04f)); dm.Add(f.P(hw * 1.15f, 0.04f)); dm.Add(f.P(hw * 1.25f, L * 0.94f)); dm.Add(f.P(-hw * 1.1f, L * 0.94f));
+                GoldStroke(s, Cosmetics.Bronze, 0, true, 0.08f);
+                s.Begin(Cosmetics.SpartaGold, 0.03f, 0); s.Add(f.P(-hw * 0.6f, L * 0.62f)); s.Add(f.P(0.02f, L * 0.55f)); s.Add(f.P(hw * 1.1f, L * 0.66f)); s.End();
+                Seg(s, Cosmetics.SpartaGold, 0.025f, 0, f.P(0.03f, L * 0.48f), f.P(0.03f, 0.1f));
+                // a gold shimmer sweeping over the armour every 2 s
+                float sweep = animate ? Mathf.Repeat(time, 2f) / 0.5f : 2f;
+                if (sweep < 1f) Seg(s, Cosmetics.HotGold, 0.04f, 0, f.P(Mathf.Lerp(-hw, hw * 1.2f, sweep), 0.06f), f.P(Mathf.Lerp(-hw, hw * 1.2f, sweep) + 0.05f, L * 0.9f));
+                // pteruges: leather strips at the hips, swinging with the steps
+                for (int i = 0; i < 6; i++)
+                {
+                    float x = Mathf.Lerp(-hw, hw * 1.1f, i / 5f), swing = animate ? Mathf.Sin(time * 14f + i * 1.3f) * 0.04f : 0f;
+                    Seg(s, Cosmetics.Bronze, 0.045f, 1, f.P(x, 0.03f), f.P(x + swing, -0.25f));
+                }
+                return;
+            }
             switch (style)
             {
                 case 1:   // T-SHIRT
@@ -357,6 +429,18 @@ namespace MJArena
         static void Pants(StrokeList s, int style, StickPose p)
         {
             if (style == 0 || Cosmetics.IsDarkMage(CosmeticSlot.Pants, style)) return;   // the Dark Mage robe covers the legs
+            if (Cosmetics.IsSpartan(CosmeticSlot.Pants, style))
+            {
+                // bare legs, bronze greaves on the shins
+                for (int k = 0; k < 2; k++)
+                {
+                    bool front = k == 1;
+                    Vector2 knee = front ? p.kneeF : p.kneeB, foot = front ? p.footF : p.footB;
+                    dm.Add(Vector2.Lerp(knee, foot, 0.2f)); dm.Add(Vector2.Lerp(knee, foot, 0.88f));
+                    GoldStroke(s, Cosmetics.Bronze, front ? 1 : -1, false, 0.12f);
+                }
+                return;
+            }
             Color c = Cosmetics.ColorOf(CosmeticSlot.Pants, style);
             var f = Upright(p.hip, p.neck - p.hip);
             switch (style)
@@ -432,6 +516,21 @@ namespace MJArena
         static void Gloves(StrokeList s, int style, StickPose p, bool animate)
         {
             if (style == 0) return;
+            if (Cosmetics.IsSpartan(CosmeticSlot.Gloves, style))
+            {
+                // the round aspis on the back arm
+                Aspis(s, Vector2.Lerp(p.elbowB, p.handB, 0.6f), 0.27f, -1);
+                // the spear in the front hand, kept roughly upright, a leaf-shaped gold tip
+                Vector2 fore = (p.handF - p.elbowF).sqrMagnitude > 1e-6f ? (p.handF - p.elbowF).normalized : Vector2.up;
+                Vector2 axis = Vector2.Lerp(Vector2.up, fore, 0.25f).normalized, side = new Vector2(-axis.y, axis.x);
+                Vector2 butt = p.handF - axis * 0.7f, tip = p.handF + axis * 1.0f;
+                Seg(s, Cosmetics.Bronze, 0.05f, 1, butt, tip);
+                s.Begin(Cosmetics.SpartaGold, 0.04f, 1, true);
+                s.Add(tip); s.Add(tip + axis * 0.08f + side * 0.06f); s.Add(tip + axis * 0.24f); s.Add(tip + axis * 0.08f - side * 0.06f);
+                s.End();
+                Seg(s, Cosmetics.HotGold, 0.03f, 1, tip + axis * 0.06f, tip + axis * 0.2f);   // the glowing edge of the blade
+                return;
+            }
             Glove(s, style, -1, p.elbowB, p.handB, animate);
             Glove(s, style, 1, p.elbowF, p.handF, animate);
         }
@@ -540,6 +639,14 @@ namespace MJArena
             var f = new Frame { o = foot, x = new Vector2(-down.y, down.x), y = -down };   // x = toes, y = up the shin
             const float w = 0.05f;
             if (Cosmetics.IsDarkMage(CosmeticSlot.Shoes, style)) { DarkPoly(s, f, layer, true, MageBoot, 0.07f); return; }   // pointed, curled mage boots
+            if (Cosmetics.IsSpartan(CosmeticSlot.Shoes, style))
+            {
+                // sandals: a sole and straps criss-crossing up to just below the knee
+                Seg(s, Cosmetics.Bronze, 0.05f, layer, f.P(-0.07f, -0.035f), f.P(0.17f, -0.035f));
+                for (int i = 0; i <= 6; i++) dm.Add(f.P(i % 2 == 0 ? -0.04f : 0.06f, -0.01f + i * 0.055f));
+                GoldStroke(s, Cosmetics.Bronze, layer, false, 0.04f);
+                return;
+            }
             switch (style)
             {
                 case 1: Poly(s, f, c, w, layer, true, Sneaker); break;
@@ -595,7 +702,7 @@ namespace MJArena
         public static void SetupTrail(TrailRenderer tr, int style, float alpha)
         {
             // DARK MAGE has no streak: StickmanOutfit sends dark flames up off the whole body instead
-            tr.enabled = style != 0 && !Cosmetics.IsDarkMage(CosmeticSlot.Trail, style);
+            tr.enabled = style != 0 && !Cosmetics.IsDarkMage(CosmeticSlot.Trail, style) && !Cosmetics.IsSpartan(CosmeticSlot.Trail, style);
             if (!tr.enabled) return;
             Color c = Cosmetics.ColorOf(CosmeticSlot.Trail, style);
             float w0 = 0.12f, w1 = 0f, time = 0.4f, glow = 2f;

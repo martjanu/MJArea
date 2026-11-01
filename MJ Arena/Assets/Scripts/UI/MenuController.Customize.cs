@@ -13,7 +13,7 @@ namespace MJArena.UI
         bool customEffects { get { return customTab == CustomTab.Effects; } }
         Button tabCharacter, tabEffects, tabTrack;
         Text goPreview;   // the countdown in your GO style (OBSTACLES tab)
-        Button darkMageSet;
+        Button darkMageSet, spartanSet;
         float goPreviewStart;
         readonly RectTransform[] customRowNodes = new RectTransform[CustomRows];
         readonly Text[] customTitles = new Text[CustomRows];
@@ -40,6 +40,12 @@ namespace MJArena.UI
             tabTrack = NeonUI.Button(card, "OBSTACLES", ButtonStyle.Ghost, 13, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(274, -10), new Vector2(124, 36));
             tabTrack.onClick.AddListener(() => SetCustomTab(CustomTab.Track));
 
+            spartanSet = NeonUI.Button(s, "SPARTAN SET", ButtonStyle.Secondary, 14, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-228, -22), new Vector2(180, 40));
+            spartanSet.onClick.AddListener(() =>
+            {
+                Cosmetics.Wear(Cosmetics.SecretSet.Spartan);
+                SetCustomTab(customTab);
+            });
             darkMageSet = NeonUI.Button(s, "DARK MAGE SET", ButtonStyle.Secondary, 14, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-20, -22), new Vector2(200, 40));
             darkMageSet.onClick.AddListener(() =>
             {
@@ -75,6 +81,9 @@ namespace MJArena.UI
         {
             stage = CustomizeStage.Begin(game.cameraFollow);
             NeonUI.SetShown(darkMageSet, Cosmetics.DarkMageUnlocked);   // a secret until the code is used
+            NeonUI.SetShown(spartanSet, Cosmetics.SpartanUnlocked);
+            // with only Spartan unlocked, it takes the Dark Mage button's place
+            ((RectTransform)spartanSet.transform).anchoredPosition = new Vector2(Cosmetics.DarkMageUnlocked ? -228 : -20, -22);
             SetCustomTab(CustomTab.Character);
         }
 
@@ -91,6 +100,7 @@ namespace MJArena.UI
             NeonUI.SetToggle(tabEffects, effects);
             NeonUI.SetToggle(tabTrack, tab == CustomTab.Track);
             NeonUI.SetShown(goPreview, tab == CustomTab.Track);
+            if (tab != CustomTab.Track && goShield != null) NeonUI.SetShown(goShield, false);
             goPreviewStart = Time.unscaledTime;
             if (stage != null)
             {
@@ -125,8 +135,7 @@ namespace MJArena.UI
             var slots = CustomSlots;
             if (row >= slots.Length) return;
             var slot = slots[row];
-            int n = Cosmetics.StyleCount(slot);
-            Cosmetics.SetMine(slot, (Cosmetics.Mine[slot] + dir + n) % n);
+            Cosmetics.SetMine(slot, Cosmetics.NextStyle(slot, Cosmetics.Mine[slot], dir));   // locked secret sets are skipped
             RefreshCustomRow(row);
             if (stage != null && customEffects) stage.Demo(slot);   // show the effect in its new style
             if (stage != null && customTab == CustomTab.Track) stage.RefreshTrack();
@@ -143,6 +152,7 @@ namespace MJArena.UI
             goPreview.text = n > 0 ? n.ToString() : (style == 8 ? "BOOM!" : (style == 3 ? "GO! GO!" : "GO!"));
             float age = n > 0 ? t - (3 - n) : t - 3f;
             StyleCountText(goPreview, style, n, age, new Vector2(230, -110));
+            PlaceGoShield(goPreview, age, n > 0 && Cosmetics.IsSpartan(CosmeticSlot.Go, style));
             goPreview.fontSize = n > 0 ? 64 : 54;
         }
     }

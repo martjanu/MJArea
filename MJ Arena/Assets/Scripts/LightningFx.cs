@@ -37,6 +37,14 @@ namespace MJArena
             fx.style = style;
             fx.color = style == 0 ? BoltColor : Cosmetics.ColorOf(CosmeticSlot.Lightning, style);
             if (style == 6) fx.color = Rainbow[Random.Range(0, Rainbow.Length)];
+            if (Cosmetics.IsSpartan(CosmeticSlot.Lightning, style))
+            {
+                // SPARTAN: a flaming spear falls next to the target and stays stuck for the stun
+                Destroy(go);
+                FallingSpear.Drop(at + new Vector3(0.6f, -0.95f, 0f), 1f);
+                AudioManager.Play(Sfx.SpImpact, 0.8f);
+                return;
+            }
             bool dark = Cosmetics.IsDarkMage(CosmeticSlot.Lightning, style);
             fx.life = style == 7 || style == 8 ? DropLife : (dark ? SpiralLife : Life);
             if (style == 7 || style == 8) fx.MakeDrop();

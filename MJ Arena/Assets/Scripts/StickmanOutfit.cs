@@ -74,6 +74,7 @@ namespace MJArena
             DrawStrokes();
             UpdateTrail(show);
             UpdateDarkFlames(show && Cosmetics.IsDarkMage(CosmeticSlot.Trail, look[CosmeticSlot.Trail]));
+            UpdateSpears(show && Cosmetics.IsSpartan(CosmeticSlot.Trail, look[CosmeticSlot.Trail]));
         }
 
         // ---------- DARK MAGE trail: black flames with a blue rim rising off the whole body (a particle system) ----------
@@ -87,6 +88,24 @@ namespace MJArena
             var emission = darkFire.emission;
             emission.enabled = on;
             if (on && !darkFire.isPlaying) darkFire.Play();
+        }
+
+        // ---------- SPARTAN trail: flaming spears flying back from chest height ----------
+
+        ParticleSystem spears;
+
+        void UpdateSpears(bool on)
+        {
+            if (!on && spears == null) return;
+            if (spears == null)
+            {
+                spears = Particles.SpartanSpears(root, new Vector3(-0.2f, 0.25f, 0f), 16 + (visual != null ? visual.SortingOffset : 0));
+                var main = spears.main;
+                main.startColor = new Color(1f, 1f, 1f, visual != null ? visual.alpha : 1f);
+            }
+            var em = spears.emission;
+            em.enabled = on;
+            if (on && !spears.isPlaying) spears.Play();
         }
 
         ParticleSystem MakeDarkFire()

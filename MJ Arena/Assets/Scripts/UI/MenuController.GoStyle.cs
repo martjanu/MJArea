@@ -7,6 +7,7 @@ namespace MJArena.UI
     public partial class MenuController
     {
         Text goFlash;
+        UIShieldWall goShield;   // SPARTAN: the shield behind the number
         float goFlashAt = -10f;
         bool wasCounting;
         string lastCountText = "";
@@ -26,6 +27,27 @@ namespace MJArena.UI
             NeonUI.GlowText(goFlash, NeonUI.Cyan);
             goFlash.raycastTarget = false;
             goFlash.gameObject.SetActive(false);
+            var sh = NeonUI.Node("GoShield", root);
+            NeonUI.Place(sh, NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(150, 150));
+            sh.gameObject.AddComponent<CanvasRenderer>();
+            goShield = sh.gameObject.AddComponent<UIShieldWall>();
+            goShield.raycastTarget = false;
+            goShield.bob = false;
+            goShield.lambda = false;   // the number is hammered onto it instead
+            sh.gameObject.SetActive(false);
+        }
+
+        /// <summary>SPARTAN GO: the shield behind a countdown number, dropping in when the number changes.</summary>
+        void PlaceGoShield(Text number, float age, bool on)
+        {
+            NeonUI.SetShown(goShield, on);
+            if (!on) return;
+            var rt = goShield.rectTransform;
+            if (rt.parent != number.rectTransform.parent) rt.SetParent(number.rectTransform.parent, false);
+            rt.anchorMin = number.rectTransform.anchorMin; rt.anchorMax = number.rectTransform.anchorMax;   // placed the same way as the number
+            rt.SetSiblingIndex(Mathf.Max(0, number.rectTransform.GetSiblingIndex() - 1));
+            float drop = Mathf.Max(0f, 0.12f - age) / 0.12f;
+            rt.anchoredPosition = number.rectTransform.anchoredPosition - new Vector2(0f, 4f) + new Vector2(0f, drop * 140f);
         }
 
         /// <summary>Styles whichever countdown is on screen and shows "GO!" the moment it ends.</summary>
@@ -43,7 +65,9 @@ namespace MJArena.UI
                 int n;
                 int.TryParse(number.text, out n);
                 StyleCountText(number, style, n, Time.unscaledTime - countChangedAt, Vector2.zero);
+                PlaceGoShield(number, Time.unscaledTime - countChangedAt, Cosmetics.IsSpartan(CosmeticSlot.Go, style));
             }
+            else if (current != ScreenId.Customize) NeonUI.SetShown(goShield, false);
             else if (wasCounting && (current == ScreenId.Practice || current == ScreenId.Match))
             {
                 goFlashAt = Time.unscaledTime;
@@ -103,6 +127,10 @@ namespace MJArena.UI
                     c = new Color(1f, 0.25f, 0.2f);
                     offset = Random.insideUnitCircle * (n == 0 ? 10f : (4 - n) * 2.5f);
                     break;
+                case 11:  // SPARTAN: the number glows gold, hammered onto the shield
+                    c = new Color(1f, 0.85f, 0.4f);
+                    scale = Vector3.one * (age < 0.12f ? 1.15f : 1f);
+                    break;
                 case 10:  // DARK MAGE: flaming runes - light blue, flickering, rising a little
                     c = Random.value < 0.15f ? new Color(0.55f, 0.45f, 1f) : Cosmetics.DarkLight;
                     offset = new Vector2(Random.Range(-1.5f, 1.5f), Mathf.Min(age, 0.6f) * 14f);
@@ -133,6 +161,15 @@ namespace MJArena.UI
                     p.z = 0f;
                     Explosion.Spawn(p, Rainbow[i % Rainbow.Length], 2f, 0.6f);
                 }
+            else if (style == 11)
+            {
+                // the shield shatters into gold shards with a flash
+                Vector3 p = cam.ViewportToWorldPoint(new Vector3(0.5f, 0.55f, 10f));
+                p.z = 0f;
+                Explosion.Spawn(p, Cosmetics.HotGold, 3f, 0.4f);
+                Particles.GoldShards(p);
+                AudioManager.Play(Sfx.SpShatter, 0.9f);
+            }
             else if (style == 10)
                 for (int i = 0; i < 6; i++)
                 {

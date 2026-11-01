@@ -21,6 +21,21 @@ namespace MJArena
             System.Func<Color, Color> C = col => tint ?? col;
             System.Action<string, Color, float, bool, Vector3[]> L = (n, col, w, loop, pts) => NeonDraw.Line(body, n, NeonDraw.Hdr(col, 2.2f), w, loop, pts, 13);
             System.Action<Vector2, Vector2, Color> F = (c, s, col) => NeonDraw.Fill(body, "Fill", c, s, new Color(col.r, col.g, col.b, 0.5f), 12);
+            if (Cosmetics.IsSpartan(CosmeticSlot.Soap, style))
+            {
+                // a dropped shield lying on its back, slowly rocking
+                var rock = new GameObject("Rock").transform;
+                rock.SetParent(body, false);
+                rock.gameObject.AddComponent<Rocker>();
+                Color red = tint ?? Cosmetics.SpartaRed, gold = tint ?? Cosmetics.SpartaGold;
+                var disc = NeonDraw.CirclePoints(Vector2.zero, 1f, 16);
+                var rim = NeonDraw.CirclePoints(Vector2.zero, 1f, 18);
+                for (int i = 0; i < disc.Length; i++) disc[i] = new Vector3(disc[i].x * 0.18f, 0.09f + disc[i].y * 0.04f, 0f);
+                for (int i = 0; i < rim.Length; i++) rim[i] = new Vector3(rim[i].x * 0.36f, 0.09f + rim[i].y * 0.08f, 0f);
+                NeonDraw.Line(rock, "Disc", NeonDraw.Hdr(red, 1.8f), 0.12f, true, disc, 12);
+                NeonDraw.Line(rock, "Rim", NeonDraw.Hdr(gold, 2.4f), 0.05f, true, rim, 13);
+                return;
+            }
             if (Cosmetics.IsDarkMage(CosmeticSlot.Soap, style))
             {
                 // an open spell book, its pages flipping fast
@@ -112,6 +127,7 @@ namespace MJArena
             switch (style)
             {
                 case 10: return StickmanVisual.FrozenPose.Lotus;     // DARK MAGE: levitating
+                case 11: return StickmanVisual.FrozenPose.Crouch;    // SPARTAN: behind the raised shield
                 case 1: return StickmanVisual.FrozenPose.Typing;     // HOT DESK
                 case 7: return StickmanVisual.FrozenPose.Sleeping;   // SLEEPING
                 case 8: return StickmanVisual.FrozenPose.Hero;       // STATUE
@@ -132,6 +148,19 @@ namespace MJArena
             prop.color = c;
             System.Action<string, Color, float, bool, Vector3[]> L = (n, col, w, loop, pts) => NeonDraw.Line(t, n, NeonDraw.Hdr(col, 2f, alpha), w, loop, pts, lineOrder);
             System.Func<Vector2, Vector2, Color, float, SpriteRenderer> F = (cen, size, col, a) => NeonDraw.Fill(t, "Fill", cen, size, new Color(col.r, col.g, col.b, a * alpha), fillOrder);
+            if (Cosmetics.IsSpartan(CosmeticSlot.Freeze, style))
+            {
+                // crouched behind a raised aspis while arrows rain down and stick in it and the ground
+                Vector2 sc = new Vector2(0.3f, 0.25f);
+                L("Disc", Cosmetics.SpartaRed, 0.5f, true, NeonDraw.CirclePoints(sc, 0.25f, 16));
+                L("Rim", Cosmetics.SpartaGold, 0.08f, true, NeonDraw.CirclePoints(sc, 0.5f, 20));
+                L("Lambda", Cosmetics.SpartaGold, 0.07f, false, new[] { new Vector3(sc.x - 0.22f, sc.y - 0.2f), new Vector3(sc.x, sc.y + 0.25f), new Vector3(sc.x + 0.22f, sc.y - 0.2f) });
+                prop.color = Cosmetics.SpartaGold;
+                prop.arrows = true;
+                prop.lineOrder = lineOrder;
+                prop.alpha = alpha;
+                return prop;
+            }
             if (Cosmetics.IsDarkMage(CosmeticSlot.Freeze, style))
             {
                 // levitating over a glowing rune circle
@@ -240,7 +269,39 @@ namespace MJArena
         public int style;
         public Color color;
         public SpriteRenderer flicker;
-        public bool wobble, bob, pulse, spells;
+        public bool wobble, bob, pulse, spells, arrows;
+
+        // SPARTAN: arrows falling diagonally; they stop where they hit (the shield or the ground) and stick
+        readonly System.Collections.Generic.List<Transform> arrowList = new System.Collections.Generic.List<Transform>();
+        readonly System.Collections.Generic.List<float> arrowStop = new System.Collections.Generic.List<float>();
+        float nextArrow;
+        static readonly Vector3 ArrowDir = new Vector3(0.45f, -1f, 0f);
+
+        void UpdateArrows()
+        {
+            if (age >= nextArrow && age < 3f)
+            {
+                nextArrow = age + 0.09f;
+                var t = new GameObject("Arrow").transform;
+                t.SetParent(transform, false);
+                float x = Random.Range(-1.6f, 1.4f);
+                t.localPosition = new Vector3(x - 2.2f, 4.5f, 0f);
+                // where it stops: on the shield (over it) or in the ground
+                bool onShield = x > -0.4f && x < 0.9f;
+                arrowList.Add(t);
+                arrowStop.Add(onShield ? 0.55f : -0.9f);
+                var d = ArrowDir.normalized;
+                NeonDraw.Line(t, "Shaft", NeonDraw.Hdr(Cosmetics.SpartaGold, 2f, alpha), 0.03f, false, new[] { -d * 0.45f, Vector3.zero }, lineOrder + 1);
+                NeonDraw.Line(t, "Fletch", NeonDraw.Hdr(Cosmetics.SpartaRed, 2f, alpha), 0.05f, false, new[] { -d * 0.45f, -d * 0.35f }, lineOrder + 1);
+            }
+            for (int i = 0; i < arrowList.Count; i++)
+            {
+                var t = arrowList[i];
+                if (t == null || t.localPosition.y <= arrowStop[i]) continue;
+                t.localPosition += ArrowDir.normalized * Time.deltaTime * 14f;
+                if (t.localPosition.y <= arrowStop[i]) Particles.Burst(t.position, Cosmetics.HotGold, 3, 2f, 0.1f, 0.25f, Particles.Tex.Spark);   // thunk
+            }
+        }
         public int lineOrder;
         public float alpha = 1f;
 
@@ -318,6 +379,7 @@ namespace MJArena
             if (wobble) transform.localScale = new Vector3(1f + Mathf.Sin(age * 9f) * 0.05f, 1f - Mathf.Sin(age * 9f) * 0.05f, 1f);
             if (pulse) transform.localScale = new Vector3(1f + Mathf.Sin(age * 4f) * 0.06f, 1f, 1f);
             if (spells) UpdateSpells();
+            if (arrows) UpdateArrows();
             if (flicker != null)
             {
                 var c = flicker.color;
@@ -349,6 +411,18 @@ namespace MJArena
         {
             Color c = Cosmetics.ColorOf(CosmeticSlot.Teleport, style);
             if (Cosmetics.IsDarkMage(CosmeticSlot.Teleport, style)) AudioManager.Play(Sfx.DmTeleport, 0.8f);
+            if (Cosmetics.IsSpartan(CosmeticSlot.Teleport, style))
+            {
+                // vanish in a gold streak upwards; a gold spear drops where you appear
+                var streak = new GameObject("Streak");
+                var lr = NeonDraw.Line(streak.transform, "Streak", NeonDraw.Hdr(Cosmetics.SpartaGold, 3f), 0.5f, false, new[] { from + new Vector3(0f, -0.8f), from + new Vector3(0f, 12f) }, 30);
+                lr.useWorldSpace = true;
+                Destroy(streak, 0.25f);
+                Particles.Burst(from, Cosmetics.HotGold, 16, 4f, 0.2f, 0.5f, Particles.Tex.Spark, -0.5f);
+                FallingSpear.Drop(to + new Vector3(0.3f, -0.95f, 0f), 0.5f);
+                AudioManager.Play(Sfx.SpWhoosh, 0.8f);
+                return;
+            }
             if (style == 0)
             {
                 Explosion.Spawn(from, c, 1.6f, 0.4f);
@@ -560,5 +634,71 @@ namespace MJArena
             // squash it across the spine: right page, edge-on, left page, and back
             page.localScale = new Vector3(Mathf.Cos(t * 9f), 1f, 1f);
         }
+    }
+    /// <summary>
+    /// SPARTAN: a flaming spear falls out of the sky and sticks into the ground (lightning, and where a teleport
+    /// lands): a gold flash, a ring, sparks; it stays a moment, then fades.
+    /// </summary>
+    public class FallingSpear : MonoBehaviour
+    {
+        const float Height = 14f, DropSeconds = 0.22f;
+        float age, stay;
+        Transform spear;
+        LineRenderer[] lines;
+        bool landed;
+
+        /// <summary>`ground` = where the tip goes in; `stay` = seconds it stays stuck.</summary>
+        public static void Drop(Vector3 ground, float stay)
+        {
+            var go = new GameObject("FallingSpear");
+            go.transform.position = ground;
+            var f = go.AddComponent<FallingSpear>();
+            f.stay = stay;
+            f.spear = new GameObject("Spear").transform;
+            f.spear.SetParent(go.transform, false);
+            f.spear.localRotation = Quaternion.Euler(0f, 0f, -12f);   // leaning a little, as if thrown
+            NeonDraw.Line(f.spear, "Shaft", NeonDraw.Hdr(Cosmetics.Bronze, 2f), 0.07f, false, new[] { new Vector3(0f, 0.25f), new Vector3(0f, 2.4f) }, 30);
+            NeonDraw.Line(f.spear, "Tip", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.6f), 0.06f, true, new[] { new Vector3(0f, 0f), new Vector3(0.1f, 0.18f), new Vector3(0f, 0.36f), new Vector3(-0.1f, 0.18f) }, 31);
+            var fire = Particles.Motes(f.spear, new Vector3(0f, 0.3f, 0f), 40f, 0.08f, new Color(1f, 0.5f, 0.15f), 31);   // the tip burns
+            var fm = fire.main;
+            fm.gravityModifier = -0.4f;
+            f.spear.localPosition = new Vector3(0f, Height, 0f);
+            f.lines = go.GetComponentsInChildren<LineRenderer>();
+        }
+
+        void Update()
+        {
+            age += Time.deltaTime;
+            float t = Mathf.Clamp01(age / DropSeconds);
+            spear.localPosition = new Vector3(0f, Height * (1f - t * t) - 0.25f * t, 0f);   // the tip ends a little in the ground
+            if (t >= 1f && !landed)
+            {
+                landed = true;
+                Explosion.Spawn(transform.position, Cosmetics.SpartaGold, 1.8f, 0.35f);
+                Particles.Burst(transform.position, Cosmetics.HotGold, 14, 5f, 0.18f, 0.5f, Particles.Tex.Spark, 0.8f);
+                Particles.Burst(transform.position, new Color(0.6f, 0.45f, 0.3f, 0.6f), 8, 2f, 0.7f, 0.7f, Particles.Tex.Smoke, 0f, 29);   // dust
+            }
+            float fadeStart = DropSeconds + stay;
+            if (age > fadeStart)
+            {
+                float k = Mathf.Clamp01((age - fadeStart) / 0.3f);
+                foreach (var lr in lines) if (lr != null) lr.widthMultiplier = Mathf.Max(0.001f, (1f - k) * (lr.name == "Shaft" ? 0.07f : 0.06f));
+                if (k >= 1f) Destroy(gameObject);
+            }
+        }
+    }
+
+    /// <summary>SPARTAN soap: the dropped shield slowly rocking on its back.</summary>
+    public class Rocker : MonoBehaviour
+    {
+        float t;
+        void Update() { t += Time.deltaTime; transform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 3f) * 6f); }
+    }
+
+    /// <summary>SPARTAN boxes: a little shield spinning on its vertical axis.</summary>
+    public class SpinY : MonoBehaviour
+    {
+        float t;
+        void Update() { t += Time.deltaTime; transform.localScale = new Vector3(Mathf.Cos(t * 2.2f), 1f, 1f); }
     }
 }

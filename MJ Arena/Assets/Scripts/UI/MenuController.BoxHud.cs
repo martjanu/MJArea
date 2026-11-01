@@ -18,6 +18,9 @@ namespace MJArena.UI
         int shownEffectTenths = -1;
         const float ToastSeconds = 2.4f, FogMeters = 8f;
         static readonly Color FogColor = new Color(0.13f, 0.13f, 0.19f, 0.985f);   // grey-blue smoke, hides the track
+        static readonly Color DustColor = new Color(0.24f, 0.11f, 0.07f, 0.985f);  // SPARTAN: red-brown battle dust
+        Image fogRampImg, fogSolidImg;
+        UIShieldWall fogShields;
 
         void BuildBoxHud()
         {
@@ -33,8 +36,10 @@ namespace MJArena.UI
             rampTex.Apply();
             var rampSprite = Sprite.Create(rampTex, new Rect(0, 0, 64, 1), new Vector2(0.5f, 0.5f));
             var ramp = NeonUI.Img(fog, "Ramp", rampSprite, FogColor, false);
+            fogRampImg = ramp;
             fogRamp = ramp.rectTransform;
             var solid = NeonUI.Img(fog, "Solid", null, FogColor, false);
+            fogSolidImg = solid;
             fogSolid = solid.rectTransform;
             foreach (var rt in new[] { fogRamp, fogSolid })
             {
@@ -44,8 +49,16 @@ namespace MJArena.UI
             var flames = NeonUI.Node("Flames", fog);
             flames.anchorMin = new Vector2(0f, 0f); flames.anchorMax = new Vector2(0f, 1f); flames.pivot = new Vector2(1f, 0.5f);
             flames.offsetMin = new Vector2(0f, -NeonUI.Bleed); flames.offsetMax = new Vector2(0f, NeonUI.Bleed);
+            flames.gameObject.AddComponent<CanvasRenderer>();   // (code-made graphics need one, it is not always added for us)
             fogFlames = flames.gameObject.AddComponent<UIFlames>();
             fogFlames.raycastTarget = false;
+            var shields = NeonUI.Node("Shields", fog);
+            shields.anchorMin = new Vector2(0f, 0f); shields.anchorMax = new Vector2(0f, 1f); shields.pivot = new Vector2(0.5f, 0.5f);
+            shields.offsetMin = new Vector2(0f, -NeonUI.Bleed); shields.offsetMax = new Vector2(0f, NeonUI.Bleed);
+            shields.gameObject.AddComponent<CanvasRenderer>();
+            fogShields = shields.gameObject.AddComponent<UIShieldWall>();
+            fogShields.count = 9;   // close together, a wall
+            fogShields.raycastTarget = false;
             fog.gameObject.SetActive(false);
 
             effectLabel = NeonUI.Label(root, "", NeonUI.Display, 15, Color.white, TextAnchor.MiddleLeft,
@@ -175,6 +188,16 @@ namespace MJArena.UI
                 fogSolid.sizeDelta = new Vector2(Mathf.Max(0f, canvasRt.rect.width - x - rampW + NeonUI.Bleed), fogSolid.sizeDelta.y);
                 // DARK MAGE: dark flames along the fog's edge (where the solid smoke starts)
                 bool burning = Cosmetics.IsDarkMage(CosmeticSlot.Fog, Cosmetics.Mine[CosmeticSlot.Fog]);
+                bool sparta = Cosmetics.IsSpartan(CosmeticSlot.Fog, Cosmetics.Mine[CosmeticSlot.Fog]);
+                Color dust = sparta ? DustColor : FogColor;
+                if (fogSolidImg.color != dust) { fogSolidImg.color = dust; fogRampImg.color = dust; }
+                NeonUI.SetShown(fogShields, sparta);
+                if (sparta)
+                {
+                    var srt = fogShields.rectTransform;
+                    srt.anchoredPosition = new Vector2(x + rampW * 0.7f, 0f);
+                    srt.sizeDelta = new Vector2(70f, srt.sizeDelta.y);
+                }
                 NeonUI.SetShown(fogFlames, burning);
                 if (burning && fogFire == null)
                     fogFire = Particles.DarkFlames(null, Vector3.zero, 70f, new Vector3(0.6f, 16f, 0.01f), 2f, 0.6f, 40);

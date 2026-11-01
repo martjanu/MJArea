@@ -26,7 +26,28 @@ namespace MJArena.UI
         Text maxPlayersValue, runsValue;
         int createMaxPlayers = MatchState.MaxPlayers, createRuns = 3;
 
-        const string DarkMageUnlockedText = "DARK MAGE UNLOCKED!\nYour whole look is now Dark Mage - change it any time in CUSTOMIZE.";
+        /// <summary>Nickname fields take longer text, so secret codes fit (a real name is still cut to 10).</summary>
+        const int CodeFieldLength = 24;
+
+        /// <summary>A secret code typed as a nickname: unlocks its set, puts it on and says so. True if it was a code.</summary>
+        bool SecretCode(InputField field)
+        {
+            bool fresh;
+            var set = Cosmetics.TryCode(field.text, out fresh);
+            if (set == Cosmetics.SecretSet.None) return false;
+            if (set == Cosmetics.SecretSet.Spartan)
+            {
+                AudioManager.Play(Sfx.SpFanfare);
+                ShowPopup(fresh ? "THIS IS SPARTA!\nSpartan set unlocked" : "THIS IS SPARTA!\nThe Spartan set is on again");
+            }
+            else
+            {
+                AudioManager.Play(Sfx.DmRune);
+                ShowPopup(fresh ? "DARK MAGE UNLOCKED!\nYour whole look is now Dark Mage - change it any time in CUSTOMIZE."
+                                : "DARK MAGE\nThe Dark Mage set is on again");
+            }
+            return true;
+        }
 
         // =====================================================================
         // screens
@@ -41,7 +62,7 @@ namespace MJArena.UI
             NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-56, 0), new Vector2(340, 254));
             NeonUI.Label(card, "CHOOSE YOUR NICKNAME", NeonUI.Display, 18, NeonUI.TextColor, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -22), new Vector2(292, 26));
-            nickInput = NeonUI.Input(card, "Your name", MultiplayerGame.NickMaxLength, NeonUI.BodyBold, 20, TextAnchor.MiddleLeft,
+            nickInput = NeonUI.Input(card, "Your name", CodeFieldLength, NeonUI.BodyBold, 20, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -58), new Vector2(292, 52));
             NeonUI.Label(card, "Shown to other players", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -118), new Vector2(220, 18));
@@ -52,10 +73,9 @@ namespace MJArena.UI
             nickContinue.onClick.AddListener(() =>
             {
                 if (MultiplayerGame.CleanNick(nickInput.text).Length == 0) return;
-                bool darkMage = Cosmetics.TryUnlockDarkMage(nickInput.text);
+                if (SecretCode(nickInput)) { nickInput.text = ""; return; }   // a code is never a name: still pick one
                 MultiplayerGame.SaveNick(nickInput.text);
                 Show(ScreenId.Main);
-                if (darkMage) ShowPopup(DarkMageUnlockedText);
             });
             NeonUI.Label(card, "You can change it later in Settings.", NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -210), new Vector2(292, 18));
@@ -109,16 +129,14 @@ namespace MJArena.UI
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -20), new Vector2(200, 22));
             settingsSaved = NeonUI.Label(card, "SAVED", NeonUI.Display, 14, NeonUI.Cyan, TextAnchor.MiddleRight,
                 NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -20), new Vector2(120, 22));
-            settingsNick = NeonUI.Input(card, "Your name", MultiplayerGame.NickMaxLength, NeonUI.BodyBold, 20, TextAnchor.MiddleLeft,
+            settingsNick = NeonUI.Input(card, "Your name", CodeFieldLength, NeonUI.BodyBold, 20, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -50), new Vector2(222, 52));
             settingsSave = NeonUI.Button(card, "SAVE", ButtonStyle.Primary, 16,
                 NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -50), new Vector2(94, 52));
             settingsSave.onClick.AddListener(() =>
             {
                 if (MultiplayerGame.CleanNick(settingsNick.text).Length == 0) return;
-                bool darkMage = Cosmetics.TryUnlockDarkMage(settingsNick.text);   // the secret name: the whole set goes on
-                MultiplayerGame.SaveNick(settingsNick.text);
-                if (darkMage) ShowPopup(DarkMageUnlockedText);
+                if (!SecretCode(settingsNick)) MultiplayerGame.SaveNick(settingsNick.text);   // a code keeps your old name
                 settingsNick.text = MultiplayerGame.LocalNick;
                 savedUntil = Time.time + 2f;
             });

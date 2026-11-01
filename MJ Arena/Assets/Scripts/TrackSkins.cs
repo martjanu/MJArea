@@ -35,6 +35,7 @@ namespace MJArena
                 case 6: return T(C(0.2f, 0.6f, 1f), C(0.03f, 0.05f, 0.12f), C(0.2f, 1f, 1f), C(1f, 0.3f, 0.8f), C(0.5f, 0.4f, 1f), C(0.3f, 1f, 0.8f), C(1f, 0.4f, 1f), C(0.3f, 0.8f, 1f), C(0.6f, 0.9f, 1f), C(0.9f, 0.4f, 1f), C(0.3f, 1f, 0.6f));     // CYBER
                 case 7: return T(C(0.45f, 0.4f, 0.6f), C(0.03f, 0.03f, 0.05f), C(0.7f, 0.4f, 1f), C(0.6f, 0.6f, 0.8f), C(0.5f, 0.4f, 0.6f), C(0.6f, 0.5f, 1f), C(0.8f, 0.7f, 1f), C(0.5f, 0.6f, 0.9f), C(0.6f, 0.6f, 0.8f), C(0.6f, 0.4f, 0.9f), C(0.5f, 0.7f, 0.8f)); // SHADOW
                 case 8: return T(C(1f, 0.4f, 0.8f), C(0.06f, 0.04f, 0.12f), C(1f, 0.9f, 0.2f), C(0.3f, 1f, 0.9f), C(1f, 0.6f, 0.2f), C(0.4f, 1f, 0.4f), C(1f, 1f, 0.3f), C(0.3f, 0.9f, 1f), C(0.9f, 0.9f, 1f), C(1f, 0.4f, 1f), C(0.4f, 1f, 0.6f));      // RETRO
+                case 11: return T(C(1f, 0.79f, 0.29f), C(0.12f, 0.06f, 0.04f), C(1f, 0.85f, 0.4f), C(0.8f, 0.5f, 0.2f), C(0.84f, 0.15f, 0.18f), C(1f, 0.6f, 0.2f), C(1f, 0.95f, 0.72f), C(1f, 0.45f, 0.2f), C(1f, 0.8f, 0.6f), C(0.84f, 0.15f, 0.18f), C(1f, 0.79f, 0.29f)); // SPARTAN
                 case 10: return T(C(0.3f, 0.45f, 1f), C(0.03f, 0.04f, 0.1f), C(0.45f, 0.78f, 1f), C(0.55f, 0.4f, 1f), C(0.4f, 0.3f, 0.9f), C(0.35f, 0.6f, 1f), C(0.6f, 0.8f, 1f), C(0.4f, 0.7f, 1f), C(0.5f, 0.6f, 1f), C(0.6f, 0.4f, 1f), C(0.45f, 0.78f, 1f)); // DARK MAGE
                 case 9: return T(C(0.4f, 0.85f, 0.3f), C(0.04f, 0.07f, 0.03f), C(0.9f, 0.5f, 0.15f), C(0.7f, 0.5f, 0.25f), C(0.6f, 0.4f, 0.2f), C(0.6f, 1f, 0.3f), C(1f, 0.85f, 0.3f), C(0.4f, 1f, 0.6f), C(0.8f, 1f, 0.7f), C(0.5f, 0.8f, 0.4f), C(0.5f, 1f, 0.4f)); // JUNGLE
                 default: return null;
@@ -43,6 +44,9 @@ namespace MJArena
 
         /// <summary>DARK MAGE theme: spikes drawn as small dark flames (same size and place, so still fair).</summary>
         public static bool FlameSpikes { get; private set; }
+        /// <summary>SPARTAN theme: spikes drawn as rows of little soldiers with spears up (the tips where the spikes were);
+        /// saws as spinning shields.</summary>
+        public static bool SoldierSpikes { get; private set; }
 
         /// <summary>Paints the track in your OBSTACLES theme (called before a track is built).</summary>
         public static void ApplyTheme(LevelGenerator lv)
@@ -56,6 +60,7 @@ namespace MJArena
             lv.windColor = t.wind; lv.gravityColor = t.gravity; lv.doorButtonColor = t.door;
             lv.boxColor = Cosmetics.ColorOf(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes]);
             FlameSpikes = Cosmetics.IsDarkMage(CosmeticSlot.Obstacles, Cosmetics.Mine[CosmeticSlot.Obstacles]);
+            SoldierSpikes = Cosmetics.IsSpartan(CosmeticSlot.Obstacles, Cosmetics.Mine[CosmeticSlot.Obstacles]);
         }
 
         /// <summary>The colours a theme would use (for the customize preview).</summary>
@@ -77,6 +82,18 @@ namespace MJArena
             Color c = NeonDraw.Hdr(main, 2.4f);
             System.Action<string, Color, float, bool, Vector3[]> L = (n, col, width, loop, pts) => NeonDraw.Line(body, n, col, width, loop, pts, 9);
             Color gold = NeonDraw.Hdr(new Color(1f, 0.85f, 0.3f), 2.4f), white = NeonDraw.Hdr(Color.white, 2f);
+            if (Cosmetics.IsSpartan(CosmeticSlot.Boxes, style))
+            {
+                // a little gold shield with a lambda, spinning on its vertical axis, a small "?" glow
+                var spin = new GameObject("Spin").transform;
+                spin.SetParent(body, false);
+                spin.gameObject.AddComponent<SpinY>();
+                NeonDraw.Line(spin, "Disc", NeonDraw.Hdr(Cosmetics.SpartaRed, 1.8f), 0.36f, true, NeonDraw.CirclePoints(Vector2.zero, 0.18f, 16), 8);
+                NeonDraw.Line(spin, "Rim", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.6f), w * 1.2f, true, NeonDraw.CirclePoints(Vector2.zero, 0.38f, 20), 9);
+                NeonDraw.Line(spin, "Lambda", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.6f), w, false, new[] { new Vector3(-0.17f, -0.16f), new Vector3(0f, 0.2f), new Vector3(0.17f, -0.16f) }, 9);
+                NeonDraw.Line(body, "Q", NeonDraw.Hdr(Cosmetics.HotGold, 2f, 0.7f), w * 0.7f, false, new[] { new Vector3(-0.05f, 0.5f), new Vector3(0f, 0.55f), new Vector3(0.05f, 0.5f), new Vector3(0f, 0.45f), new Vector3(0f, 0.42f) }, 9);
+                return;
+            }
             if (Cosmetics.IsDarkMage(CosmeticSlot.Boxes, style))
             {
                 // a closed spell book with a glowing rune on the cover

@@ -93,7 +93,7 @@ namespace MJArena
         public bool Dancing { get; set; }
 
         /// <summary>How a frozen stickman holds still in some FREEZE styles (typing at a desk, asleep...).</summary>
-        public enum FrozenPose { None, Typing, Sleeping, Hero, Phone, Lotus }
+        public enum FrozenPose { None, Typing, Sleeping, Hero, Phone, Lotus, Crouch }
         public FrozenPose Frozen { get; set; }
 
         /// <summary>Legs not drawn (a robe down to the ground covers them).</summary>
@@ -195,7 +195,14 @@ namespace MJArena
         {
             Vector2 hip, neck;
             float tF, kF, tB, kB, aF, eF, aB, eB;
-            if (Frozen == FrozenPose.Lotus)
+            if (Frozen == FrozenPose.Crouch)
+            {
+                // crouched low, both arms up holding the shield overhead
+                hip = new Vector2(-0.05f, -0.5f); neck = new Vector2(0.12f, -0.02f);
+                tF = 1.5f; kF = 2.4f; tB = 0.6f; kB = 2.2f;
+                aF = 2.3f; eF = 0.3f; aB = 2.1f; eB = 0.4f;
+            }
+            else if (Frozen == FrozenPose.Lotus)
             {
                 // floating cross-legged, hands resting on the knees
                 float bob = Mathf.Sin(Time.time * 2.5f) * 0.06f;

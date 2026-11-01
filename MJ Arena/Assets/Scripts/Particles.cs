@@ -9,7 +9,7 @@ namespace MJArena
     /// </summary>
     public static class Particles
     {
-        public enum Tex { Spark, Smoke, Flame, Star, Square }
+        public enum Tex { Spark, Smoke, Flame, Star, Square, Spear }
 
         static Material[] materials;
 
@@ -18,7 +18,7 @@ namespace MJArena
 
         public static Material Mat(Tex t)
         {
-            if (materials == null) materials = new Material[5];
+            if (materials == null) materials = new Material[6];
             int i = (int)t;
             if (materials[i] != null) return materials[i];
             var shader = Shader.Find("Sprites/Default");
@@ -30,7 +30,7 @@ namespace MJArena
 
         static Texture2D MakeTexture(Tex t)
         {
-            int w = 32, h = t == Tex.Flame ? 48 : 32;
+            int w = t == Tex.Spear ? 64 : 32, h = t == Tex.Flame ? 48 : (t == Tex.Spear ? 16 : 32);
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
@@ -48,6 +48,22 @@ namespace MJArena
                         case Tex.Star:    // four thin rays and a dot
                             c.a = Mathf.Clamp01(Mathf.Max(Mathf.Max(0f, 1f - Mathf.Abs(u) * 9f) * (1f - Mathf.Abs(v)), Mathf.Max(0f, 1f - Mathf.Abs(v) * 9f) * (1f - Mathf.Abs(u))) + Mathf.Max(0f, 1f - d * 3f));
                             break;
+                        case Tex.Spear:   // a flying spear: gold shaft, the tip (left, it flies backwards) on fire
+                        {
+                            float fx = (x + 0.5f) / w, fy = Mathf.Abs(v);
+                            if (fx < 0.28f)
+                            {
+                                float fire = Mathf.Clamp01(1f - fy * (1.4f + (0.28f - fx) * 4f));
+                                c = Color.Lerp(new Color(1f, 0.25f, 0.1f), new Color(1f, 0.85f, 0.3f), fx / 0.28f);
+                                c.a = fire;
+                            }
+                            else
+                            {
+                                c = Color.Lerp(new Color(1f, 0.79f, 0.29f), new Color(0.8f, 0.5f, 0.2f), fx);
+                                c.a = Mathf.Clamp01((0.18f - fy) * 12f);
+                            }
+                            break;
+                        }
                         case Tex.Square:  // a little card / shard with soft edges
                             c.a = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) * 6f);
                             break;
@@ -221,6 +237,50 @@ namespace MJArena
             Shrink(ps, 0.3f);
             ps.Play();
             return ps;
+        }
+
+        // ---------- SPARTAN ----------
+
+        /// <summary>Small flaming spears left behind at chest height, flying backwards and fading (looping).</summary>
+        public static ParticleSystem SpartanSpears(Transform parent, Vector3 localPos, int order)
+        {
+            var ps = Create(parent, localPos, Tex.Spear, order, true);
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.6f);
+            main.startSpeed = 0f;
+            main.startSize3D = true;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(0.8f, 1f);
+            main.startSizeY = new ParticleSystem.MinMaxCurve(0.2f, 0.24f);
+            main.startSizeZ = 1f;
+            var em = ps.emission;
+            em.rateOverTime = 7f * Density;   // about one every 0.15 s
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(0.1f, 0.5f, 0.01f);   // about a torso's height
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.x = new ParticleSystem.MinMaxCurve(-3f, -2f);
+            vel.y = new ParticleSystem.MinMaxCurve(-0.1f, 0.1f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+            var col = ps.colorOverLifetime;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.6f, 0.5f), 0f), new GradientColorKey(new Color(1f, 0.85f, 0.4f), 0.5f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.8f, 0.5f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var noise = ps.noise;   // the flames flicker
+            noise.enabled = true;
+            noise.strength = 0.15f;
+            noise.frequency = 4f;
+            ps.Play();
+            return ps;
+        }
+
+        /// <summary>Gold shards flying off (a shield shattering).</summary>
+        public static void GoldShards(Vector3 at)
+        {
+            Burst(at, Cosmetics.SpartaGold, 20, 7f, 0.18f, 0.8f, Tex.Square, 1.2f);
+            Burst(at, Cosmetics.HotGold, 14, 5f, 0.2f, 0.5f, Tex.Spark);
         }
 
         /// <summary>Particles that circle a centre while they live (galaxy stars, the flame spiral).</summary>

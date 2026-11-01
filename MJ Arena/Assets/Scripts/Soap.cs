@@ -89,6 +89,11 @@ namespace MJArena
             if (Used || r == Owner || landedOn.Contains(r)) return false;
             Used = true;
             if (r.isLocalPlayer) LastSlipName = Cosmetics.StyleName(CosmeticSlot.Soap, Style);
+            if (Cosmetics.IsSpartan(CosmeticSlot.Soap, Style))
+            {
+                Particles.Burst(transform.position + Vector3.up * 0.15f, Cosmetics.HotGold, 12, 5f, 0.12f, 0.4f, Particles.Tex.Spark, 0.5f);   // metal on stone
+                AudioManager.Play(Sfx.SpScrape, r.isLocalPlayer ? 0.9f : 0.5f);
+            }
             if (Stepped != null) Stepped(Id);
             Pop();
             return true;

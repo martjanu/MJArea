@@ -49,6 +49,30 @@ namespace MJArena
             return pf;
         }
 
+        /// <summary>SPARTAN theme: a row of little soldiers holding spears up - each spear tip exactly where a spike tip
+        /// was (`dir` -1 = hanging from a ceiling: just the spears, points down).</summary>
+        void Soldiers(Transform parent, int count, float sw, float sh, float dir) { DrawSoldiers(parent, count, sw, sh, dir, lineWidth, hazardGlow); }
+
+        public static void DrawSoldiers(Transform parent, int count, float sw, float sh, float dir, float lineWidth, float hazardGlow)
+        {
+            Color gold = NeonDraw.Hdr(Cosmetics.SpartaGold, hazardGlow), red = NeonDraw.Hdr(Cosmetics.SpartaRed, 2f), bronze = NeonDraw.Hdr(Cosmetics.Bronze, 1.8f);
+            for (int i = 0; i < count; i++)
+            {
+                float cx = i * sw + sw * 0.5f;
+                // the spear: shaft and a gold leaf tip ending at the spike's point
+                NeonDraw.Line(parent, "Spear", bronze, lineWidth * 0.7f, false, new[] { new Vector3(cx, 0f), new Vector3(cx, dir * sh * 0.72f) }, 6);
+                NeonDraw.Line(parent, "Tip", gold, lineWidth * 0.8f, true,
+                    new[] { new Vector3(cx, dir * sh * 0.7f), new Vector3(cx + 0.07f, dir * sh * 0.82f), new Vector3(cx, dir * sh), new Vector3(cx - 0.07f, dir * sh * 0.82f) }, 6);
+                if (dir < 0f) continue;
+                // the soldier beside it: body, arm to the spear, helmet with a red crest
+                float sx = cx - 0.14f;
+                NeonDraw.Line(parent, "Soldier", bronze, lineWidth * 0.7f, false,
+                    new[] { new Vector3(sx - 0.06f, 0f), new Vector3(sx, 0.14f), new Vector3(sx + 0.06f, 0f), new Vector3(sx, 0.14f), new Vector3(sx, 0.3f), new Vector3(cx, 0.24f) }, 6);
+                NeonDraw.Line(parent, "Helmet", gold, lineWidth * 0.7f, true, NeonDraw.CirclePoints(new Vector2(sx, 0.36f), 0.06f, 8), 6);
+                NeonDraw.Line(parent, "Crest", red, lineWidth * 0.8f, false, new[] { new Vector3(sx + 0.05f, 0.42f), new Vector3(sx, 0.46f), new Vector3(sx - 0.07f, 0.42f) }, 6);
+            }
+        }
+
         GameObject MakeSpikes(float left, float top, int count)
         {
             const float sw = 0.6f, sh = 0.7f;
@@ -56,7 +80,8 @@ namespace MJArena
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(left, top, 0f);
 
-            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, sh, TrackSkins.FlameSpikes), 6);
+            if (TrackSkins.SoldierSpikes) Soldiers(go.transform, count, sw, sh, 1f);
+            else NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, sh, TrackSkins.FlameSpikes), 6);
 
             float w = count * sw;
             // DARK MAGE: the flame spikes really burn (looks only - the hit box is the same)
@@ -80,7 +105,8 @@ namespace MJArena
             var go = new GameObject("CeilingSpikes");
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(left, baseY, 0f);
-            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, -sh, TrackSkins.FlameSpikes), 6);
+            if (TrackSkins.SoldierSpikes) Soldiers(go.transform, count, sw, sh, -1f);
+            else NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, -sh, TrackSkins.FlameSpikes), 6);
             var col = go.AddComponent<BoxCollider2D>();
             col.isTrigger = true;
             col.size = new Vector2(Mathf.Max(0.2f, w - 0.25f), sh * 0.6f);
@@ -284,6 +310,13 @@ namespace MJArena
             NeonDraw.Line(blade.transform, "Teeth", c, lineWidth, true, pts, 6);
             NeonDraw.Line(blade.transform, "Hub", c, lineWidth, true, NeonDraw.CirclePoints(Vector2.zero, radius * 0.25f, 10), 6);
             blade.AddComponent<Spinner>().degreesPerSecond = -400f;
+            if (TrackSkins.SoldierSpikes)
+            {
+                // SPARTAN: a spinning round shield, its edge set with spear tips (the teeth above)
+                NeonDraw.Line(blade.transform, "Disc", NeonDraw.Hdr(Cosmetics.SpartaRed, 1.8f), radius * 0.7f, true, NeonDraw.CirclePoints(Vector2.zero, radius * 0.35f, 16), 5);
+                NeonDraw.Line(blade.transform, "Lambda", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.4f), lineWidth, false,
+                    new[] { new Vector3(-radius * 0.3f, -radius * 0.3f), new Vector3(0f, radius * 0.35f), new Vector3(radius * 0.3f, -radius * 0.3f) }, 6);
+            }
 
             var col = go.AddComponent<CircleCollider2D>();
             col.isTrigger = true;

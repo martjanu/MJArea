@@ -192,7 +192,8 @@ namespace MJArena
                 frozen = true; cracked = false;
                 frozenUntil = Time.time + EffectTotalSeconds;
                 effectUntil = frozenUntil;
-                Sound(Outfit != null && Cosmetics.IsDarkMage(CosmeticSlot.Freeze, Outfit.look[CosmeticSlot.Freeze]) ? Sfx.DmLevitate : Sfx.FxFreeze);
+                int fz = Outfit != null ? Outfit.look[CosmeticSlot.Freeze] : 0;
+                Sound(Cosmetics.IsDarkMage(CosmeticSlot.Freeze, fz) ? Sfx.DmLevitate : (Cosmetics.IsSpartan(CosmeticSlot.Freeze, fz) ? Sfx.SpArrows : Sfx.FxFreeze));
                 return;
             }
             float left = frozenUntil - Time.time;
@@ -288,7 +289,9 @@ namespace MJArena
             ShieldLayers = Mathf.Max(0, ShieldLayers - 1);
             shieldGraceUntil = Time.time + 0.5f;
             Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
-            if (isLocalPlayer) AudioManager.Play(Cosmetics.IsDarkMage(CosmeticSlot.Shield, ShieldStyle) ? Sfx.DmShield : Sfx.FxShield, 0.8f, 0.7f);
+            bool spartanWall = Cosmetics.IsSpartan(CosmeticSlot.Shield, ShieldStyle);
+            if (spartanWall) Particles.GoldShards(transform.position + new Vector3(0.8f, 0.15f, 0f));   // the outer aspis shatters
+            if (isLocalPlayer) AudioManager.Play(Cosmetics.IsDarkMage(CosmeticSlot.Shield, ShieldStyle) ? Sfx.DmShield : (spartanWall ? Sfx.SpShatter : Sfx.FxShield), 0.8f, 0.7f);
             UpdateShieldVisual();
         }
 
@@ -396,6 +399,22 @@ namespace MJArena
             ShowShieldRings(transform, shieldRings, ShieldLayers, ShieldStyle);
         }
 
+        /// <summary>The red disc and gold lambda of a SPARTAN shield-wall aspis (the line itself is its gold rim).</summary>
+        static void ShowAspis(LineRenderer rim, bool on, int layer)
+        {
+            var face = rim.transform.Find("Aspis");
+            if (on && face == null)
+            {
+                face = new GameObject("Aspis").transform;
+                face.SetParent(rim.transform, false);
+                Vector2 c = new Vector2(0.8f + 0.42f * layer, 0.15f - 0.05f * layer);
+                NeonDraw.Line(face, "Disc", NeonDraw.Hdr(Cosmetics.SpartaRed, 1.6f), 0.46f, true, NeonDraw.CirclePoints(c, 0.24f, 16), 21);
+                NeonDraw.Line(face, "Lambda", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.4f), 0.06f, false,
+                    new[] { new Vector3(c.x - 0.2f, c.y - 0.2f), new Vector3(c.x, c.y + 0.24f), new Vector3(c.x + 0.2f, c.y - 0.2f) }, 23);
+            }
+            if (face != null && face.gameObject.activeSelf != on) face.gameObject.SetActive(on);
+        }
+
         /// <summary>One bubble per shield around the stickman, each a little wider and fainter than the one
         /// inside it, in the wearer's SHIELD style (shared with the ghosts and the customize preview).
         /// Call every frame while shown: some styles move.</summary>
@@ -412,8 +431,13 @@ namespace MJArena
                 if (lr.gameObject.activeSelf != on) lr.gameObject.SetActive(on);
                 if (!on) continue;
                 lr.sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(c, 1.8f, 0.8f - 0.15f * i));
+                bool spartan = Cosmetics.IsSpartan(CosmeticSlot.Shield, style);
+                ShowAspis(lr, spartan, i);
                 bool loop;
-                var pts = OutfitShapes.ShieldShape(style, new Vector2(0f, 0.1f), 1.25f + 0.22f * i, Time.time, out loop);
+                var pts = spartan
+                    // SPARTAN: a shield wall - one aspis per layer in front of the runner, side by side like a phalanx
+                    ? OutfitShapes.ShieldShape(0, new Vector2(0.8f + 0.42f * i, 0.15f - 0.05f * i), 0.48f, Time.time, out loop)
+                    : OutfitShapes.ShieldShape(style, new Vector2(0f, 0.1f), 1.25f + 0.22f * i, Time.time, out loop);
                 lr.loop = loop;
                 if (lr.positionCount != pts.Length) lr.positionCount = pts.Length;
                 lr.SetPositions(pts);

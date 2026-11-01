@@ -91,7 +91,7 @@ namespace MJArena
             set
             {
                 int shift = (int)slot * 4;
-                long v = Mathf.Clamp(value, 0, Cosmetics.DarkMage(slot)) & 0xF;
+                long v = Mathf.Clamp(value, 0, Cosmetics.Spartan(slot)) & 0xF;
                 code = (code & ~(0xFL << shift)) | (v << shift);
             }
         }
@@ -114,7 +114,21 @@ namespace MJArena
         public static readonly CosmeticSlot[] TrackSlots = { CosmeticSlot.Boxes, CosmeticSlot.Go, CosmeticSlot.Obstacles };
 
         /// <summary>How many choices a slot has, the default / none included.</summary>
-        public static int StyleCount(CosmeticSlot s) { return names[(int)s].Length + (DarkMageUnlocked ? 1 : 0); }
+        public static int StyleCount(CosmeticSlot s) { return names[(int)s].Length + (DarkMageUnlocked ? 1 : 0) + (SpartanUnlocked ? 1 : 0); }
+
+        /// <summary>The style after (dir = 1) or before (-1) this one among those you can pick (locked secret sets skipped).</summary>
+        public static int NextStyle(CosmeticSlot s, int style, int dir)
+        {
+            int total = names[(int)s].Length + 2;   // normal styles, DARK MAGE, SPARTAN
+            for (int k = 0; k < total; k++)
+            {
+                style = (style + dir + total) % total;
+                if (style == DarkMage(s) && !DarkMageUnlocked) continue;
+                if (style == Spartan(s) && !SpartanUnlocked) continue;
+                return style;
+            }
+            return 0;
+        }
 
         // ---------- DARK MAGE: a secret set, one extra style at the end of every slot ----------
 
@@ -128,28 +142,63 @@ namespace MJArena
         public static int DarkMage(CosmeticSlot s) { return names[(int)s].Length; }
         public static bool IsDarkMage(CosmeticSlot s, int style) { return style == DarkMage(s); }
 
-        /// <summary>Saved the secret nickname once: the DARK MAGE styles show up in Customize from then on.</summary>
+        /// <summary>Typed the secret code once: the DARK MAGE styles show up in Customize from then on.</summary>
         public static bool DarkMageUnlocked { get { return PlayerPrefs.GetInt(DarkMageKey, 0) == 1; } }
 
-        /// <summary>Unlocks the set (if this is the secret nickname) and puts it all on. True when it was just unlocked.</summary>
-        public static bool TryUnlockDarkMage(string typedNick)
+        // ---------- SPARTAN: the second secret set, one more style after DARK MAGE ----------
+
+        const string SpartanKey = "MJArena.Spartan";
+        /// <summary>The code that unlocks it (exactly, case and all). Longer than a nickname: the name field accepts codes.</summary>
+        public const string SpartanCode = "aemilius_termopilis";
+        /// <summary>The colours of the set: Spartan red with a gold glowing edge, bronze, white-hot gold for sparks.</summary>
+        public static readonly Color SpartaRed = new Color(0.84f, 0.15f, 0.18f), SpartaGold = new Color(1f, 0.79f, 0.29f),
+            Bronze = new Color(0.8f, 0.5f, 0.2f), HotGold = new Color(1f, 0.95f, 0.72f);
+
+        public static int Spartan(CosmeticSlot s) { return names[(int)s].Length + 1; }
+        public static bool IsSpartan(CosmeticSlot s, int style) { return style == Spartan(s); }
+        public static bool SpartanUnlocked { get { return PlayerPrefs.GetInt(SpartanKey, 0) == 1; } }
+
+        /// <summary>The secret sets, unlocked by typing their code in a nickname field.</summary>
+        public enum SecretSet { None, DarkMage, Spartan }
+
+        /// <summary>A secret code typed in a nickname field? Unlocks that set for good and puts it all on.
+        /// `fresh` = it wasn't unlocked before. The code is never used as a name.</summary>
+        public static SecretSet TryCode(string typed, out bool fresh)
         {
-            if (typedNick == null || typedNick.Trim() != DarkMageCode) return false;
-            bool fresh = !DarkMageUnlocked;
-            PlayerPrefs.SetInt(DarkMageKey, 1);
-            WearDarkMage();
-            return fresh;
+            fresh = false;
+            string t = typed == null ? "" : typed.Trim();
+            if (t == DarkMageCode)
+            {
+                fresh = !DarkMageUnlocked;
+                PlayerPrefs.SetInt(DarkMageKey, 1);
+                Wear(SecretSet.DarkMage);
+                return SecretSet.DarkMage;
+            }
+            if (t == SpartanCode)
+            {
+                fresh = !SpartanUnlocked;
+                PlayerPrefs.SetInt(SpartanKey, 1);
+                Wear(SecretSet.Spartan);
+                return SecretSet.Spartan;
+            }
+            return SecretSet.None;
         }
 
-        /// <summary>DARK MAGE SET: every slot to its Dark Mage piece.</summary>
-        public static void WearDarkMage()
+        /// <summary>The ...SET buttons: every slot to that set's piece.</summary>
+        public static void Wear(SecretSet set)
         {
             var l = Mine;
-            for (int i = 0; i < Slots; i++) l[(CosmeticSlot)i] = DarkMage((CosmeticSlot)i);
+            for (int i = 0; i < Slots; i++)
+            {
+                var s = (CosmeticSlot)i;
+                l[s] = set == SecretSet.Spartan ? Spartan(s) : DarkMage(s);
+            }
             mine = l;
             PlayerPrefs.SetString(SaveKey, l.code.ToString());
             PlayerPrefs.Save();
         }
+
+        public static void WearDarkMage() { Wear(SecretSet.DarkMage); }
 
         public static string SlotTitle(CosmeticSlot s)
         {
@@ -195,7 +244,9 @@ namespace MJArena
         public static string StyleName(CosmeticSlot s, int style)
         {
             var n = names[(int)s];
-            return style == n.Length ? "DARK MAGE" : n[Mathf.Clamp(style, 0, n.Length - 1)];
+            if (style == n.Length) return "DARK MAGE";
+            if (style == n.Length + 1) return "SPARTAN";
+            return n[Mathf.Clamp(style, 0, n.Length - 1)];
         }
 
         static readonly Color Red = new Color(1f, 0.25f, 0.3f), Orange = new Color(1f, 0.55f, 0.15f), Yellow = new Color(1f, 0.85f, 0.25f),
@@ -228,6 +279,7 @@ namespace MJArena
         public static Color ColorOf(CosmeticSlot s, int style)
         {
             if (IsDarkMage(s, style)) return DarkLight;
+            if (IsSpartan(s, style)) return SpartaGold;
             var c = colors[(int)s];
             return c[Mathf.Clamp(style, 0, c.Length - 1)];
         }

@@ -78,6 +78,7 @@ namespace MJArena.UI
                 NeonUI.Stretch(slot.filled);
                 var avatarNode = NeonUI.Node("Avatar", slot.filled);
                 NeonUI.Place(avatarNode, NeonUI.MidLeft, NeonUI.Center, new Vector2(30, 0), new Vector2(46, 64));
+                avatarNode.gameObject.AddComponent<CanvasRenderer>();
                 slot.avatar = avatarNode.gameObject.AddComponent<UIStickman>();
                 slot.avatar.raycastTarget = false;
                 // name spans the whole card width (minus avatar and kick button)

@@ -27,7 +27,8 @@ namespace MJArena.UI
             else if (ms != null && ms.Phase == MatchPhase.Countdown) countdown = Mathf.CeilToInt(ms.SecondsLeft);
             else if (bm != null && bm.CurrentPhase == BotMatch.Phase.Countdown) countdown = Mathf.CeilToInt(bm.SecondsLeft);
             bool runes = Cosmetics.IsDarkMage(CosmeticSlot.Go, Cosmetics.Mine[CosmeticSlot.Go]);
-            if (countdown > 0 && countdown != lastCountdown) AudioManager.Play(runes ? Sfx.DmRune : Sfx.Tick);   // DARK MAGE GO: a rune bell
+            bool shields = Cosmetics.IsSpartan(CosmeticSlot.Go, Cosmetics.Mine[CosmeticSlot.Go]);
+            if (countdown > 0 && countdown != lastCountdown) AudioManager.Play(runes ? Sfx.DmRune : (shields ? Sfx.SpClang : Sfx.Tick));   // DARK MAGE: a rune bell, SPARTAN: a shield clang
             lastCountdown = countdown;
 
             // other players crashing: everyone hears it (a bit quieter and lower than your own crash)
