@@ -30,6 +30,9 @@ Prefabs: `NetPlayer`, `MatchState`. Builds go to `MJ Arena/Builds/` (git-ignored
 - After changes: check that the scripts compile, and run `TestSuite` for anything that touches the runner, the track or the gadgets.
 - Keep new code in `Assets/Scripts`, in the `MJArena` namespace.
 
+## Backlog
+Planned work lives in `BACKLOG.md` (sync, XP, skin unlocks, rarity, stats, public server).
+
 ## Notes / status
 Add short dated notes here when something important is decided or finished, so the next session knows.
 - 2026-10-26: code cleanup. Run placing moved to `Network/RunRanking` (shared by MatchState and BotMatch; the old `1e9 - time` float lost precision and tied different finishers). LevelGenerator placement checks use each piece's build-time x (`Piece.x`), never live positions of moving saws/platforms, so all players get the same track. `RunClock` is restarted only by the local player's runner. Bloom lives in `NeonPostFx`. The old prototype (`GameManager`, `Prototype.unity`) is deleted. BoxCheck "second life: back before the spikes" fails on the old code too (respawn ~17–20 m back vs the test's 16 m limit).
