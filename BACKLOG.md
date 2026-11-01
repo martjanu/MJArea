@@ -34,3 +34,23 @@ Progress survives a reinstall or a new phone.
 - To be defined: quick play into public rooms (join a game without a code), always-on public rooms, and/or our own dedicated server.
 - Note: Photon Fusion is free up to 100 concurrent online players (launch plan); 500 CCU is $125/month.
 - Before release: a version check so old and new builds never meet in one room ("Update required").
+
+## 7. Settings during a game - DONE 2026-11-02
+- Open Settings (sound, music, etc.) from the match / practice HUD without leaving the run.
+
+## 8. New outfits: Spartan and Dark Mage
+- Two full themed outfits across the CHARACTER slots (helmet with crest, chest armour, sandals, shield-arm look / dark hood, robe, glowing hands, purple trail...).
+- Decide: separate styles in each slot, or a one-click "set" that picks them all.
+
+## 9. Room: waiting animation - DONE 2026-11-02
+- The stickmen on the room's player cards move while waiting (idle bob, wave, stretch, dance when READY).
+
+## 10. Style options for more things - DONE 2026-11-02 (OBSTACLES tab, own screen only)
+- **Box styles:** how the mystery boxes look.
+- **GO styles:** the start countdown / GO.
+- **Obstacle styles:** themes for spikes, saws, platforms...
+- Decide: a player choice (Customize) or a track theme everyone sees the same.
+
+## Bugs
+- ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).
+- **Second life + jump orb:** jump on an orb (ring), fall and die, get revived by SECOND LIFE - after the revive you can't jump. Not reproducible on 2026-11-02 (orb chain, ceiling-spike orb and pink orb all jump fine after the revive); watch for it in the next build.

@@ -17,24 +17,64 @@ namespace MJArena
             end = mid + new Vector2(Mathf.Sin(a2), -Mathf.Cos(a2)) * len2;
         }
 
-        /// <summary>Standing still, as in the room's player cards.</summary>
-        public static StickPose Standing()
+        /// <summary>A pose from the hips, the neck and the limb angles (thigh / knee bend, upper arm / elbow bend),
+        /// the same way StickmanVisual builds its own.</summary>
+        public static StickPose Make(Vector2 hip, Vector2 neck, float tF, float kF, float tB, float kB, float aF, float eF, float aB, float eB)
         {
             var p = new StickPose();
-            p.hip = new Vector2(0f, StickmanVisual.HipY);
-            p.neck = new Vector2(0f, StickmanVisual.NeckY);
-            p.shoulder = Vector2.Lerp(p.hip, p.neck, 0.9f);
-            p.head = p.neck + new Vector2(0f, StickmanVisual.HeadR + 0.03f);
-            Limb(p.hip, 0.12f, StickmanVisual.Thigh, 0.12f, StickmanVisual.Shin, out p.kneeF, out p.footF);
-            Limb(p.hip, -0.12f, StickmanVisual.Thigh, -0.12f, StickmanVisual.Shin, out p.kneeB, out p.footB);
-            Limb(p.shoulder, 0.25f, StickmanVisual.UpperArm, 0.45f, StickmanVisual.Forearm, out p.elbowF, out p.handF);
-            Limb(p.shoulder, -0.25f, StickmanVisual.UpperArm, -0.05f, StickmanVisual.Forearm, out p.elbowB, out p.handB);
+            p.hip = hip;
+            p.neck = neck;
+            p.shoulder = Vector2.Lerp(hip, neck, 0.9f);
+            p.head = neck + (neck - hip).normalized * (StickmanVisual.HeadR + 0.03f);
+            Limb(hip, tF, StickmanVisual.Thigh, tF - kF, StickmanVisual.Shin, out p.kneeF, out p.footF);
+            Limb(hip, tB, StickmanVisual.Thigh, tB - kB, StickmanVisual.Shin, out p.kneeB, out p.footB);
+            Limb(p.shoulder, aF, StickmanVisual.UpperArm, aF + eF, StickmanVisual.Forearm, out p.elbowF, out p.handF);
+            Limb(p.shoulder, aB, StickmanVisual.UpperArm, aB + eB, StickmanVisual.Forearm, out p.elbowB, out p.handB);
             return p;
+        }
+
+        /// <summary>Standing still.</summary>
+        public static StickPose Standing()
+        {
+            return Make(new Vector2(0f, StickmanVisual.HipY), new Vector2(0f, StickmanVisual.NeckY), 0.12f, 0f, -0.12f, 0f, 0.25f, 0.2f, -0.25f, 0.2f);
+        }
+
+        /// <summary>Waiting in the room: breathing, now and then a wave or a stretch; `ready` = dancing.
+        /// `seed` keeps the cards out of step.</summary>
+        public static StickPose Waiting(float t, float seed, bool ready)
+        {
+            float hipY = StickmanVisual.HipY, neckY = StickmanVisual.NeckY;
+            if (ready)
+            {
+                // the victory dance: arms up and waving, feet stepping
+                float ph = (t + seed) * Mathf.PI * 2f * 1.6f, s = Mathf.Sin(ph), c = Mathf.Cos(ph);
+                float drop = Mathf.Abs(s) * 0.05f;
+                return Make(new Vector2(0f, hipY - drop), new Vector2(0f, neckY - drop),
+                    0.25f + s * 0.25f, Mathf.Max(0f, s) * 0.9f, -0.25f + s * 0.25f, Mathf.Max(0f, -s) * 0.9f,
+                    2.6f + c * 0.35f, -0.9f - c * 0.5f, -2.6f + c * 0.35f, 0.9f - c * 0.5f);
+            }
+            float bob = Mathf.Sin((t + seed) * 2.2f) * 0.02f;
+            float cycle = Mathf.Repeat(t + seed * 3f, 7f);
+            Vector2 hip = new Vector2(0f, hipY + bob), neck = new Vector2(0f, neckY + bob * 1.5f);
+            if (cycle > 3.5f && cycle < 5f)
+            {
+                // a wave
+                float w = Mathf.Sin(t * 12f) * 0.45f;
+                return Make(hip, neck, 0.12f, 0f, -0.12f, 0f, 2.6f, -0.3f + w, -0.25f, 0.2f);
+            }
+            if (cycle > 5.5f && cycle < 6.6f)
+            {
+                // a big stretch, on tiptoes
+                float k = Mathf.Sin((cycle - 5.5f) / 1.1f * Mathf.PI);
+                return Make(hip + new Vector2(0f, 0.04f * k), neck + new Vector2(0f, 0.06f * k), 0.08f, 0f, -0.08f, 0f,
+                    Mathf.Lerp(0.25f, 2.95f, k), 0f, Mathf.Lerp(-0.25f, -2.95f, k), 0f);
+            }
+            return Make(hip, neck, 0.12f, 0f, -0.12f, 0f, 0.25f + bob * 3f, 0.2f, -0.25f - bob * 3f, 0.2f);
         }
     }
 
     /// <summary>What can be styled: the stickman (CHARACTER tab) and the box effects (EFFECTS tab).</summary>
-    public enum CosmeticSlot { Head, Top, Pants, Gloves, Shoes, Trail, Shield, Lightning, Soap, Freeze, Teleport }
+    public enum CosmeticSlot { Head, Top, Pants, Gloves, Shoes, Trail, Shield, Lightning, Soap, Freeze, Teleport, Fog, Boxes, Go, Obstacles }
 
     /// <summary>
     /// A whole outfit: one style (0 = none / classic) per slot, packed 4 bits per slot into one long,
@@ -51,7 +91,7 @@ namespace MJArena
             set
             {
                 int shift = (int)slot * 4;
-                long v = Mathf.Clamp(value, 0, Cosmetics.StyleCount(slot) - 1) & 0xF;
+                long v = Mathf.Clamp(value, 0, Cosmetics.DarkMage(slot)) & 0xF;
                 code = (code & ~(0xFL << shift)) | (v << shift);
             }
         }
@@ -62,17 +102,54 @@ namespace MJArena
     /// <summary>All the styles: names, colours, your saved outfit, random outfits for bots.</summary>
     public static class Cosmetics
     {
-        public const int Slots = 11;
+        public const int Slots = 15;   // 15 x 4 bits = 60 of the long's 64
         /// <summary>Styles per CHARACTER slot and the shield (besides 0 = none / classic).</summary>
         public const int Styles = 10;
         const string SaveKey = "MJArena.Look2";
 
         /// <summary>The CHARACTER tab, then the EFFECTS tab.</summary>
         public static readonly CosmeticSlot[] CharacterSlots = { CosmeticSlot.Head, CosmeticSlot.Top, CosmeticSlot.Pants, CosmeticSlot.Gloves, CosmeticSlot.Shoes, CosmeticSlot.Trail };
-        public static readonly CosmeticSlot[] EffectSlots = { CosmeticSlot.Shield, CosmeticSlot.Lightning, CosmeticSlot.Soap, CosmeticSlot.Freeze, CosmeticSlot.Teleport };
+        public static readonly CosmeticSlot[] EffectSlots = { CosmeticSlot.Shield, CosmeticSlot.Lightning, CosmeticSlot.Soap, CosmeticSlot.Freeze, CosmeticSlot.Teleport, CosmeticSlot.Fog };
+        /// <summary>The OBSTACLES tab: how the track looks on your own screen only.</summary>
+        public static readonly CosmeticSlot[] TrackSlots = { CosmeticSlot.Boxes, CosmeticSlot.Go, CosmeticSlot.Obstacles };
 
         /// <summary>How many choices a slot has, the default / none included.</summary>
-        public static int StyleCount(CosmeticSlot s) { return names[(int)s].Length; }
+        public static int StyleCount(CosmeticSlot s) { return names[(int)s].Length + (DarkMageUnlocked ? 1 : 0); }
+
+        // ---------- DARK MAGE: a secret set, one extra style at the end of every slot ----------
+
+        const string DarkMageKey = "MJArena.DarkMage";
+        /// <summary>The nickname that unlocks it (exactly, case and all).</summary>
+        public const string DarkMageCode = "XS777";
+        /// <summary>The colours of the set: a dark-blue body with a light-blue glowing edge.</summary>
+        public static readonly Color DarkBlue = new Color(0.1f, 0.14f, 0.45f), DarkLight = new Color(0.45f, 0.78f, 1f);
+
+        /// <summary>The DARK MAGE style of a slot (the one after its normal styles).</summary>
+        public static int DarkMage(CosmeticSlot s) { return names[(int)s].Length; }
+        public static bool IsDarkMage(CosmeticSlot s, int style) { return style == DarkMage(s); }
+
+        /// <summary>Saved the secret nickname once: the DARK MAGE styles show up in Customize from then on.</summary>
+        public static bool DarkMageUnlocked { get { return PlayerPrefs.GetInt(DarkMageKey, 0) == 1; } }
+
+        /// <summary>Unlocks the set (if this is the secret nickname) and puts it all on. True when it was just unlocked.</summary>
+        public static bool TryUnlockDarkMage(string typedNick)
+        {
+            if (typedNick == null || typedNick.Trim() != DarkMageCode) return false;
+            bool fresh = !DarkMageUnlocked;
+            PlayerPrefs.SetInt(DarkMageKey, 1);
+            WearDarkMage();
+            return fresh;
+        }
+
+        /// <summary>DARK MAGE SET: every slot to its Dark Mage piece.</summary>
+        public static void WearDarkMage()
+        {
+            var l = Mine;
+            for (int i = 0; i < Slots; i++) l[(CosmeticSlot)i] = DarkMage((CosmeticSlot)i);
+            mine = l;
+            PlayerPrefs.SetString(SaveKey, l.code.ToString());
+            PlayerPrefs.Save();
+        }
 
         public static string SlotTitle(CosmeticSlot s)
         {
@@ -88,7 +165,11 @@ namespace MJArena
                 case CosmeticSlot.Lightning: return "LIGHTNING";
                 case CosmeticSlot.Soap: return "SOAP";
                 case CosmeticSlot.Freeze: return "FREEZE";
-                default: return "TELEPORT";
+                case CosmeticSlot.Teleport: return "TELEPORT";
+                case CosmeticSlot.Fog: return "FOG";
+                case CosmeticSlot.Boxes: return "BOXES";
+                case CosmeticSlot.Go: return "GO";
+                default: return "OBSTACLES";
             }
         }
 
@@ -105,9 +186,17 @@ namespace MJArena
             new[] { "PINK SOAP", "YELLOW BANANA", "BROWN POOP", "OIL PUDDLE", "ICE CUBE", "MARBLES", "SKATEBOARD", "GREEN SLIME", "RUBBER DUCK", "ROLLER SKATE" },
             new[] { "ICE BLOCK", "HOT DESK", "CARDBOARD BOX", "COFFIN", "CAGE", "JELLY", "BUBBLE", "SLEEPING", "STATUE", "PHONE BOOTH" },
             new[] { "DEFAULT", "PORTAL", "SMOKE", "PIXELS", "BEAM", "BLACK HOLE", "GLITCH", "CONFETTI", "LIGHTNING DASH", "RAINBOW WARP" },
+            new[] { "DEFAULT" },
+            new[] { "DEFAULT", "GIFT", "CHEST", "BARREL", "CRYSTAL", "EGG", "RETRO TV", "DICE", "PINATA", "UFO" },
+            new[] { "DEFAULT", "RACE LIGHTS", "FIREWORKS", "RETRO", "NEON SIGN", "BOOM", "RAINBOW", "GLITCH", "BOMB", "LASER" },
+            new[] { "DEFAULT", "LAVA", "ICE", "CANDY", "TOXIC", "GOLD", "CYBER", "SHADOW", "RETRO", "JUNGLE" },
         };
 
-        public static string StyleName(CosmeticSlot s, int style) { var n = names[(int)s]; return n[Mathf.Clamp(style, 0, n.Length - 1)]; }
+        public static string StyleName(CosmeticSlot s, int style)
+        {
+            var n = names[(int)s];
+            return style == n.Length ? "DARK MAGE" : n[Mathf.Clamp(style, 0, n.Length - 1)];
+        }
 
         static readonly Color Red = new Color(1f, 0.25f, 0.3f), Orange = new Color(1f, 0.55f, 0.15f), Yellow = new Color(1f, 0.85f, 0.25f),
             Gold = new Color(1f, 0.75f, 0.2f), White = new Color(0.92f, 0.95f, 1f), Pink = new Color(1f, 0.4f, 0.75f),
@@ -129,10 +218,19 @@ namespace MJArena
             new[] { new Color(1f, 0.55f, 0.85f), Yellow, Brown, Purple, Ice, Cyan, Orange, Green, Yellow, Pink },
             new[] { Ice, Cyan, Tan, Brown, Silver, Green, Ice, Purple, Gold, Red },
             new[] { new Color(1f, 0.4f, 0.9f), Blue, Silver, Lime, Green, Purple, Red, Pink, Yellow, Orange },
+            new[] { new Color(0.6f, 0.62f, 0.75f) },
+            new[] { new Color(0.95f, 0.55f, 1f), Red, Gold, Brown, Cyan, Pink, Orange, White, Orange, Lime },
+            new[] { new Color(0.13f, 0.9f, 1f), Green, Pink, Yellow, Purple, Orange, Red, Lime, Red, Cyan },
+            new[] { new Color(0.45f, 0.35f, 1f), Orange, Ice, Pink, Lime, Gold, Blue, Purple, Pink, Green },
         };
 
         /// <summary>The main colour of a style (shown in the menu and used to draw it).</summary>
-        public static Color ColorOf(CosmeticSlot s, int style) { var c = colors[(int)s]; return c[Mathf.Clamp(style, 0, c.Length - 1)]; }
+        public static Color ColorOf(CosmeticSlot s, int style)
+        {
+            if (IsDarkMage(s, style)) return DarkLight;
+            var c = colors[(int)s];
+            return c[Mathf.Clamp(style, 0, c.Length - 1)];
+        }
 
         // ---------- your own outfit ----------
 
@@ -170,7 +268,7 @@ namespace MJArena
             for (int i = 0; i < Slots; i++)
             {
                 var slot = (CosmeticSlot)i;
-                int n = StyleCount(slot);
+                int n = names[i].Length;   // never DARK MAGE: bots don't get the secret set
                 l[slot] = n > 1 && rnd.NextDouble() < 0.8 ? rnd.Next(1, n) : 0;
             }
             return l;

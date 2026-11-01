@@ -37,8 +37,10 @@ namespace MJArena
             fx.style = style;
             fx.color = style == 0 ? BoltColor : Cosmetics.ColorOf(CosmeticSlot.Lightning, style);
             if (style == 6) fx.color = Rainbow[Random.Range(0, Rainbow.Length)];
-            fx.life = style == 7 || style == 8 ? DropLife : Life;
+            bool dark = Cosmetics.IsDarkMage(CosmeticSlot.Lightning, style);
+            fx.life = style == 7 || style == 8 ? DropLife : (dark ? SpiralLife : Life);
             if (style == 7 || style == 8) fx.MakeDrop();
+            else if (dark) { fx.MakeSpiral(); AudioManager.Play(Sfx.DmLightning, 0.8f); }
             else fx.MakeBolts();
             Explosion.Spawn(at, fx.color, style == 9 ? 3.2f : 2.2f, 0.35f);
         }
@@ -58,6 +60,53 @@ namespace MJArena
             }
             if (style == 2) branch = NeonDraw.Line(transform, "Branch", NeonDraw.Hdr(color, 2.5f), 0.07f, false, branchPts, 32);
             Jag();
+        }
+
+        // DARK MAGE: blue flames spiralling up from the ground, turning, dark at the bottom and light at the top
+        const float SpiralLife = 0.8f;
+        const int SpiralPoints = 36;
+        LineRenderer[] spirals;
+        readonly Vector3[] spiralPts = new Vector3[SpiralPoints];
+
+        void MakeSpiral()
+        {
+            spirals = new LineRenderer[2];
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Cosmetics.DarkBlue, 0f), new GradientColorKey(new Color(0.25f, 0.45f, 1f), 0.5f), new GradientColorKey(Cosmetics.DarkLight, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.6f, 1f) });
+            for (int i = 0; i < spirals.Length; i++)
+            {
+                spirals[i] = NeonDraw.Line(transform, "Spiral", NeonDraw.Hdr(Color.white, 2.6f), 0.16f, false, spiralPts, 32);
+                spirals[i].colorGradient = g;
+            }
+            // dark flames swirling up from the ground round the target
+            var fire = Particles.DarkFlames(transform, new Vector3(0f, -0.9f, 0f), 120f, new Vector3(1.6f, 0.1f, 0.01f), 4f, 0.45f, 31);
+            fire.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);   // (its settings can't change while it plays)
+            var fm = fire.main;
+            fm.simulationSpace = ParticleSystemSimulationSpace.Local;
+            fm.duration = 0.5f;
+            fm.loop = false;
+            Particles.Orbit(fire, 5f, -0.4f);
+            fire.Play();
+            Spin();
+        }
+
+        void Spin()
+        {
+            float k = Mathf.Clamp01(age / SpiralLife);
+            float height = Mathf.Lerp(0.5f, 4.5f, Mathf.Min(1f, k * 2.5f));
+            for (int s = 0; s < spirals.Length; s++)
+            {
+                for (int i = 0; i < SpiralPoints; i++)
+                {
+                    float t = i / (float)(SpiralPoints - 1);
+                    float a = t * Mathf.PI * 5f + age * 14f + s * Mathf.PI;
+                    float rad = Mathf.Lerp(0.9f, 0.25f, t) + Mathf.Sin(t * 20f + age * 30f) * 0.05f;
+                    spiralPts[i] = new Vector3(Mathf.Cos(a) * rad, -0.95f + t * height, 0f);
+                }
+                spirals[s].SetPositions(spiralPts);
+                spirals[s].widthMultiplier = 0.16f * (1f - k * 0.7f);
+            }
         }
 
         /// <summary>HAMMER / ANVIL: drops out of the sky onto the runner.</summary>
@@ -125,6 +174,7 @@ namespace MJArena
         {
             age += Time.deltaTime;
             if (age >= life) { Destroy(gameObject); return; }
+            if (spirals != null) { Spin(); return; }
             if (dropped != null)
             {
                 // falls fast, lands with a bump, then fades

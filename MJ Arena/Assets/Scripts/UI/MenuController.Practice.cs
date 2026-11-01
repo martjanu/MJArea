@@ -27,6 +27,7 @@ namespace MJArena.UI
             practiceNameTag.color = NeonUI.Cyan;
 
             NeonUI.LeaveButton(s, "LeavePractice", () => game.Leave());
+            AddGameMenuButton(s);
 
             Text caption;
             practiceCountdownRoot = NeonUI.Countdown(s, "GET READY", out caption, out practiceCountdown);

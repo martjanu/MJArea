@@ -9,6 +9,8 @@ namespace MJArena.UI
     {
         Text effectLabel, toastTitle, toastHint;
         RectTransform fogRamp, fogSolid;
+        UIFlames fogFlames;   // DARK MAGE fog: its edge burns
+        ParticleSystem fogFire;   // ... with real dark flames in the world too
         CanvasGroup fogGroup, toastGroup;
         float toastAge = 99f, fogAge;
         RunnerController boxRunner;
@@ -39,6 +41,11 @@ namespace MJArena.UI
                 rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(0f, 1f); rt.pivot = new Vector2(0f, 0.5f);
                 rt.offsetMin = new Vector2(0f, -NeonUI.Bleed); rt.offsetMax = new Vector2(0f, NeonUI.Bleed);
             }
+            var flames = NeonUI.Node("Flames", fog);
+            flames.anchorMin = new Vector2(0f, 0f); flames.anchorMax = new Vector2(0f, 1f); flames.pivot = new Vector2(1f, 0.5f);
+            flames.offsetMin = new Vector2(0f, -NeonUI.Bleed); flames.offsetMax = new Vector2(0f, NeonUI.Bleed);
+            fogFlames = flames.gameObject.AddComponent<UIFlames>();
+            fogFlames.raycastTarget = false;
             fog.gameObject.SetActive(false);
 
             effectLabel = NeonUI.Label(root, "", NeonUI.Display, 15, Color.white, TextAnchor.MiddleLeft,
@@ -77,7 +84,11 @@ namespace MJArena.UI
             if (e == BoxEffect.Shield && r != null && r.ShieldLayers > 1) title += "  x" + r.ShieldLayers;
             if (e == BoxEffect.Soap) title = Cosmetics.StyleName(CosmeticSlot.Soap, Cosmetics.Mine[CosmeticSlot.Soap]);   // your own soap
             ShowToast(title, BoxEffects.Hint(e, straight), BoxEffects.ColorOf(e));
-            if (e == BoxEffect.Fog) fogAge = 0f;
+            if (e == BoxEffect.Fog)
+            {
+                fogAge = 0f;
+                if (Cosmetics.IsDarkMage(CosmeticSlot.Fog, Cosmetics.Mine[CosmeticSlot.Fog])) AudioManager.Play(Sfx.DmFog, 0.8f);
+            }
         }
 
         /// <summary>Struck by lightning, slipped on soap, or slowed by a strike nearby.</summary>
@@ -162,8 +173,29 @@ namespace MJArena.UI
                 fogRamp.sizeDelta = new Vector2(rampW, fogRamp.sizeDelta.y);
                 fogSolid.anchoredPosition = new Vector2(x + rampW - 1f, 0f);
                 fogSolid.sizeDelta = new Vector2(Mathf.Max(0f, canvasRt.rect.width - x - rampW + NeonUI.Bleed), fogSolid.sizeDelta.y);
+                // DARK MAGE: dark flames along the fog's edge (where the solid smoke starts)
+                bool burning = Cosmetics.IsDarkMage(CosmeticSlot.Fog, Cosmetics.Mine[CosmeticSlot.Fog]);
+                NeonUI.SetShown(fogFlames, burning);
+                if (burning && fogFire == null)
+                    fogFire = Particles.DarkFlames(null, Vector3.zero, 70f, new Vector3(0.6f, 16f, 0.01f), 2f, 0.6f, 40);
+                if (fogFire != null)
+                {
+                    var fe = fogFire.emission;
+                    fe.enabled = burning;
+                    fogFire.transform.position = r.transform.position + new Vector3(FogMeters + 1.2f, 0f, 0f);
+                }
+                if (burning)
+                {
+                    var frt = fogFlames.rectTransform;
+                    frt.anchoredPosition = new Vector2(x + rampW * 0.6f, 0f);
+                    frt.sizeDelta = new Vector2(90f, frt.sizeDelta.y);
+                }
             }
-            else fogAge = 0f;
+            else
+            {
+                fogAge = 0f;
+                if (fogFire != null) { var fe = fogFire.emission; fe.enabled = false; }
+            }
         }
     }
 }

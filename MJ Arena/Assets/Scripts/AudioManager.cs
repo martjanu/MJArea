@@ -3,7 +3,9 @@ using UnityEngine;
 namespace MJArena
 {
     public enum Sfx { Jump, JumpHigh, Land, Crash, Tick, Go, Click, Back, RunResults, NewBest, Winner,
-        FxShield, FxDouble, FxFog, FxTeleport, Explosion, FxLife, FxRevive, FxBoost, FxFreeze, FxCrack, FxThaw, Finish }
+        FxShield, FxDouble, FxFog, FxTeleport, Explosion, FxLife, FxRevive, FxBoost, FxFreeze, FxCrack, FxThaw, Finish,
+        // DARK MAGE styles
+        DmLightning, DmPages, DmTeleport, DmShield, DmLevitate, DmFog, DmBox, DmRune }
     public enum Music { None, Menu, Game }
 
     /// <summary>
@@ -21,11 +23,13 @@ namespace MJArena
         static readonly string[] SfxFiles =
             { "jump", "jump_high", "land", "crash", "tick", "go", "click", "back", "run_results", "new_best", "winner",
               "fx_shield", "fx_double", "fx_fog", "fx_teleport", "fx_explosion",
-              "fx_life", "fx_revive", "fx_boost", "fx_freeze", "fx_crack", "fx_thaw", "finish" };
+              "fx_life", "fx_revive", "fx_boost", "fx_freeze", "fx_crack", "fx_thaw", "finish",
+              "fx_dm_lightning", "fx_dm_pages", "fx_dm_teleport", "fx_dm_shield", "fx_dm_levitate", "fx_dm_fog", "fx_dm_box", "fx_dm_rune" };
         static readonly float[] SfxGain =
             { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f,
               0.7f, 0.65f, 0.7f, 0.7f, 0.95f,
-              0.7f, 0.8f, 0.7f, 0.75f, 0.7f, 0.8f, 0.9f };
+              0.7f, 0.8f, 0.7f, 0.75f, 0.7f, 0.8f, 0.9f,
+              0.75f, 0.6f, 0.7f, 0.75f, 0.65f, 0.7f, 0.7f, 0.7f };
 
         AudioClip[] clips;
         AudioClip menuClip, gameClip;

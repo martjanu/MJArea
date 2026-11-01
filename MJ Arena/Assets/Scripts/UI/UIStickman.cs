@@ -13,8 +13,28 @@ namespace MJArena.UI
         Look look;
         bool built;
         readonly StrokeList strokes = new StrokeList();
-        static readonly StickPose Pose = StickPose.Standing();
+        StickPose pose = StickPose.Standing();
         const float BodyWidth = 0.09f;
+
+        /// <summary>Moves while waiting (breathes, waves, stretches); dances when `Ready`.</summary>
+        public bool animate = true;
+        public bool Ready;
+        float age;
+        float seed;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            seed = Random.Range(0f, 10f);   // each card out of step with the others
+        }
+
+        void Update()
+        {
+            if (!animate) return;
+            age += Time.unscaledDeltaTime;
+            pose = StickPose.Waiting(age, seed, Ready);
+            SetVerticesDirty();
+        }
 
         /// <summary>Redraws only when something changed (called every frame by the room screen).</summary>
         public void Set(Color bodyColor, Look newLook)
@@ -48,7 +68,7 @@ namespace MJArena.UI
                     strokes.End();
                 }
             }
-            OutfitShapes.Draw(strokes, look, Pose, 0f, false);
+            OutfitShapes.Draw(strokes, look, pose, age, animate);
 
             // the body first, then the outfit on top in layer order
             AddBody(vh, origin, k);
@@ -59,10 +79,13 @@ namespace MJArena.UI
 
         void AddBody(VertexHelper vh, Vector2 o, float k)
         {
-            var p = Pose;
+            var p = pose;
             Line(vh, o, k, body, BodyWidth, p.hip, p.neck);
-            Line(vh, o, k, body, BodyWidth, p.hip, p.kneeB); Line(vh, o, k, body, BodyWidth, p.kneeB, p.footB);
-            Line(vh, o, k, body, BodyWidth, p.hip, p.kneeF); Line(vh, o, k, body, BodyWidth, p.kneeF, p.footF);
+            if (!OutfitShapes.HidesLegs(look))   // a Dark Mage robe covers the legs
+            {
+                Line(vh, o, k, body, BodyWidth, p.hip, p.kneeB); Line(vh, o, k, body, BodyWidth, p.kneeB, p.footB);
+                Line(vh, o, k, body, BodyWidth, p.hip, p.kneeF); Line(vh, o, k, body, BodyWidth, p.kneeF, p.footF);
+            }
             Line(vh, o, k, body, BodyWidth, p.shoulder, p.elbowB); Line(vh, o, k, body, BodyWidth, p.elbowB, p.handB);
             Line(vh, o, k, body, BodyWidth, p.shoulder, p.elbowF); Line(vh, o, k, body, BodyWidth, p.elbowF, p.handF);
             const int n = 14;

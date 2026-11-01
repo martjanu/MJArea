@@ -184,6 +184,8 @@ namespace MJArena.UI
                 NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 20), new Vector2(160, 48));
             ok.onClick.AddListener(() => popup.gameObject.SetActive(false));
             popup.gameObject.SetActive(false);
+            BuildGameMenu();
+            BuildGoFlash();
         }
 
         void ShowPopup(string message)
@@ -251,9 +253,14 @@ namespace MJArena.UI
                 case ScreenId.Practice:
                     UpdatePractice();
                     break;
+                case ScreenId.Customize:
+                    UpdateCustomize();
+                    break;
             }
 
             UpdateTrackBar();
+            UpdateGameMenu();
+            UpdateGoStyle();
             UpdateAudio();
             if (BackPressed()) OnBack();
         }
@@ -273,6 +280,7 @@ namespace MJArena.UI
         void OnBack()
         {
             if (popup.gameObject.activeSelf) { popup.gameObject.SetActive(false); return; }
+            if (gameMenu != null && gameMenu.gameObject.activeSelf) { CloseGameMenu(); return; }
             switch (current)
             {
                 case ScreenId.Settings:

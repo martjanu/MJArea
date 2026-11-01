@@ -58,6 +58,7 @@ namespace MJArena.UI
             NeonUI.GlowText(hudSpectate, NeonUI.Magenta);
 
             NeonUI.LeaveButton(s, "LeaveMatch", () => game.Leave());
+            AddGameMenuButton(s);
             countdownRoot = NeonUI.Countdown(s, "", out countdownLabel, out countdownBig);
 
             for (int i = 0; i < nameTags.Length; i++) nameTags[i] = NeonUI.NameTag(s);

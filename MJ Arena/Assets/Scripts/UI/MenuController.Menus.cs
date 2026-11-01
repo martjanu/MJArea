@@ -26,6 +26,8 @@ namespace MJArena.UI
         Text maxPlayersValue, runsValue;
         int createMaxPlayers = MatchState.MaxPlayers, createRuns = 3;
 
+        const string DarkMageUnlockedText = "DARK MAGE UNLOCKED!\nYour whole look is now Dark Mage - change it any time in CUSTOMIZE.";
+
         // =====================================================================
         // screens
         // =====================================================================
@@ -50,8 +52,10 @@ namespace MJArena.UI
             nickContinue.onClick.AddListener(() =>
             {
                 if (MultiplayerGame.CleanNick(nickInput.text).Length == 0) return;
+                bool darkMage = Cosmetics.TryUnlockDarkMage(nickInput.text);
                 MultiplayerGame.SaveNick(nickInput.text);
                 Show(ScreenId.Main);
+                if (darkMage) ShowPopup(DarkMageUnlockedText);
             });
             NeonUI.Label(card, "You can change it later in Settings.", NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -210), new Vector2(292, 18));
@@ -112,7 +116,9 @@ namespace MJArena.UI
             settingsSave.onClick.AddListener(() =>
             {
                 if (MultiplayerGame.CleanNick(settingsNick.text).Length == 0) return;
+                bool darkMage = Cosmetics.TryUnlockDarkMage(settingsNick.text);   // the secret name: the whole set goes on
                 MultiplayerGame.SaveNick(settingsNick.text);
+                if (darkMage) ShowPopup(DarkMageUnlockedText);
                 settingsNick.text = MultiplayerGame.LocalNick;
                 savedUntil = Time.time + 2f;
             });

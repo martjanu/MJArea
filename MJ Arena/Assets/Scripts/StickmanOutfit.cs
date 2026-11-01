@@ -68,10 +68,35 @@ namespace MJArena
             if (useMine || (runner != null && runner.isLocalPlayer)) look = Cosmetics.Mine;
             bool show = visual != null && !visual.IsShattered;
 
+            if (visual != null) visual.HideLegs = OutfitShapes.HidesLegs(look);
             strokes.Clear();
             if (show) OutfitShapes.Draw(strokes, look, visual.Pose, Time.time, true);
             DrawStrokes();
             UpdateTrail(show);
+            UpdateDarkFlames(show && Cosmetics.IsDarkMage(CosmeticSlot.Trail, look[CosmeticSlot.Trail]));
+        }
+
+        // ---------- DARK MAGE trail: black flames with a blue rim rising off the whole body (a particle system) ----------
+
+        ParticleSystem darkFire;
+
+        void UpdateDarkFlames(bool on)
+        {
+            if (!on && darkFire == null) return;
+            if (darkFire == null) darkFire = MakeDarkFire();
+            var emission = darkFire.emission;
+            emission.enabled = on;
+            if (on && !darkFire.isPlaying) darkFire.Play();
+        }
+
+        ParticleSystem MakeDarkFire()
+        {
+            // from the whole body, feet to head; the flames stay where they rose while the runner runs on
+            var ps = Particles.DarkFlames(root, new Vector3(0f, -0.1f, 0f), 50f, new Vector3(0.45f, 1.7f, 0.01f), 1.8f, 0.4f,
+                                          16 + (visual != null ? visual.SortingOffset : 0));
+            var main = ps.main;
+            main.startColor = new Color(1f, 1f, 1f, visual != null ? visual.alpha : 1f);   // see-through on ghosts
+            return ps;
         }
 
         void DrawStrokes()

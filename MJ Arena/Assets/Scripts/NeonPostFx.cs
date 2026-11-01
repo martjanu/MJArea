@@ -7,6 +7,14 @@ namespace MJArena
     /// <summary>Post-processing for the neon look.</summary>
     public static class NeonPostFx
     {
+        static Volume glowVolume;
+
+        /// <summary>Switches the glow on / off (GameSettings.Glow).</summary>
+        public static void SetGlow(bool on)
+        {
+            if (glowVolume != null) glowVolume.enabled = on;
+        }
+
         /// <summary>Turns on the neon glow (bloom post-processing) for the main camera.</summary>
         public static void SetupBloom(float bloomIntensity, float bloomThreshold)
         {
@@ -27,6 +35,8 @@ namespace MJArena
             bloom.threshold.Override(bloomThreshold);
             bloom.scatter.Override(0.7f);
             volume.profile = profile;
+            glowVolume = volume;
+            volume.enabled = GameSettings.Glow;
         }
     }
 }

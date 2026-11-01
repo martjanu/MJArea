@@ -26,6 +26,29 @@ namespace MJArena
             return go;
         }
 
+        /// <summary>The outline of a strip of spikes (height `sh`, negative = hanging down). In the DARK MAGE theme
+        /// each spike is a small flame - the same size, so it's exactly as dangerous as a spike.</summary>
+        public static Vector3[] SpikePoints(int count, float sw, float sh, bool flame)
+        {
+            if (!flame)
+            {
+                var pts = new Vector3[count * 2 + 1];
+                for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(i * sw * 0.5f, (i % 2 == 1) ? sh : 0f);
+                return pts;
+            }
+            var pf = new Vector3[count * 4 + 1];
+            for (int i = 0; i < count; i++)
+            {
+                float x = i * sw;
+                pf[i * 4] = new Vector3(x, 0f);
+                pf[i * 4 + 1] = new Vector3(x + sw * 0.18f, sh * 0.5f);
+                pf[i * 4 + 2] = new Vector3(x + sw * 0.62f, sh);          // the tip leans a little, like a flickering flame
+                pf[i * 4 + 3] = new Vector3(x + sw * 0.72f, sh * 0.35f);
+            }
+            pf[count * 4] = new Vector3(count * sw, 0f);
+            return pf;
+        }
+
         GameObject MakeSpikes(float left, float top, int count)
         {
             const float sw = 0.6f, sh = 0.7f;
@@ -33,11 +56,11 @@ namespace MJArena
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(left, top, 0f);
 
-            var pts = new Vector3[count * 2 + 1];
-            for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(i * sw * 0.5f, (i % 2 == 1) ? sh : 0f);
-            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, pts, 6);
+            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, sh, TrackSkins.FlameSpikes), 6);
 
             float w = count * sw;
+            // DARK MAGE: the flame spikes really burn (looks only - the hit box is the same)
+            if (TrackSkins.FlameSpikes) Particles.DarkFlames(go.transform, new Vector3(w * 0.5f, 0.3f, 0f), 4f * count, new Vector3(w, 0.3f, 0.01f), 1f, 0.3f, 7);
             var col = go.AddComponent<BoxCollider2D>();
             col.isTrigger = true;
             col.size = new Vector2(Mathf.Max(0.2f, w - 0.25f), sh * 0.6f);
@@ -57,9 +80,7 @@ namespace MJArena
             var go = new GameObject("CeilingSpikes");
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(left, baseY, 0f);
-            var pts = new Vector3[count * 2 + 1];
-            for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(i * sw * 0.5f, (i % 2 == 1) ? -sh : 0f);
-            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, pts, 6);
+            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, -sh, TrackSkins.FlameSpikes), 6);
             var col = go.AddComponent<BoxCollider2D>();
             col.isTrigger = true;
             col.size = new Vector2(Mathf.Max(0.2f, w - 0.25f), sh * 0.6f);
@@ -328,18 +349,7 @@ namespace MJArena
             go.transform.position = center;
             var body = new GameObject("Body");
             body.transform.SetParent(go.transform, false);
-            Color c = NeonDraw.Hdr(boxColor, 2.4f);
-            const float s = 0.8f;
-            NeonDraw.Fill(body.transform, "Fill", Vector2.zero, new Vector2(s, s), groundFill, 8);
-            NeonDraw.Line(body.transform, "Outline", c, lineWidth, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(s, s)), 9);
-            var q = new[]
-            {
-                new Vector3(-0.15f, 0.13f), new Vector3(-0.12f, 0.21f), new Vector3(-0.04f, 0.25f), new Vector3(0.06f, 0.25f),
-                new Vector3(0.14f, 0.2f), new Vector3(0.16f, 0.11f), new Vector3(0.1f, 0.04f), new Vector3(0.02f, 0f),
-                new Vector3(0f, -0.05f), new Vector3(0f, -0.1f),
-            };
-            NeonDraw.Line(body.transform, "Q", c, lineWidth * 0.9f, false, q, 9);
-            NeonDraw.Line(body.transform, "Dot", c, lineWidth * 1.1f, false, new[] { new Vector3(0f, -0.18f), new Vector3(0f, -0.21f) }, 9);
+            TrackSkins.DrawBox(body.transform, Cosmetics.Mine[CosmeticSlot.Boxes], groundFill, lineWidth);   // your BOXES style
             var col = go.AddComponent<BoxCollider2D>();
             col.isTrigger = true;
             col.size = new Vector2(0.95f, 0.95f);

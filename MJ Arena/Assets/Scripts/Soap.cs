@@ -143,6 +143,7 @@ namespace MJArena
                     }
                     col.enabled = true;
                     Explosion.Spawn(landAt + Vector3.up * 0.2f, color, 0.9f, 0.3f);
+                    if (Cosmetics.IsDarkMage(CosmeticSlot.Soap, Style)) AudioManager.Play(Sfx.DmPages, 0.7f);   // the spell book lands, pages flipping
                 }
                 return;
             }

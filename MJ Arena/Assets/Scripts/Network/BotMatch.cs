@@ -413,6 +413,7 @@ namespace MJArena.Net
 
         static void SetSpeed(float scale)
         {
+            if (GameSettings.Paused) scale = 0f;   // the in-game settings are open
             if (!Mathf.Approximately(Time.timeScale, scale)) Time.timeScale = scale;
         }
 

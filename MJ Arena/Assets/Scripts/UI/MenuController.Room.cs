@@ -171,6 +171,7 @@ namespace MJArena.UI
                 NeonUI.SetText(slot.status, isHost ? "HOST" : (np.IsBot ? "BOT" : (np.Ready ? "READY" : "NOT READY")));
                 NeonUI.SetColor(slot.status, isHost ? NeonUI.Yellow : (np.IsBot ? NeonUI.Magenta : (np.Ready ? NeonUI.Cyan : NeonUI.Muted)));
                 slot.avatar.Set(isMe ? NeonUI.Cyan : np.PlayerColor, isMe ? Cosmetics.Mine : np.Look);
+                slot.avatar.Ready = np.Ready && !isHost;   // dances once ready
                 NeonUI.SetBoxColors(slot.box, NeonUI.Surface, (np.Ready && !isHost) ? NeonUI.Alpha(NeonUI.Cyan, 0.6f) : NeonUI.Border, 0f);
                 NeonUI.SetShown(slot.kick, iAmHost && !isMe);
             }

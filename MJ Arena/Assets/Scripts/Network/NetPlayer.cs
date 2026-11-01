@@ -381,7 +381,7 @@ namespace MJArena.Net
             ghost.SetState(shown.grounded, Speed, Running || (Dead && !wreckReached));
             ghost.Dancing = Finished && !Running && !Dead;
             ghost.Stun = Dead ? StunKind.None : (StunKind)StunId;
-            if (Finished && !heardFinish) { heardFinish = true; AudioManager.Play(Sfx.Finish, 0.5f); }   // someone crossed the line
+            if (Finished && !heardFinish) { heardFinish = true; AudioManager.Play(Sfx.Finish, 0.5f); if (show) Particles.Finish(ghost.transform.position); }   // someone crossed the line
             if (!Finished) heardFinish = false;
             var sc = ghost.transform.localScale;
             float wantY = Mathf.Abs(sc.y) * (shown.flipped ? -1f : 1f);

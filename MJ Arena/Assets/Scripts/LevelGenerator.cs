@@ -157,6 +157,7 @@ namespace MJArena
         public void ResetTrack(int newSeed, TrackKind kind = TrackKind.Normal)
         {
             Kind = kind;
+            TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
             IceShards.ClearAll();

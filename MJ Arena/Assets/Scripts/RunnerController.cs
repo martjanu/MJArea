@@ -139,6 +139,9 @@ namespace MJArena
             }
         }
 
+        /// <summary>Forget a jump press waiting to happen (taps made while the game was paused).</summary>
+        public void ClearJumpBuffer() { lastJumpPressedTime = -10f; }
+
         public void StartRunning()
         {
             if (IsDead) return;
@@ -235,6 +238,7 @@ namespace MJArena
                 CrossTime = lastFrameTime > 0f ? Mathf.Lerp(lastFrameTime, Time.time, part) : Time.time;
                 Effect = BoxEffect.None; DropShield(); ClearIce();
                 Explosion.Spawn(transform.position, MJArena.UI.NeonUI.Yellow, 2.6f, 0.5f);
+                Particles.Finish(transform.position);   // fireworks and confetti
                 AudioManager.Play(Sfx.Finish, isLocalPlayer ? 1f : 0.5f);   // everyone hears a finish, yours loudest
                 if (Crossed != null) Crossed();
             }
@@ -389,6 +393,7 @@ namespace MJArena
             {
                 if (box.TryTake(this))
                 {
+                    if (isLocalPlayer && Cosmetics.IsDarkMage(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.DmBox, 0.8f);   // a spell book opens
                     var e = BoxEffects.Random(Sprint);
                     if (e == BoxEffect.Teleport && level != null && Distance >= level.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport, Sprint);   // no skipping the finish
                     OpenBox(e);
@@ -470,7 +475,7 @@ namespace MJArena
             UpdateBadge();
             Vector2 vel = rb.linearVelocity;
             rb.simulated = false;
-            if (isLocalPlayer) AudioManager.Play(Sfx.Crash);
+            if (isLocalPlayer) { AudioManager.Play(Sfx.Crash); GameSettings.Buzz(); }
             else AudioManager.Play(Sfx.Crash, 0.45f, UnityEngine.Random.Range(0.85f, 0.95f));
             if (visual != null) visual.Shatter(vel);
             if (Died != null) Died(reason);

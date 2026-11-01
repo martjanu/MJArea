@@ -222,6 +222,7 @@ namespace MJArena
                 NeonDraw.Line(go.transform, "Ring2", NeonDraw.Hdr(color, 2f), 0.07f, true, NeonDraw.CirclePoints(Vector2.zero, 1f, 8), 30),
             };
             e.Apply(0f);
+            Particles.Explosion(at, color, radius);   // sparks and smoke around the rings
         }
 
         void Apply(float k)

@@ -15,6 +15,16 @@ namespace MJArena
         /// <summary>Show a shield bubble in your SHIELD style (on the EFFECTS tab).</summary>
         public bool ShowShield;
 
+        /// <summary>OBSTACLES tab: a mystery box and a few obstacles in your styles roll by, the floor in your theme.</summary>
+        public bool ShowTrack
+        {
+            get { return showTrack; }
+            set { if (value != showTrack) { showTrack = value; RefreshTrack(); } }
+        }
+        bool showTrack;
+        float nextTrack = -1f;
+        const float TrackEvery = 2.6f;
+
         Transform man;
         StickmanVisual visual;
         LineRenderer floor;
@@ -102,6 +112,46 @@ namespace MJArena
             nextDemo = -1f;
         }
 
+        /// <summary>Your OBSTACLES / BOXES style changed: recolour the floor and show a fresh sample now.</summary>
+        public void RefreshTrack()
+        {
+            var t = TrackSkins.ThemeOf(showTrack ? Cosmetics.Mine[CosmeticSlot.Obstacles] : 0, null);
+            floor.sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(t.ground, 1.8f));
+            var tick = NeonDraw.GetMaterial(NeonDraw.Hdr(t.ground, 0.9f, 0.6f));
+            foreach (var lr in ticks) lr.sharedMaterial = tick;
+            nextTrack = showTrack ? 0f : -1f;
+        }
+
+        /// <summary>A floating box, a strip of spikes and a moving block a few metres ahead (gone once passed).</summary>
+        void SpawnTrackSample()
+        {
+            var t = TrackSkins.ThemeOf(Cosmetics.Mine[CosmeticSlot.Obstacles], null);
+            var go = new GameObject("TrackSample");
+            go.transform.SetParent(transform, false);
+            float x = man.position.x + 4f, y = Origin.y + FloorY;
+            go.transform.position = new Vector3(x, y, 0f);
+            var box = new GameObject("Box").transform;
+            box.SetParent(go.transform, false);
+            box.localPosition = new Vector3(0f, 2.1f, 0f);
+            TrackSkins.DrawBox(box, Cosmetics.Mine[CosmeticSlot.Boxes], t.fill, 0.08f);
+            bool flames = Cosmetics.IsDarkMage(CosmeticSlot.Obstacles, Cosmetics.Mine[CosmeticSlot.Obstacles]);
+            var spikes = flames ? null : new Vector3[9];
+            if (flames)
+            {
+                // the same flame spikes the DARK MAGE track uses
+                var shape = LevelGenerator.SpikePoints(4, 0.6f, 0.7f, true);
+                spikes = new Vector3[shape.Length];
+                for (int i = 0; i < shape.Length; i++) spikes[i] = shape[i] + new Vector3(2.2f, 0f, 0f);
+            }
+            else for (int i = 0; i < spikes.Length; i++) spikes[i] = new Vector3(2.2f + i * 0.3f, i % 2 == 1 ? 0.7f : 0f, 0f);
+            NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(t.hazard, 2.6f), 0.08f, false, spikes, 6);
+            NeonDraw.Fill(go.transform, "BlockFill", new Vector2(5.6f, 0.9f), new Vector2(1.2f, 0.5f), t.fill, 4);
+            NeonDraw.Line(go.transform, "Block", NeonDraw.Hdr(t.moving, 1.8f), 0.08f, true, NeonDraw.RectPoints(new Vector2(5.6f, 0.9f), new Vector2(1.2f, 0.5f)), 5);
+            NeonDraw.Line(go.transform, "Pad", NeonDraw.Hdr(t.pad, 2.4f), 0.08f, false, new[] { new Vector3(-1.6f, 0.05f), new Vector3(-0.8f, 0.05f) }, 6);
+            NeonDraw.Line(go.transform, "Orb", NeonDraw.Hdr(t.orb, 2.4f), 0.06f, true, NeonDraw.CirclePoints(new Vector2(8f, 2.2f), 0.35f, 16), 6);
+            Destroy(go, 3.5f);
+        }
+
         void PlayDemo()
         {
             int style = Cosmetics.Mine[demo];
@@ -156,6 +206,7 @@ namespace MJArena
         public void End()
         {
             StopDemos();
+            ShowTrack = false;
             if (follow != null)
             {
                 follow.target = oldTarget; follow.xOffset = oldX; follow.yOffset = oldY;
@@ -176,6 +227,11 @@ namespace MJArena
                 float left = frozenUntil - Time.time;
                 if (left < 0.8f) freeze.Crack(1f, 24);
                 if (left <= 0f) StopFreeze(true);
+            }
+            if (nextTrack >= 0f && Time.time >= nextTrack)
+            {
+                nextTrack = Time.time + TrackEvery;
+                SpawnTrackSample();
             }
             if (nextDemo >= 0f && Time.time >= nextDemo)
             {

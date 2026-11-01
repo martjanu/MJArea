@@ -93,8 +93,11 @@ namespace MJArena
         public bool Dancing { get; set; }
 
         /// <summary>How a frozen stickman holds still in some FREEZE styles (typing at a desk, asleep...).</summary>
-        public enum FrozenPose { None, Typing, Sleeping, Hero, Phone }
+        public enum FrozenPose { None, Typing, Sleeping, Hero, Phone, Lotus }
         public FrozenPose Frozen { get; set; }
+
+        /// <summary>Legs not drawn (a robe down to the ground covers them).</summary>
+        public bool HideLegs { get; set; }
 
         /// <summary>Struck by lightning (shaking with electricity), slipped on soap (falls on its back and gets
         /// up), or jolted by a strike nearby (a few sparks). Set every frame by the runner, or by the network
@@ -113,6 +116,7 @@ namespace MJArena
         void LateUpdate()
         {
             if (shattered) return;
+            if (legL.enabled == HideLegs) { legL.enabled = !HideLegs; legR.enabled = !HideLegs; }
             UpdatePose(Time.deltaTime);
         }
 
@@ -191,7 +195,15 @@ namespace MJArena
         {
             Vector2 hip, neck;
             float tF, kF, tB, kB, aF, eF, aB, eB;
-            if (Frozen == FrozenPose.Sleeping)
+            if (Frozen == FrozenPose.Lotus)
+            {
+                // floating cross-legged, hands resting on the knees
+                float bob = Mathf.Sin(Time.time * 2.5f) * 0.06f;
+                hip = new Vector2(0f, -0.12f + bob); neck = new Vector2(0f, 0.42f + bob);   // well off the ground
+                tF = 1.35f; kF = 2.7f; tB = 1.15f; kB = 2.5f;
+                aF = 0.55f; eF = 1.0f; aB = 0.45f; eB = 1.1f;
+            }
+            else if (Frozen == FrozenPose.Sleeping)
             {
                 // flat on the ground, head forward, legs back
                 hip = new Vector2(-0.25f, -0.84f); neck = new Vector2(0.27f, -0.84f);
@@ -294,6 +306,7 @@ namespace MJArena
         {
             if (shattered) return;
             shattered = true;
+            Particles.Crash(transform.position + new Vector3(0f, 0.2f, 0f), color);
             var runners = FindObjectsByType<RunnerController>(FindObjectsSortMode.None);
 
             foreach (var lr in new[] { head, torso, armL, armR, legL, legR })

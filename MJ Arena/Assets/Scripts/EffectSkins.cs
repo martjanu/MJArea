@@ -21,6 +21,18 @@ namespace MJArena
             System.Func<Color, Color> C = col => tint ?? col;
             System.Action<string, Color, float, bool, Vector3[]> L = (n, col, w, loop, pts) => NeonDraw.Line(body, n, NeonDraw.Hdr(col, 2.2f), w, loop, pts, 13);
             System.Action<Vector2, Vector2, Color> F = (c, s, col) => NeonDraw.Fill(body, "Fill", c, s, new Color(col.r, col.g, col.b, 0.5f), 12);
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Soap, style))
+            {
+                // an open spell book, its pages flipping fast
+                Color db = tint ?? Cosmetics.DarkBlue, dl = tint ?? Cosmetics.DarkLight;
+                NeonDraw.Fill(body, "Fill", new Vector2(0f, 0.08f), new Vector2(0.7f, 0.12f), new Color(db.r, db.g, db.b, 0.7f), 12);
+                L("Left", dl, 0.045f, true, new[] { new Vector3(0f, 0.04f), new Vector3(-0.36f, 0.08f), new Vector3(-0.36f, 0.2f), new Vector3(0f, 0.16f) });
+                L("Right", dl, 0.045f, true, new[] { new Vector3(0f, 0.04f), new Vector3(0.36f, 0.08f), new Vector3(0.36f, 0.2f), new Vector3(0f, 0.16f) });
+                var page = NeonDraw.Line(body, "Page", NeonDraw.Hdr(dl, 2.4f), 0.035f, false, new[] { new Vector3(0f, 0.16f), new Vector3(0.34f, 0.2f) }, 14);
+                body.gameObject.AddComponent<PageFlip>().page = page.transform;
+                Particles.Motes(body, new Vector3(0f, 0.2f, 0f), 12f, 0.25f, dl, 14);   // magic dust off the pages
+                return;
+            }
             switch (style)
             {
                 case 1:   // YELLOW BANANA peel
@@ -99,6 +111,7 @@ namespace MJArena
         {
             switch (style)
             {
+                case 10: return StickmanVisual.FrozenPose.Lotus;     // DARK MAGE: levitating
                 case 1: return StickmanVisual.FrozenPose.Typing;     // HOT DESK
                 case 7: return StickmanVisual.FrozenPose.Sleeping;   // SLEEPING
                 case 8: return StickmanVisual.FrozenPose.Hero;       // STATUE
@@ -119,6 +132,28 @@ namespace MJArena
             prop.color = c;
             System.Action<string, Color, float, bool, Vector3[]> L = (n, col, w, loop, pts) => NeonDraw.Line(t, n, NeonDraw.Hdr(col, 2f, alpha), w, loop, pts, lineOrder);
             System.Func<Vector2, Vector2, Color, float, SpriteRenderer> F = (cen, size, col, a) => NeonDraw.Fill(t, "Fill", cen, size, new Color(col.r, col.g, col.b, a * alpha), fillOrder);
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Freeze, style))
+            {
+                // levitating over a glowing rune circle
+                var ring = NeonDraw.CirclePoints(Vector2.zero, 1f, 24);
+                for (int i = 0; i < ring.Length; i++) ring[i] = new Vector3(ring[i].x * 0.75f, -0.95f + ring[i].y * 0.12f, 0f);
+                L("Rune", Cosmetics.DarkLight, 0.05f, true, ring);
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = i * Mathf.PI * 0.5f + 0.4f;
+                    var at = new Vector3(Mathf.Cos(a) * 0.75f, -0.95f + Mathf.Sin(a) * 0.12f, 0f);
+                    L("Spark", Cosmetics.DarkLight, 0.04f, false, new[] { at, at + new Vector3(0f, 0.22f, 0f) });
+                }
+                prop.color = Cosmetics.DarkLight;
+                prop.pulse = true;
+                prop.spells = true;   // spell letters spin up into the sky
+                var motes = Particles.Motes(t, new Vector3(0f, -0.95f, 0f), 30f, 0.75f, Cosmetics.DarkLight, lineOrder + 1);
+                var mm = motes.main;
+                mm.gravityModifier = -0.25f;   // drifting up with you
+                prop.lineOrder = lineOrder;
+                prop.alpha = alpha;
+                return prop;
+            }
             switch (style)
             {
                 case 1:   // HOT DESK: desk, chair and a computer with a flickering screen
@@ -205,7 +240,55 @@ namespace MJArena
         public int style;
         public Color color;
         public SpriteRenderer flicker;
-        public bool wobble, bob;
+        public bool wobble, bob, pulse, spells;
+        public int lineOrder;
+        public float alpha = 1f;
+
+        // DARK MAGE: rune letters rising and spinning while you float
+        static readonly Vector3[][] Runes =
+        {
+            new[] { new Vector3(-1, -1), new Vector3(0, 1), new Vector3(1, -1), new Vector3(-0.6f, 0.2f), new Vector3(0.6f, 0.2f) },
+            new[] { new Vector3(-1, 1), new Vector3(0, -1), new Vector3(1, 1) },
+            new[] { new Vector3(-1, 1), new Vector3(1, 1), new Vector3(-1, -1), new Vector3(1, -1) },
+            new[] { new Vector3(-1, -1), new Vector3(-1, 1), new Vector3(0, 0), new Vector3(1, 1), new Vector3(1, -1) },
+            new[] { new Vector3(0, -1), new Vector3(0, 1), new Vector3(1, 0.4f), new Vector3(0, -0.2f) },
+            new[] { new Vector3(-1, 1), new Vector3(1, -1), new Vector3(0, 0), new Vector3(-1, -1), new Vector3(1, 1) },
+            new[] { new Vector3(-1, 1), new Vector3(1, 1), new Vector3(0, 1), new Vector3(0, -1) },
+            new[] { new Vector3(-1, -1), new Vector3(-1, 1), new Vector3(1, 0), new Vector3(-1, 0) },
+            new[] { new Vector3(-1, 0), new Vector3(0, 1), new Vector3(1, 0), new Vector3(0, -1), new Vector3(-1, 0) },
+            new[] { new Vector3(0, 1), new Vector3(0, -1), new Vector3(-1, 0.5f), new Vector3(0, 0), new Vector3(1, 0.5f) },
+        };
+        readonly System.Collections.Generic.List<Transform> letters = new System.Collections.Generic.List<Transform>();
+        readonly System.Collections.Generic.List<float> letterAge = new System.Collections.Generic.List<float>();
+        float nextLetter;
+        const float LetterLife = 1.8f;
+
+        void UpdateSpells()
+        {
+            if (age >= nextLetter)
+            {
+                nextLetter = age + 0.16f;
+                var t = new GameObject("Spell").transform;
+                t.SetParent(transform, false);
+                t.localPosition = new Vector3(Random.Range(-0.7f, 0.7f), 0.4f, 0f);
+                var glyph = Runes[Random.Range(0, Runes.Length)];
+                var pts = new Vector3[glyph.Length];
+                for (int i = 0; i < pts.Length; i++) pts[i] = glyph[i] * 0.12f;
+                NeonDraw.Line(t, "Rune", NeonDraw.Hdr(Random.value < 0.5f ? Cosmetics.DarkLight : new Color(0.6f, 0.5f, 1f), 2.4f, alpha), 0.035f, false, pts, lineOrder + 1);
+                letters.Add(t);
+                letterAge.Add(0f);
+            }
+            for (int i = letters.Count - 1; i >= 0; i--)
+            {
+                letterAge[i] += Time.deltaTime;
+                var t = letters[i];
+                if (letterAge[i] >= LetterLife || t == null) { if (t != null) Destroy(t.gameObject); letters.RemoveAt(i); letterAge.RemoveAt(i); continue; }
+                float k = letterAge[i] / LetterLife;
+                t.localPosition += new Vector3(Mathf.Sin((letterAge[i] + i) * 4f) * 0.01f, Time.deltaTime * 2.2f, 0f);   // up into the sky, swaying
+                t.localRotation = Quaternion.Euler(0f, 0f, letterAge[i] * 260f * (i % 2 == 0 ? 1f : -1f));
+                t.localScale = Vector3.one * (1f + k * 0.8f) * (1f - k * k);
+            }
+        }
         public readonly Transform[] zs = new Transform[3];
         bool cracked;
         float age;
@@ -233,6 +316,8 @@ namespace MJArena
             Vector3 shake = cracked && style != 0 ? (Vector3)(Random.insideUnitCircle * 0.05f) : Vector3.zero;
             transform.localPosition = shake + (bob ? new Vector3(0f, 0.15f + Mathf.Sin(age * 3f) * 0.08f, 0f) : Vector3.zero);
             if (wobble) transform.localScale = new Vector3(1f + Mathf.Sin(age * 9f) * 0.05f, 1f - Mathf.Sin(age * 9f) * 0.05f, 1f);
+            if (pulse) transform.localScale = new Vector3(1f + Mathf.Sin(age * 4f) * 0.06f, 1f, 1f);
+            if (spells) UpdateSpells();
             if (flicker != null)
             {
                 var c = flicker.color;
@@ -254,6 +339,7 @@ namespace MJArena
     {
         const float Life = 0.6f;
         int style;
+        bool dark;   // DARK MAGE galaxy
         Vector3 from, to;
         float age;
         LineRenderer[] lines;
@@ -262,6 +348,7 @@ namespace MJArena
         public static void Play(Vector3 from, Vector3 to, int style)
         {
             Color c = Cosmetics.ColorOf(CosmeticSlot.Teleport, style);
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Teleport, style)) AudioManager.Play(Sfx.DmTeleport, 0.8f);
             if (style == 0)
             {
                 Explosion.Spawn(from, c, 1.6f, 0.4f);
@@ -278,6 +365,46 @@ namespace MJArena
         {
             a = new GameObject("From").transform; a.SetParent(transform, false); a.position = from;
             b = new GameObject("To").transform; b.SetParent(transform, false); b.position = to;
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Teleport, style))
+            {
+                // MILKY WAY: a galaxy swirl - three arms of stars round a bright core
+                foreach (var t in new[] { a, b })
+                {
+                    for (int arm = 0; arm < 3; arm++)
+                    {
+                        var pts = new Vector3[16];
+                        for (int i = 0; i < pts.Length; i++)
+                        {
+                            float k = i / 15f, ang = arm * Mathf.PI * 2f / 3f + k * Mathf.PI * 1.6f;
+                            pts[i] = new Vector3(Mathf.Cos(ang) * k * 1.3f, Mathf.Sin(ang) * k * 0.7f, 0f);
+                        }
+                        NeonDraw.Line(t, "Arm", NeonDraw.Hdr(arm == 0 ? Cosmetics.DarkLight : new Color(0.55f, 0.45f, 1f), 2.4f), 0.07f, false, pts, 25);
+                    }
+                    NeonDraw.Line(t, "Core", NeonDraw.Hdr(Color.white, 3f), 0.12f, true, NeonDraw.CirclePoints(Vector2.zero, 0.12f, 10), 26);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Vector2 o = Random.insideUnitCircle * 1.3f;
+                        o.y *= 0.6f;
+                        NeonDraw.Line(t, "Star", NeonDraw.Hdr(Color.white, 2.4f), 0.05f, false, new[] { new Vector3(o.x, o.y), new Vector3(o.x + 0.03f, o.y + 0.03f) }, 26);
+                    }
+                }
+                foreach (var t in new[] { a, b })
+                {
+                    // stars swirling round the core
+                    var stars = Particles.Motes(t, Vector3.zero, 70f, 1.2f, new Color(0.7f, 0.85f, 1f), 27);
+                    stars.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    var sm = stars.main;
+                    sm.simulationSpace = ParticleSystemSimulationSpace.Local;
+                    sm.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.6f);
+                    var sr = stars.GetComponent<ParticleSystemRenderer>();
+                    sr.sharedMaterial = Particles.Mat(Particles.Tex.Star);
+                    Particles.Orbit(stars, t == a ? 6f : -6f, t == a ? -1.5f : 1.2f);   // sucked in where you vanish, flung out where you appear
+                    stars.Play();
+                }
+                dark = true;
+                lines = GetComponentsInChildren<LineRenderer>(true);
+                return;
+            }
             switch (style)
             {
                 case 1:   // PORTAL: blue where you go in, orange where you come out
@@ -381,6 +508,13 @@ namespace MJArena
             age += Time.deltaTime;
             if (age >= Life) { Destroy(gameObject); return; }
             float k = age / Life;
+            if (dark)
+            {
+                // the galaxy turns, swallowing you on one side and spreading out on the other
+                a.localRotation = Quaternion.Euler(0f, 0f, age * 400f); b.localRotation = Quaternion.Euler(0f, 0f, -age * 400f);
+                a.localScale = Vector3.one * (1f - k); b.localScale = Vector3.one * Mathf.Min(1f, k * 1.6f);
+            }
+            else
             // where you vanish things shrink / scatter; where you appear they grow in
             switch (style)
             {
@@ -412,5 +546,19 @@ namespace MJArena
         }
 
         readonly System.Collections.Generic.Dictionary<LineRenderer, float> baseWidths = new System.Collections.Generic.Dictionary<LineRenderer, float>();
+    }
+    /// <summary>DARK MAGE soap: a page of the spell book flipping over and over.</summary>
+    public class PageFlip : MonoBehaviour
+    {
+        public Transform page;
+        float t;
+
+        void Update()
+        {
+            if (page == null) return;
+            t += Time.deltaTime;
+            // squash it across the spine: right page, edge-on, left page, and back
+            page.localScale = new Vector3(Mathf.Cos(t * 9f), 1f, 1f);
+        }
     }
 }

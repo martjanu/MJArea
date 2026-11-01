@@ -192,7 +192,7 @@ namespace MJArena
                 frozen = true; cracked = false;
                 frozenUntil = Time.time + EffectTotalSeconds;
                 effectUntil = frozenUntil;
-                Sound(Sfx.FxFreeze);
+                Sound(Outfit != null && Cosmetics.IsDarkMage(CosmeticSlot.Freeze, Outfit.look[CosmeticSlot.Freeze]) ? Sfx.DmLevitate : Sfx.FxFreeze);
                 return;
             }
             float left = frozenUntil - Time.time;
@@ -288,7 +288,7 @@ namespace MJArena
             ShieldLayers = Mathf.Max(0, ShieldLayers - 1);
             shieldGraceUntil = Time.time + 0.5f;
             Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
-            if (isLocalPlayer) AudioManager.Play(Sfx.FxShield, 0.8f, 0.7f);
+            if (isLocalPlayer) AudioManager.Play(Cosmetics.IsDarkMage(CosmeticSlot.Shield, ShieldStyle) ? Sfx.DmShield : Sfx.FxShield, 0.8f, 0.7f);
             UpdateShieldVisual();
         }
 
@@ -417,6 +417,20 @@ namespace MJArena
                 lr.loop = loop;
                 if (lr.positionCount != pts.Length) lr.positionCount = pts.Length;
                 lr.SetPositions(pts);
+                // DARK MAGE: the ring really burns - dark flames rising off its edge
+                bool dark = Cosmetics.IsDarkMage(CosmeticSlot.Shield, style);
+                var fire = lr.transform.Find("DarkFire");
+                if (dark && fire == null)
+                {
+                    var ps = Particles.DarkFlames(lr.transform, new Vector3(0f, 0.1f, 0f), 45f, Vector3.one, 1.2f, 0.35f, 21);
+                    ps.gameObject.name = "DarkFire";
+                    var shape = ps.shape;
+                    shape.shapeType = ParticleSystemShapeType.Circle;
+                    shape.radius = 1.25f + 0.22f * i;
+                    shape.radiusThickness = 0f;   // from the edge only
+                    fire = ps.transform;
+                }
+                if (fire != null && fire.gameObject.activeSelf != dark) fire.gameObject.SetActive(dark);
             }
         }
     }

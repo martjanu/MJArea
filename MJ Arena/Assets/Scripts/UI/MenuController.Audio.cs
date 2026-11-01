@@ -26,7 +26,8 @@ namespace MJArena.UI
             if (practice && game.Practice == MultiplayerGame.PracticePhase.Countdown) countdown = Mathf.CeilToInt(game.PracticeCountdownLeft);
             else if (ms != null && ms.Phase == MatchPhase.Countdown) countdown = Mathf.CeilToInt(ms.SecondsLeft);
             else if (bm != null && bm.CurrentPhase == BotMatch.Phase.Countdown) countdown = Mathf.CeilToInt(bm.SecondsLeft);
-            if (countdown > 0 && countdown != lastCountdown) AudioManager.Play(Sfx.Tick);
+            bool runes = Cosmetics.IsDarkMage(CosmeticSlot.Go, Cosmetics.Mine[CosmeticSlot.Go]);
+            if (countdown > 0 && countdown != lastCountdown) AudioManager.Play(runes ? Sfx.DmRune : Sfx.Tick);   // DARK MAGE GO: a rune bell
             lastCountdown = countdown;
 
             // other players crashing: everyone hears it (a bit quieter and lower than your own crash)
@@ -38,6 +39,8 @@ namespace MJArena.UI
                     if (np == null || np == NetPlayer.Local || np.Object == null || !np.Object.IsValid) continue;
                     if (!np.Dead || np.RunId != ms.RunNumber || heardCrash.Contains(np.Owner)) continue;
                     heardCrash.Add(np.Owner);
+                    // the host's own bots run here: their runner already played its crash
+                    if (np.OwnRunner != null) continue;
                     AudioManager.Play(Sfx.Crash, 0.6f, Random.Range(0.85f, 0.95f));
                 }
             }

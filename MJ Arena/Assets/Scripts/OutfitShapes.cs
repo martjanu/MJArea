@@ -91,6 +91,35 @@ namespace MJArena
             return t <= 0.5f ? Vector2.Lerp(root, mid, t * 2f) : Vector2.Lerp(mid, end, (t - 0.5f) * 2f);
         }
 
+        // ---------- DARK MAGE: a dark-blue body with a light-blue glowing edge ----------
+
+        static readonly List<Vector2> dm = new List<Vector2>(32);
+
+        /// <summary>The points collected in `dm`, drawn twice: a wide dark-blue body, then a thin light-blue edge on it.</summary>
+        static void DarkStroke(StrokeList s, int layer, bool loop, float width = 0.11f)
+        {
+            s.Begin(Cosmetics.DarkBlue, width, layer, loop);
+            for (int i = 0; i < dm.Count; i++) s.Add(dm[i]);
+            s.End();
+            s.Begin(Cosmetics.DarkLight, width * 0.32f, layer, loop);
+            for (int i = 0; i < dm.Count; i++) s.Add(dm[i]);
+            s.End();
+            dm.Clear();
+        }
+
+        static void DarkPoly(StrokeList s, Frame f, int layer, bool loop, float[] xy, float width = 0.11f)
+        {
+            for (int i = 0; i + 1 < xy.Length; i += 2) dm.Add(f.P(xy[i], xy[i + 1]));
+            DarkStroke(s, layer, loop, width);
+        }
+
+        static readonly float[] MageBrim = { -0.44f, 0.12f, 0.44f, 0.12f };
+        static readonly float[] MageCone = { -0.22f, 0.12f, -0.12f, 0.55f, -0.38f, 0.86f, -0.02f, 0.62f, 0.22f, 0.12f };
+        static readonly float[] MageBoot = { -0.06f, -0.035f, 0.18f, -0.035f, 0.26f, 0.05f, 0.21f, 0.1f, 0.17f, 0.06f, 0.05f, 0.07f, 0.05f, 0.17f, -0.06f, 0.17f };
+
+        /// <summary>The robe hides the legs (StickmanVisual.HideLegs).</summary>
+        public static bool HidesLegs(Look look) { return Cosmetics.IsDarkMage(CosmeticSlot.Top, look[CosmeticSlot.Top]); }
+
         /// <summary>Everything for one outfit (trail and shield are drawn elsewhere). `animate` = flapping capes,
         /// flickering flames (off for the still player cards).</summary>
         public static void Draw(StrokeList s, Look look, StickPose p, float time, bool animate)
@@ -122,6 +151,13 @@ namespace MJArena
             Color c = Cosmetics.ColorOf(CosmeticSlot.Head, style);
             var f = Upright(p.head, p.neck - p.hip);
             const float r = StickmanVisual.HeadR, w = 0.065f;
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Head, style))
+            {
+                // the big mage hat: wide brim, tall cone with a bent tip
+                DarkPoly(s, f, 2, false, MageBrim, 0.1f);
+                DarkPoly(s, f, 2, false, MageCone);
+                return;
+            }
             switch (style)
             {
                 case 1:   // CAP: dome + visor
@@ -217,6 +253,21 @@ namespace MJArena
             float L = up.magnitude, hw = TorsoHalf;
             var f = Upright(p.hip, up);
             float flap = animate ? Mathf.Sin(time * 10f) : 0f;
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Top, style))
+            {
+                // the mage robe down to the ground (the legs are hidden), wide sleeves
+                float hem = animate ? Mathf.Sin(time * 8f) * 0.05f : 0f;
+                dm.Add(f.P(-0.1f, L * 0.98f)); dm.Add(f.P(0.1f, L * 0.98f)); dm.Add(f.P(0.3f + hem, -0.84f));
+                dm.Add(f.P(0.05f, -0.8f)); dm.Add(f.P(-0.2f, -0.84f)); dm.Add(f.P(-0.38f - hem, -0.82f));
+                DarkStroke(s, 0, true);
+                for (int k = 0; k < 2; k++)
+                {
+                    bool front = k == 1;
+                    dm.Add(p.shoulder); dm.Add(front ? p.elbowF : p.elbowB); dm.Add(Vector2.Lerp(front ? p.elbowF : p.elbowB, front ? p.handF : p.handB, 0.75f));
+                    DarkStroke(s, front ? 1 : -1, false, 0.16f);
+                }
+                return;
+            }
             switch (style)
             {
                 case 1:   // T-SHIRT
@@ -305,7 +356,7 @@ namespace MJArena
 
         static void Pants(StrokeList s, int style, StickPose p)
         {
-            if (style == 0) return;
+            if (style == 0 || Cosmetics.IsDarkMage(CosmeticSlot.Pants, style)) return;   // the Dark Mage robe covers the legs
             Color c = Cosmetics.ColorOf(CosmeticSlot.Pants, style);
             var f = Upright(p.hip, p.neck - p.hip);
             switch (style)
@@ -389,6 +440,18 @@ namespace MJArena
         {
             Color c = Cosmetics.ColorOf(CosmeticSlot.Gloves, style);
             var f = Along(hand, hand - elbow);
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Gloves, style))
+            {
+                // glowing hands: a flickering dark-blue magic flame
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 8f;
+                    float rr = 0.07f + (animate ? Random.Range(0f, 0.07f) : (i % 2) * 0.04f) + (Mathf.Cos(a) < -0.3f ? 0.04f : 0f);
+                    dm.Add(f.P(0.02f + Mathf.Cos(a) * rr, Mathf.Sin(a) * rr));
+                }
+                DarkStroke(s, layer, true, 0.07f);
+                return;
+            }
             switch (style)
             {
                 case 1: Circle(s, f.P(0.05f, 0f), 0.1f, c, 0.07f, layer, 10); break;                    // BOXING
@@ -476,6 +539,7 @@ namespace MJArena
             Vector2 down = (foot - knee).sqrMagnitude > 1e-6f ? (foot - knee).normalized : Vector2.down;
             var f = new Frame { o = foot, x = new Vector2(-down.y, down.x), y = -down };   // x = toes, y = up the shin
             const float w = 0.05f;
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Shoes, style)) { DarkPoly(s, f, layer, true, MageBoot, 0.07f); return; }   // pointed, curled mage boots
             switch (style)
             {
                 case 1: Poly(s, f, c, w, layer, true, Sneaker); break;
@@ -530,8 +594,9 @@ namespace MJArena
         /// <summary>Sets up a TrailRenderer for a trail style (0 = no trail). `alpha` = see-through ghosts.</summary>
         public static void SetupTrail(TrailRenderer tr, int style, float alpha)
         {
-            tr.enabled = style != 0;
-            if (style == 0) return;
+            // DARK MAGE has no streak: StickmanOutfit sends dark flames up off the whole body instead
+            tr.enabled = style != 0 && !Cosmetics.IsDarkMage(CosmeticSlot.Trail, style);
+            if (!tr.enabled) return;
             Color c = Cosmetics.ColorOf(CosmeticSlot.Trail, style);
             float w0 = 0.12f, w1 = 0f, time = 0.4f, glow = 2f;
             var g = new Gradient();
@@ -622,6 +687,20 @@ namespace MJArena
         {
             shieldPts.Clear();
             loop = true;
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Shield, style))
+            {
+                // a ring of dark flames licking outwards
+                for (int i = 0; i < 48; i++)
+                {
+                    float a = i * Mathf.PI * 2f / 48f;
+                    float lick = Mathf.Abs(Mathf.Sin(a * 6f + time * 7f)) * 0.14f + (i % 2 == 0 ? 0.05f : 0f) + Random.Range(0f, 0.03f);
+                    float rr = r * (1f + lick);
+                    shieldPts.Add(new Vector3(c.x + Mathf.Cos(a) * rr, c.y + Mathf.Sin(a) * rr, 0f));
+                }
+                var db = Buffer(shieldPts.Count);
+                shieldPts.CopyTo(db);
+                return db;
+            }
             switch (style)
             {
                 case 1: Polygon(c, r * 1.05f, 6, 0f); break;                        // HEXAGON
@@ -694,6 +773,6 @@ namespace MJArena
         }
 
         /// <summary>Shield styles that move and have to be redrawn every frame.</summary>
-        public static bool ShieldAnimated(int style) { return style == 6 || style == 9; }
+        public static bool ShieldAnimated(int style) { return style == 6 || style == 9 || Cosmetics.IsDarkMage(CosmeticSlot.Shield, style); }
     }
 }
