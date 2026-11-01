@@ -28,6 +28,7 @@ namespace MJArena
         public void Snap()
         {
             yVelocity = 0f;   // otherwise the old follow speed carries over and the camera jolts
+            shakeOffset = Vector3.zero;
             if (target == null) return;
             transform.position = new Vector3(target.position.x + xOffset, target.position.y + yOffset, transform.position.z);
         }
@@ -35,10 +36,24 @@ namespace MJArena
         void LateUpdate()
         {
             if (target == null) return;
-            Vector3 p = transform.position;
+            Vector3 p = transform.position - shakeOffset;   // follow from the unshaken spot
             p.x = target.position.x + xOffset;
             p.y = Mathf.SmoothDamp(p.y, target.position.y + yOffset, ref yVelocity, ySmoothTime);
-            transform.position = p;
+            float left = shakeUntil - Time.unscaledTime;
+            shakeOffset = left > 0f ? (Vector3)(Random.insideUnitCircle * shakeAmount * Mathf.Clamp01(left / shakeSeconds)) : Vector3.zero;
+            transform.position = p + shakeOffset;
+        }
+
+        // a short screen shake (the SPARTAN start: the shield shattering)
+        static float shakeUntil = -1f, shakeAmount, shakeSeconds = 1f;
+        Vector3 shakeOffset;
+
+        /// <summary>Shakes the camera for a moment, fading out.</summary>
+        public static void Shake(float amount, float seconds)
+        {
+            shakeAmount = amount;
+            shakeSeconds = Mathf.Max(0.01f, seconds);
+            shakeUntil = Time.unscaledTime + seconds;
         }
     }
 }

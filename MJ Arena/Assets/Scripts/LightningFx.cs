@@ -42,7 +42,7 @@ namespace MJArena
                 // SPARTAN: a flaming spear falls next to the target and stays stuck for the stun
                 Destroy(go);
                 FallingSpear.Drop(at + new Vector3(0.6f, -0.95f, 0f), 1f);
-                AudioManager.Play(Sfx.SpImpact, 0.8f);
+                AudioManager.Play(Sfx.SpLightning, 0.8f);
                 return;
             }
             bool dark = Cosmetics.IsDarkMage(CosmeticSlot.Lightning, style);

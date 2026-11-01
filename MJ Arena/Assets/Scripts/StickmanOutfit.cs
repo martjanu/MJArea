@@ -66,7 +66,7 @@ namespace MJArena
         void LateUpdate()
         {
             if (useMine || (runner != null && runner.isLocalPlayer)) look = Cosmetics.Mine;
-            bool show = visual != null && !visual.IsShattered;
+            bool show = visual != null && !visual.IsShattered && !visual.IsFrog;   // a frog wears nothing
 
             if (visual != null) visual.HideLegs = OutfitShapes.HidesLegs(look);
             strokes.Clear();
@@ -139,6 +139,16 @@ namespace MJArena
             var em = spears.emission;
             em.enabled = on;
             if (on && !spears.isPlaying) spears.Play();
+            if (!on) return;
+            // faster = more spears, longer and brighter, spread a little up and down
+            float k = Mathf.InverseLerp(5f, 20f, useMine ? PreviewSpeed : (visual != null ? visual.Speed : 0f));
+            em.rateOverTime = Mathf.Lerp(4f, 10f, k) * Particles.Density;
+            var main = spears.main;
+            main.startSizeX = new ParticleSystem.MinMaxCurve(Mathf.Lerp(0.6f, 1.2f, k), Mathf.Lerp(0.75f, 1.4f, k));
+            float a = visual != null ? visual.alpha : 1f;
+            main.startColor = new Color(1f, 1f, 1f, a * Mathf.Lerp(0.7f, 1f, k));
+            var shape = spears.shape;
+            shape.scale = new Vector3(0.1f, Mathf.Lerp(0.3f, 0.7f, k), 0.01f);
         }
 
         ParticleSystem MakeDarkFire()

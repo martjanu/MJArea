@@ -8,6 +8,8 @@ namespace MJArena.UI
     {
         Text goFlash;
         UIShieldWall goShield;   // SPARTAN: the shield behind the number
+        Text goWord;             // SPARTAN: "THIS" / "IS" in place of the number
+        ParticleSystem goFire;   // DARK MAGE: smouldering flames over the whole screen during 3-2-1
         float goFlashAt = -10f;
         bool wasCounting;
         string lastCountText = "";
@@ -35,6 +37,74 @@ namespace MJArena.UI
             goShield.bob = false;
             goShield.lambda = false;   // the number is hammered onto it instead
             sh.gameObject.SetActive(false);
+            goWord = NeonUI.Label(root, "THIS", NeonUI.Display, 64, Cosmetics.SpartaGold, TextAnchor.MiddleCenter,
+                NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(400, 120));
+            NeonUI.GlowText(goWord, Cosmetics.SpartaRed);
+            goWord.raycastTarget = false;
+            goWord.gameObject.SetActive(false);
+        }
+
+        /// <summary>SPARTAN countdown: the number is hidden and "THIS" (3), then "IS" (2, 1 - the shield shaking)
+        /// stands on the shield; the start is "SPARTA!". Same timing as the numbers.</summary>
+        void PlaceGoWord(Text number, int n, bool on)
+        {
+            NeonUI.SetShown(goWord, on);
+            if (!on) return;
+            var rt = goWord.rectTransform;
+            if (rt.parent != number.rectTransform.parent) rt.SetParent(number.rectTransform.parent, false);
+            rt.anchorMin = number.rectTransform.anchorMin; rt.anchorMax = number.rectTransform.anchorMax;
+            rt.SetAsLastSibling();
+            goWord.font = number.font;
+            goWord.fontSize = Mathf.RoundToInt(number.fontSize * 0.5f);
+            goWord.text = n >= 3 ? "THIS" : "IS";
+            Vector2 shake = n < 3 ? Random.insideUnitCircle * (n == 1 ? 5f : 2.5f) : Vector2.zero;
+            rt.anchoredPosition = number.rectTransform.anchoredPosition + shake;
+            rt.localScale = number.rectTransform.localScale;
+            number.color = new Color(0f, 0f, 0f, 0f);
+            NeonUI.SetGlow(number, new Color(0f, 0f, 0f, 0f));
+            goWord.color = Cosmetics.SpartaGold;
+            NeonUI.SetGlow(goWord, Cosmetics.SpartaRed);
+            if (goShield.isActiveAndEnabled) goShield.rectTransform.anchoredPosition += shake;   // the shield shakes with the word
+        }
+
+        /// <summary>DARK MAGE countdown: dark flames smouldering over the whole screen (they move with the camera).</summary>
+        void ShowGoFire(bool on)
+        {
+            if (!on)
+            {
+                if (goFire != null) Destroy(goFire.gameObject);
+                goFire = null;
+                return;
+            }
+            var cam = Camera.main;
+            if (goFire != null || cam == null) return;
+            float h = cam.orthographicSize * 2f, w = h * cam.aspect;
+            goFire = Particles.DarkFlames(cam.transform, new Vector3(0f, -h * 0.1f, 10f), 160f, new Vector3(w, h * 0.8f, 0.01f), 0.6f, 1.3f, 40);
+            var main = goFire.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
+            main.maxParticles = 600;
+            AudioManager.Play(Sfx.DmGoFlames, 0.8f);
+        }
+
+        /// <summary>GO for DARK MAGE: the runner's mage blows the flames away - they stream off the right edge and go out.</summary>
+        void BlowGoFire()
+        {
+            if (goFire == null) return;
+            var ps = goFire;
+            goFire = null;
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(30f, 45f);
+            vel.y = new ParticleSystem.MinMaxCurve(-1f, 2f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+            var main = ps.main;
+            main.stopAction = ParticleSystemStopAction.Destroy;
+            // the gust itself, from the runner
+            var r = game != null ? game.runner : null;
+            if (r != null) Particles.Burst(r.transform.position + new Vector3(0.6f, 0.4f, 0f), Cosmetics.DarkLight, 30, 14f, 0.2f, 0.5f, Particles.Tex.Spark);
+            AudioManager.Play(Sfx.DmGoBlow, 0.9f);
         }
 
         /// <summary>SPARTAN GO: the shield behind a countdown number, dropping in when the number changes.</summary>
@@ -65,14 +135,19 @@ namespace MJArena.UI
                 int n;
                 int.TryParse(number.text, out n);
                 StyleCountText(number, style, n, Time.unscaledTime - countChangedAt, Vector2.zero);
-                PlaceGoShield(number, Time.unscaledTime - countChangedAt, Cosmetics.IsSpartan(CosmeticSlot.Go, style));
+                bool sparta = Cosmetics.IsSpartan(CosmeticSlot.Go, style);
+                PlaceGoShield(number, Time.unscaledTime - countChangedAt, sparta);
+                PlaceGoWord(number, n, sparta);
+                ShowGoFire(Cosmetics.IsDarkMage(CosmeticSlot.Go, style));
             }
-            else if (current != ScreenId.Customize) NeonUI.SetShown(goShield, false);
+            else if (current != ScreenId.Customize) { NeonUI.SetShown(goShield, false); NeonUI.SetShown(goWord, false); }
             if (!counting && wasCounting && (current == ScreenId.Practice || current == ScreenId.Match))
             {
                 goFlashAt = Time.unscaledTime;
+                if (Cosmetics.IsDarkMage(CosmeticSlot.Go, style)) BlowGoFire();
                 GoBurst(style);
             }
+            if (!counting && goFire != null) ShowGoFire(false);   // left during the countdown
             wasCounting = counting;
             if (!counting) lastCountText = "";
 
@@ -81,16 +156,18 @@ namespace MJArena.UI
             NeonUI.SetShown(goFlash, flash);
             if (flash)
             {
-                goFlash.text = style == 8 ? "BOOM!" : (style == 3 ? "GO! GO!" : "GO!");
+                bool sparta = Cosmetics.IsSpartan(CosmeticSlot.Go, style);
+                goFlash.text = sparta ? "SPARTA!" : (style == 8 ? "BOOM!" : (style == 3 ? "GO! GO!" : "GO!"));
                 StyleCountText(goFlash, style, 0, age, new Vector2(0f, 10f));
+                if (sparta) NeonUI.SetGlow(goFlash, Cosmetics.SpartaRed);   // big gold letters, a red glow edge
                 var c = goFlash.color;
                 c.a = Mathf.Clamp01((GoFlashSeconds - age) / 0.3f);
                 goFlash.color = c;
             }
         }
 
-        /// <summary>The GO style shown in a match: online, a room host wearing a unique set's GO (DARK MAGE / SPARTAN)
-        /// shows it to the whole room; otherwise (and in a bot match, where you are the host) your own.</summary>
+        /// <summary>The GO style shown in a match: online, a room host wearing a unique set in full (DARK MAGE /
+        /// SPARTAN) shows its countdown to the whole room; otherwise (and in a bot match, where you are the host) your own.</summary>
         static int RoomGoStyle()
         {
             int mine = Cosmetics.Mine[CosmeticSlot.Go];
@@ -99,8 +176,7 @@ namespace MJArena.UI
             foreach (var np in MJArena.Net.NetPlayer.All)
             {
                 if (np == null || np.Object == null || !np.Object.IsValid || np.IsBot || np.Owner != ms.Host) continue;
-                int host = np.Look[CosmeticSlot.Go];
-                return Cosmetics.IsDarkMage(CosmeticSlot.Go, host) || Cosmetics.IsSpartan(CosmeticSlot.Go, host) ? host : mine;
+                return Cosmetics.FullSet(np.Look) != Cosmetics.SecretSet.None ? np.Look[CosmeticSlot.Go] : mine;
             }
             return mine;
         }
@@ -184,20 +260,9 @@ namespace MJArena.UI
                 p.z = 0f;
                 Explosion.Spawn(p, Cosmetics.HotGold, 3f, 0.4f);
                 Particles.GoldShards(p);
-                AudioManager.Play(Sfx.SpShatter, 0.9f);
+                AudioManager.Play(AudioManager.Has(Sfx.SpSparta) ? Sfx.SpSparta : Sfx.SpShatter, 1f);
+                CameraFollow.Shake(0.25f, 0.35f);
             }
-            else if (style == 10)
-                for (int i = 0; i < 6; i++)
-                {
-                    Vector3 p = cam.ViewportToWorldPoint(new Vector3(0.3f + i * 0.08f, Random.Range(0.45f, 0.7f), 10f));
-                    p.z = 0f;
-                    Explosion.Spawn(p, i % 2 == 0 ? Cosmetics.DarkLight : new Color(0.3f, 0.35f, 1f), 1.6f, 0.5f);
-                    var fire = Particles.DarkFlames(null, p, 60f, new Vector3(1.2f, 0.2f, 0.01f), 2.5f, 0.5f, 31);   // the runes burst into dark fire
-                    fire.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-                    var fm = fire.main;
-                    fm.loop = false; fm.duration = 0.4f; fm.stopAction = ParticleSystemStopAction.Destroy;
-                    fire.Play();
-                }
             else if (style == 5 || style == 8)
             {
                 Vector3 p = cam.ViewportToWorldPoint(new Vector3(0.5f, 0.6f, 10f));

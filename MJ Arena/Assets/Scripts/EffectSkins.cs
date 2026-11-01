@@ -15,37 +15,37 @@ namespace MJArena
         static readonly Color Brown = new Color(0.65f, 0.38f, 0.18f), Black = new Color(0.05f, 0.05f, 0.08f);
 
         /// <summary>
-        /// What goes with a slip on a unique set's soap, on the slipping runner (also a ghost): the DARK MAGE book's
-        /// pages swirling round the body, or the SPARTAN shield to surf on (the stickman moves it under its feet).
+        /// What goes with a slip on a unique set's soap, on the slipping runner (also a ghost): the frog the DARK MAGE
+        /// book turns it into, or the SPARTAN shield to surf on (the stickman moves them).
         /// Gone when the slip ends.
         /// </summary>
+        /// <summary>The puff of smoke when a runner turns into the frog and back.</summary>
+        public static void FrogPuff(Vector3 at)
+        {
+            Particles.Burst(at + Vector3.up * 0.2f, new Color(0.35f, 1f, 0.45f, 0.7f), 10, 1.5f, 0.6f, 0.5f, Particles.Tex.Smoke, -0.1f);
+            Particles.Burst(at + Vector3.up * 0.3f, Cosmetics.DarkLight, 14, 4f, 0.14f, 0.4f, Particles.Tex.Spark);
+        }
+
         public static Transform SlipProp(Transform runner, StunKind kind, int order)
         {
-            var go = new GameObject(kind == StunKind.Cursed ? "Curse" : "Sled");
+            var go = new GameObject(kind == StunKind.Cursed ? "Frog" : "Sled");
             go.transform.SetParent(runner, false);
             if (kind == StunKind.Cursed)
             {
-                go.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-                Particles.Burst(runner.position + Vector3.up * 0.3f, Cosmetics.DarkLight, 18, 4f, 0.16f, 0.5f, Particles.Tex.Spark);
-                // torn pages flying round in a swirl, magic dust between them
-                var pages = Particles.Create(go.transform, Vector3.zero, Particles.Tex.Square, order + 3, true);
-                var main = pages.main;
-                main.simulationSpace = ParticleSystemSimulationSpace.Local;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.8f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(0.2f, 0.6f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.22f);
-                main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                main.startColor = new ParticleSystem.MinMaxGradient(Cosmetics.DarkLight, Cosmetics.DarkBlue);
-                var em = pages.emission;
-                em.rateOverTime = 40f * Particles.Density;
-                var shape = pages.shape;
-                shape.radius = 0.75f;
-                Particles.Orbit(pages, 7f, -0.1f);
-                var spin = pages.rotationOverLifetime;
-                spin.enabled = true;
-                spin.z = new ParticleSystem.MinMaxCurve(-8f, 8f);
-                pages.Play();
-                Particles.Motes(go.transform, Vector3.zero, 25f, 0.6f, Cosmetics.DarkLight, order + 2);
+                // a neon frog sitting on the ground, facing the way the runner ran
+                FrogPuff(runner.position);
+                Color g = new Color(0.35f, 1f, 0.45f), dark = new Color(0.15f, 0.5f, 0.2f);
+                System.Action<string, Color, float, bool, Vector3[]> L = (n, col, w, loop, pts) => NeonDraw.Line(go.transform, n, NeonDraw.Hdr(col, 2.2f), w, loop, pts, order + 1);
+                var body = NeonDraw.CirclePoints(Vector2.zero, 1f, 18);
+                for (int i = 0; i < body.Length; i++) body[i] = new Vector3(body[i].x * 0.32f, 0.2f + body[i].y * 0.18f, 0f);
+                NeonDraw.Fill(go.transform, "Fill", new Vector2(0f, 0.2f), new Vector2(0.55f, 0.3f), new Color(dark.r, dark.g, dark.b, 0.6f), order);
+                L("Body", g, 0.06f, true, body);
+                L("Eye", g, 0.05f, true, NeonDraw.CirclePoints(new Vector2(0.2f, 0.42f), 0.08f, 10));
+                L("Pupil", Color.white, 0.04f, true, NeonDraw.CirclePoints(new Vector2(0.22f, 0.43f), 0.025f, 6));
+                L("BackLeg", g, 0.05f, false, new[] { new Vector3(-0.2f, 0.12f), new Vector3(-0.36f, 0.25f), new Vector3(-0.42f, 0.02f), new Vector3(-0.22f, 0.01f) });
+                L("FrontLeg", g, 0.05f, false, new[] { new Vector3(0.18f, 0.08f), new Vector3(0.24f, 0.01f), new Vector3(0.34f, 0.01f) });
+                L("Mouth", dark, 0.03f, false, new[] { new Vector3(0.22f, 0.24f), new Vector3(0.31f, 0.22f) });
+                Particles.Motes(go.transform, new Vector3(0f, 0.3f, 0f), 10f, 0.3f, Cosmetics.DarkLight, order + 2);   // the curse still glows on it
             }
             else
             {
@@ -481,7 +481,7 @@ namespace MJArena
                 Destroy(streak, 0.25f);
                 Particles.Burst(from, Cosmetics.HotGold, 16, 4f, 0.2f, 0.5f, Particles.Tex.Spark, -0.5f);
                 FallingSpear.Drop(to + new Vector3(0.3f, -0.95f, 0f), 0.5f);
-                AudioManager.Play(Sfx.SpWhoosh, 0.8f);
+                AudioManager.Play(Sfx.SpTeleport, 0.8f);
                 return;
             }
             if (style == 0)

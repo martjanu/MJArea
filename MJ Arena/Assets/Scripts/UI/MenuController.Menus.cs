@@ -37,12 +37,12 @@ namespace MJArena.UI
             if (set == Cosmetics.SecretSet.None) return false;
             if (set == Cosmetics.SecretSet.Spartan)
             {
-                AudioManager.Play(Sfx.SpFanfare);
+                AudioManager.Play(AudioManager.Has(Sfx.SpUnlock) ? Sfx.SpUnlock : Sfx.SpFanfare);
                 ShowPopup(fresh ? "THIS IS SPARTA!\nSpartan set unlocked" : "THIS IS SPARTA!\nThe Spartan set is on again");
             }
             else
             {
-                AudioManager.Play(Sfx.DmRune);
+                AudioManager.Play(AudioManager.Has(Sfx.DmUnlock) ? Sfx.DmUnlock : Sfx.DmRune);
                 ShowPopup(fresh ? "DARK MAGE UNLOCKED!\nYour whole look is now Dark Mage - change it any time in CUSTOMIZE."
                                 : "DARK MAGE\nThe Dark Mage set is on again");
             }

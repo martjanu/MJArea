@@ -18,9 +18,9 @@ namespace MJArena.UI
         int shownEffectTenths = -1;
         const float ToastSeconds = 2.4f, FogMeters = 8f;
         static readonly Color FogColor = new Color(0.13f, 0.13f, 0.19f, 0.985f);   // grey-blue smoke, hides the track
-        static readonly Color DustColor = new Color(0.24f, 0.11f, 0.07f, 0.985f);  // SPARTAN: red-brown battle dust
+        static readonly Color DustColor = new Color(0.165f, 0.055f, 0.24f, 0.985f);  // SPARTAN: the violet-black Shadow of the Persian Empire
         Image fogRampImg, fogSolidImg;
-        UIShieldWall fogShields;
+        UIMaskWall fogShields;   // SPARTAN: gold Immortal masks and spear tips along the fog edge
 
         void BuildBoxHud()
         {
@@ -56,8 +56,8 @@ namespace MJArena.UI
             shields.anchorMin = new Vector2(0f, 0f); shields.anchorMax = new Vector2(0f, 1f); shields.pivot = new Vector2(0.5f, 0.5f);
             shields.offsetMin = new Vector2(0f, -NeonUI.Bleed); shields.offsetMax = new Vector2(0f, NeonUI.Bleed);
             shields.gameObject.AddComponent<CanvasRenderer>();
-            fogShields = shields.gameObject.AddComponent<UIShieldWall>();
-            fogShields.count = 9;   // close together, a wall
+            fogShields = shields.gameObject.AddComponent<UIMaskWall>();
+            fogShields.count = 7;
             fogShields.raycastTarget = false;
             fog.gameObject.SetActive(false);
 
@@ -101,6 +101,7 @@ namespace MJArena.UI
             {
                 fogAge = 0f;
                 if (Cosmetics.IsDarkMage(CosmeticSlot.Fog, Cosmetics.Mine[CosmeticSlot.Fog])) AudioManager.Play(Sfx.DmFog, 0.8f);
+                else if (Cosmetics.IsSpartan(CosmeticSlot.Fog, Cosmetics.Mine[CosmeticSlot.Fog])) AudioManager.Play(Sfx.SpFog, 0.8f);   // the Persian army marching in
             }
         }
 

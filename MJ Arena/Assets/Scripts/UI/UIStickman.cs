@@ -32,71 +32,95 @@ namespace MJArena.UI
         {
             if (!animate) return;
             age += Time.unscaledDeltaTime;
-            if (!Ready && Cosmetics.IsDarkMage(CosmeticSlot.Top, look[CosmeticSlot.Top])) pose = MageWaiting(age + seed);
-            else if (!Ready && Cosmetics.IsSpartan(CosmeticSlot.Top, look[CosmeticSlot.Top])) pose = SpartanWaiting(age + seed);
+            var set = Ready ? Cosmetics.SecretSet.None : Cosmetics.FullSet(look);
+            if (set == Cosmetics.SecretSet.DarkMage) pose = MageReading(age + seed);
+            else if (set == Cosmetics.SecretSet.Spartan) pose = SpartanGuard(age + seed);
             else pose = StickPose.Waiting(age, seed, Ready);
             SetVerticesDirty();
         }
 
-        // A unique set's own waiting (wearing its TOP): DARK MAGE floats with a flame between his hands,
-        // SPARTAN stands guard, salutes with the spear and stamps the shield down.
-        const float SpartanCycle = 6f, StampAt = 4.3f;
+        // A unique set worn in full has its own waiting: DARK MAGE reads his spell book (pages flip, glowing
+        // rune-letters rise out of it and fade), SPARTAN stands guard behind his shield, spear up, a glint on the tip.
+        const float PageEvery = 2.6f, GlintEvery = 3.2f;
 
-        static StickPose MageWaiting(float t)
+        static StickPose MageReading(float t)
         {
-            float bob = 0.14f + Mathf.Sin(t * 2.2f) * 0.05f;
-            float sway = Mathf.Sin(t * 1.3f) * 0.08f;
-            return StickPose.Make(new Vector2(0f, StickmanVisual.HipY + bob), new Vector2(sway * 0.3f, StickmanVisual.NeckY + bob),
-                0.2f + sway, 0.5f, -0.1f + sway, 0.6f, 1.05f, 0.75f, 0.85f, 0.95f);
+            float nod = Mathf.Sin(t * 1.1f) * 0.02f;
+            return StickPose.Make(new Vector2(0f, StickmanVisual.HipY), new Vector2(0.04f + nod, StickmanVisual.NeckY - 0.02f),
+                0.1f, 0f, -0.1f, 0f, 0.75f, 1.35f, 0.55f, 1.55f);
         }
 
-        static StickPose SpartanWaiting(float t)
+        static StickPose SpartanGuard(float t)
         {
-            float c = Mathf.Repeat(t, SpartanCycle);
-            float salute = c > 1.8f && c < 3.4f ? Mathf.Sin((c - 1.8f) / 1.6f * Mathf.PI) : 0f;
-            // the stamp: shield lifted a moment, then slammed down, the body dipping with it
-            float stamp = 0f, dip = 0f;
-            if (c > StampAt - 0.35f && c < StampAt) stamp = -Mathf.Sin((c - StampAt + 0.35f) / 0.35f * Mathf.PI * 0.5f) * 0.4f;
-            else if (c >= StampAt && c < StampAt + 0.4f) { float u = (c - StampAt) / 0.4f; stamp = (1f - u) * 0.7f; dip = (1f - u) * 0.08f; }
-            float hipY = StickmanVisual.HipY - dip;
-            return StickPose.Make(new Vector2(0f, hipY), new Vector2(0.02f, StickmanVisual.NeckY - dip),
-                0.24f, 0.05f, -0.24f, 0.05f,
-                Mathf.Lerp(0.6f, 2.8f, salute), Mathf.Lerp(1.0f, 0.1f, salute), 0.9f - stamp, 0.6f - stamp * 0.8f);
+            float breathe = Mathf.Sin(t * 1.6f) * 0.015f;
+            var hip = new Vector2(-0.03f, StickmanVisual.HipY - 0.12f);
+            return StickPose.Make(hip, hip + new Vector2(0.12f, 0.5f + breathe),
+                0.55f, 0.75f, -0.3f, 0.45f, 0.25f, 1.25f, 1.25f, 0.35f);
         }
 
-        /// <summary>The unique sets' extras on top: the Dark Mage's flame, the dust of the Spartan's shield stamp.</summary>
+        // little rune glyphs (strokes in a 1 x 1 box) that rise out of the book
+        static readonly Vector2[][] Runes =
+        {
+            new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0.6f, 0.7f), new Vector2(0f, 0.45f) },
+            new[] { new Vector2(0f, 0f), new Vector2(0.5f, 1f), new Vector2(1f, 0f) },
+            new[] { new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(1f, 1f) },
+            new[] { new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, 0.6f), new Vector2(1f, 0.6f) },
+            new[] { new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(1f, 0.4f), new Vector2(0.3f, 0.4f) },
+        };
+
+        /// <summary>The unique sets' extras on top: the Dark Mage's book and runes, the glint on the Spartan's spear.</summary>
         void UniqueExtras()
         {
             if (Ready) return;
-            if (Cosmetics.IsDarkMage(CosmeticSlot.Top, look[CosmeticSlot.Top]))
+            var set = Cosmetics.FullSet(look);
+            float t = age + seed;
+            if (set == Cosmetics.SecretSet.DarkMage)
             {
-                // a little dark-blue flame dancing between the hands
-                Vector2 c = (pose.handF + pose.handB) * 0.5f + new Vector2(0f, 0.08f);
-                float f = age * 11f;
-                float h = 0.2f + Mathf.Sin(f) * 0.04f, w = 0.07f + Mathf.Sin(f * 1.7f) * 0.015f, lean = Mathf.Sin(f * 0.8f) * 0.04f;
-                strokes.Begin(Cosmetics.DarkBlue, 0.06f, 2, true);
-                strokes.Add(c + new Vector2(-w, 0f)); strokes.Add(c + new Vector2(-w * 0.6f, h * 0.5f)); strokes.Add(c + new Vector2(lean, h));
-                strokes.Add(c + new Vector2(w * 0.6f, h * 0.5f)); strokes.Add(c + new Vector2(w, 0f)); strokes.Add(c + new Vector2(0f, -w * 0.6f));
+                // the open book held in both hands
+                Vector2 spine = (pose.handF + pose.handB) * 0.5f + new Vector2(0.02f, 0.02f);
+                Color db = Cosmetics.DarkBlue, dl = Cosmetics.DarkLight;
+                strokes.Begin(db, 0.07f, 1);
+                strokes.Add(spine + new Vector2(-0.22f, 0.06f)); strokes.Add(spine); strokes.Add(spine + new Vector2(0.22f, 0.06f));
                 strokes.End();
-                strokes.Begin(Cosmetics.DarkLight, 0.04f, 2, true);
-                strokes.Add(c + new Vector2(-w * 0.45f, 0.01f)); strokes.Add(c + new Vector2(lean * 0.6f, h * 0.62f)); strokes.Add(c + new Vector2(w * 0.45f, 0.01f));
+                strokes.Begin(dl, 0.03f, 2);
+                strokes.Add(spine + new Vector2(-0.2f, 0.1f)); strokes.Add(spine + new Vector2(0f, 0.04f)); strokes.Add(spine + new Vector2(0.2f, 0.1f));
                 strokes.End();
-            }
-            else if (Cosmetics.IsSpartan(CosmeticSlot.Top, look[CosmeticSlot.Top]))
-            {
-                float since = Mathf.Repeat(age + seed, SpartanCycle) - StampAt;
-                if (since < 0f || since > 0.35f) return;
-                // dust kicked up where the shield hit the ground
-                float k = since / 0.35f;
-                var dust = new Color(0.85f, 0.6f, 0.4f, 1f - k);
-                float x = pose.handB.x, y = -0.92f;
-                for (int i = -1; i <= 1; i += 2)
+                // now and then a page flips over from right to left
+                float flip = Mathf.Repeat(t, PageEvery) / 0.35f;
+                if (flip < 1f)
                 {
-                    strokes.Begin(dust, 0.05f, 2);
-                    strokes.Add(new Vector2(x + i * (0.12f + k * 0.15f), y));
-                    strokes.Add(new Vector2(x + i * (0.25f + k * 0.3f), y + 0.08f + k * 0.08f));
+                    float x = Mathf.Cos(flip * Mathf.PI) * 0.2f;
+                    strokes.Begin(dl, 0.03f, 2);
+                    strokes.Add(spine + new Vector2(0f, 0.04f)); strokes.Add(spine + new Vector2(x, 0.1f + Mathf.Sin(flip * Mathf.PI) * 0.12f));
                     strokes.End();
                 }
+                // magic words: rune-letters rising out of the pages, turning a little, fading out
+                for (int k = 0; k < 4; k++)
+                {
+                    float life = 2.4f, ph = Mathf.Repeat(t + k * life / 4f, life) / life;
+                    int glyph = (Mathf.FloorToInt((t + k * life / 4f) / life) * 3 + k) % Runes.Length;
+                    float size = 0.1f, a = Mathf.Sin(ph * Mathf.PI);
+                    Vector2 c = spine + new Vector2(Mathf.Sin(ph * 5f + k * 2f) * 0.12f + (k - 1.5f) * 0.06f, 0.15f + ph * 0.75f);
+                    float rot = Mathf.Sin(ph * 4f + k) * 0.4f, cs = Mathf.Cos(rot), sn = Mathf.Sin(rot);
+                    strokes.Begin(new Color(dl.r, dl.g, dl.b, a), 0.03f, 2);
+                    foreach (var g in Runes[glyph])
+                    {
+                        var q = (g - new Vector2(0.5f, 0.5f)) * size;
+                        strokes.Add(c + new Vector2(q.x * cs - q.y * sn, q.x * sn + q.y * cs));
+                    }
+                    strokes.End();
+                }
+            }
+            else if (set == Cosmetics.SecretSet.Spartan)
+            {
+                // a short glint running up the spear tip every few seconds
+                float g = Mathf.Repeat(t, GlintEvery) / 0.3f;
+                if (g >= 1f) return;
+                Vector2 tip = pose.handF + new Vector2(0f, 1.05f);
+                float r = 0.04f + Mathf.Sin(g * Mathf.PI) * 0.09f;
+                var hot = new Color(Cosmetics.HotGold.r, Cosmetics.HotGold.g, Cosmetics.HotGold.b, Mathf.Sin(g * Mathf.PI));
+                strokes.Begin(hot, 0.025f, 2); strokes.Add(tip + new Vector2(-r, 0f)); strokes.Add(tip + new Vector2(r, 0f)); strokes.End();
+                strokes.Begin(hot, 0.025f, 2); strokes.Add(tip + new Vector2(0f, -r)); strokes.Add(tip + new Vector2(0f, r)); strokes.End();
             }
         }
 

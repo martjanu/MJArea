@@ -200,6 +200,20 @@ namespace MJArena
 
         public static void WearDarkMage() { Wear(SecretSet.DarkMage); }
 
+        /// <summary>The secret set worn in full (every slot), or None. The whole set brings its own music,
+        /// sounds and room animation.</summary>
+        public static SecretSet FullSet(Look l)
+        {
+            bool dark = true, sparta = true;
+            for (int i = 0; i < Slots; i++)
+            {
+                var s = (CosmeticSlot)i;
+                dark &= l[s] == DarkMage(s);
+                sparta &= l[s] == Spartan(s);
+            }
+            return dark ? SecretSet.DarkMage : (sparta ? SecretSet.Spartan : SecretSet.None);
+        }
+
         public static string SlotTitle(CosmeticSlot s)
         {
             switch (s)

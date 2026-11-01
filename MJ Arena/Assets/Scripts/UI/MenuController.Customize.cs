@@ -14,6 +14,7 @@ namespace MJArena.UI
         Button tabCharacter, tabEffects, tabTrack;
         Text goPreview;   // the countdown in your GO style (OBSTACLES tab)
         Button darkMageSet, spartanSet;
+        Text setHint;
         float goPreviewStart;
         readonly RectTransform[] customRowNodes = new RectTransform[CustomRows];
         readonly Text[] customTitles = new Text[CustomRows];
@@ -47,6 +48,9 @@ namespace MJArena.UI
                 SetCustomTab(customTab);
             });
             darkMageSet = NeonUI.Button(s, "DARK MAGE SET", ButtonStyle.Secondary, 14, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-20, -22), new Vector2(200, 40));
+            setHint = NeonUI.Label(s, "Full set: own music, room animation & GO", NeonUI.Body, 12, NeonUI.TextColor, TextAnchor.MiddleRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-20, -66), new Vector2(420, 18));
+            setHint.raycastTarget = false;
             darkMageSet.onClick.AddListener(() =>
             {
                 Cosmetics.WearDarkMage();
@@ -82,6 +86,7 @@ namespace MJArena.UI
             stage = CustomizeStage.Begin(game.cameraFollow);
             NeonUI.SetShown(darkMageSet, Cosmetics.DarkMageUnlocked);   // a secret until the code is used
             NeonUI.SetShown(spartanSet, Cosmetics.SpartanUnlocked);
+            NeonUI.SetShown(setHint, Cosmetics.DarkMageUnlocked || Cosmetics.SpartanUnlocked);
             // with only Spartan unlocked, it takes the Dark Mage button's place
             ((RectTransform)spartanSet.transform).anchoredPosition = new Vector2(Cosmetics.DarkMageUnlocked ? -228 : -20, -22);
             SetCustomTab(CustomTab.Character);
@@ -149,11 +154,19 @@ namespace MJArena.UI
             float t = Mathf.Repeat(Time.unscaledTime - goPreviewStart, 4.6f);
             int n = t < 3f ? 3 - Mathf.FloorToInt(t) : 0;
             int style = Cosmetics.Mine[CosmeticSlot.Go];
-            goPreview.text = n > 0 ? n.ToString() : (style == 8 ? "BOOM!" : (style == 3 ? "GO! GO!" : "GO!"));
+            bool sparta = Cosmetics.IsSpartan(CosmeticSlot.Go, style);
+            if (sparta) goPreview.text = n >= 3 ? "THIS" : (n > 0 ? "IS" : "SPARTA!");   // THIS - IS - SPARTA! instead of 3-2-1-GO
+            else goPreview.text = n > 0 ? n.ToString() : (style == 8 ? "BOOM!" : (style == 3 ? "GO! GO!" : "GO!"));
             float age = n > 0 ? t - (3 - n) : t - 3f;
             StyleCountText(goPreview, style, n, age, new Vector2(230, -110));
-            PlaceGoShield(goPreview, age, n > 0 && Cosmetics.IsSpartan(CosmeticSlot.Go, style));
-            goPreview.fontSize = n > 0 ? 64 : 54;
+            PlaceGoShield(goPreview, age, n > 0 && sparta);
+            if (sparta)
+            {
+                if (n > 0 && n < 3) goPreview.rectTransform.anchoredPosition += Random.insideUnitCircle * (n == 1 ? 5f : 2.5f);   // "IS": the shield shakes
+                goPreview.color = Cosmetics.SpartaGold;
+                NeonUI.SetGlow(goPreview, Cosmetics.SpartaRed);
+            }
+            goPreview.fontSize = sparta ? (n > 0 ? 40 : 46) : (n > 0 ? 64 : 54);
         }
     }
 }

@@ -9,7 +9,7 @@ namespace MJArena
 
     /// <summary>Knocked out of running for a moment (sprint boxes): struck by lightning, slipped on soap,
     /// or slowed by a lightning strike nearby. Sent over the network so everyone sees it. Cursed / Surfed are
-    /// slips on a unique set's soap (DARK MAGE book, SPARTAN shield): the same 1 s, only the animation differs.</summary>
+    /// slips on a unique set's soap (the DARK MAGE book turns you into a frog, the SPARTAN shield is surfed): the same 1 s, only the animation differs.</summary>
     public enum StunKind : byte { None, Zapped, Slipped, Jolted, Cursed, Surfed }
 
     public static class BoxEffects

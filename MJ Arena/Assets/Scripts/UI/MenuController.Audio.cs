@@ -14,26 +14,25 @@ namespace MJArena.UI
         int lastCountdown = -1;
         float newBestAt = -1f;
 
-        /// <summary>Whose music plays: online, a room host wearing a unique set's TOP gives everyone in the room its
-        /// music; otherwise (and alone: practice, bot match, menus) your own set's, if you wear one.</summary>
+        /// <summary>Whose music plays: online, a room host wearing a unique set in full gives everyone in the room its
+        /// music; otherwise (and alone: practice, bot match, menus) your own set's, if you wear one in full.</summary>
         static MusicSet RoomMusicSet(MatchState ms)
         {
             if (ms != null && ms.Object != null && ms.Object.IsValid)
                 foreach (var np in NetPlayer.All)
                 {
                     if (np == null || np.Object == null || !np.Object.IsValid || np.IsBot || np.Owner != ms.Host) continue;
-                    var host = SetOf(np.Look[CosmeticSlot.Top]);
+                    var host = SetOf(np.Look);
                     if (host != MusicSet.Normal) return host;
                     break;
                 }
-            return SetOf(Cosmetics.Mine[CosmeticSlot.Top]);
+            return SetOf(Cosmetics.Mine);
         }
 
-        static MusicSet SetOf(int top)
+        static MusicSet SetOf(Look look)
         {
-            if (Cosmetics.IsDarkMage(CosmeticSlot.Top, top)) return MusicSet.DarkMage;
-            if (Cosmetics.IsSpartan(CosmeticSlot.Top, top)) return MusicSet.Spartan;
-            return MusicSet.Normal;
+            var set = Cosmetics.FullSet(look);
+            return set == Cosmetics.SecretSet.DarkMage ? MusicSet.DarkMage : (set == Cosmetics.SecretSet.Spartan ? MusicSet.Spartan : MusicSet.Normal);
         }
 
         void UpdateAudio()
@@ -45,15 +44,21 @@ namespace MJArena.UI
             var set = RoomMusicSet(ms);
             var r = game.runner;
             bool sprint = inGame && r != null && r.IsRunning && game.level != null && game.level.OnStraight(r.Distance);
-            AudioManager.SetMusic(!inGame ? Music.Menu : (sprint ? Music.Sprint : Music.Game), set);
+            AudioManager.SetMusic(!inGame ? (current == ScreenId.Customize ? Music.Customize : Music.Menu) : (sprint ? Music.Sprint : Music.Game), set);
 
             int countdown = -1;
             if (practice && game.Practice == MultiplayerGame.PracticePhase.Countdown) countdown = Mathf.CeilToInt(game.PracticeCountdownLeft);
             else if (ms != null && ms.Phase == MatchPhase.Countdown) countdown = Mathf.CeilToInt(ms.SecondsLeft);
             else if (bm != null && bm.CurrentPhase == BotMatch.Phase.Countdown) countdown = Mathf.CeilToInt(bm.SecondsLeft);
-            bool runes = Cosmetics.IsDarkMage(CosmeticSlot.Go, Cosmetics.Mine[CosmeticSlot.Go]);
-            bool shields = Cosmetics.IsSpartan(CosmeticSlot.Go, Cosmetics.Mine[CosmeticSlot.Go]);
-            if (countdown > 0 && countdown != lastCountdown) AudioManager.Play(runes ? Sfx.DmRune : (shields ? Sfx.SpClang : Sfx.Tick));   // DARK MAGE: a rune bell, SPARTAN: a shield clang
+            int goStyle = ms != null ? RoomGoStyle() : Cosmetics.Mine[CosmeticSlot.Go];
+            bool runes = Cosmetics.IsDarkMage(CosmeticSlot.Go, goStyle);
+            bool shields = Cosmetics.IsSpartan(CosmeticSlot.Go, goStyle);
+            // DARK MAGE: a rune bell; SPARTAN: one "THIS... IS..." over the whole 3 s (from the first beat), "SPARTA!" at the start
+            if (countdown > 0 && countdown != lastCountdown)
+            {
+                if (!shields) AudioManager.Play(runes ? Sfx.DmRune : Sfx.Tick);
+                else if (countdown == 3 || (lastCountdown <= 0 && countdown < 3)) AudioManager.Play(AudioManager.Has(Sfx.SpThisIs) ? Sfx.SpThisIs : Sfx.SpCountThis);
+            }
             lastCountdown = countdown;
 
             // other players crashing: everyone hears it (a bit quieter and lower than your own crash)
@@ -84,7 +89,7 @@ namespace MJArena.UI
                         : bm != null && bm.CurrentPhase == BotMatch.Phase.Running;
                 bool runResults = (ms != null && matchPhase == MatchPhase.RunResults) || (bm != null && bm.CurrentPhase == BotMatch.Phase.RunResults);
                 bool matchOver = (ms != null && matchPhase == MatchPhase.MatchOver) || (bm != null && bm.CurrentPhase == BotMatch.Phase.MatchOver);
-                if (go) AudioManager.Play(Sfx.Go);
+                if (go) { if (!runes && !shields) AudioManager.Play(Sfx.Go); }   // the unique sets' GO makes its own sound
                 else if (runResults) AudioManager.Play(Sfx.RunResults);
                 else if (matchOver && !AudioManager.PlayVictory(set)) AudioManager.Play(Sfx.Winner);
                 else if (practice && game.Practice == MultiplayerGame.PracticePhase.Crashed && game.PracticeNewBest) newBestAt = Time.time + 0.8f;

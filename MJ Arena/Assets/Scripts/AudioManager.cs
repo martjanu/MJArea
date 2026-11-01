@@ -7,8 +7,13 @@ namespace MJArena
         // DARK MAGE styles
         DmLightning, DmPages, DmTeleport, DmShield, DmLevitate, DmFog, DmBox, DmRune,
         // SPARTAN styles
-        SpImpact, SpClang, SpArrows, SpWhoosh, SpShatter, SpScrape, SpFanfare }
-    public enum Music { None, Menu, Game, Sprint }
+        SpImpact, SpClang, SpArrows, SpWhoosh, SpShatter, SpScrape, SpFanfare,
+        // the whole DARK MAGE set worn (a missing file falls back to the normal sound, see SetSound)
+        DmJump, DmLand, DmCrash, DmFinish, DmUnlock, DmGoFlames, DmGoBlow, DmCroak,
+        // SPARTAN v2 (SPARTAN_PLAN.md): the set's own sound for every event
+        SpJump, SpLand, SpBox, SpShieldOn, SpShieldBreak, SpLightning, SpSoapDrop, SpSlip, SpFreezeStart, SpFreezeEnd,
+        SpTeleport, SpFog, SpCrash, SpFinish, SpCountThis, SpCountIs, SpSparta, SpUnlock, SpThisIs }
+    public enum Music { None, Menu, Game, Sprint, Customize }
 
     /// <summary>Whose music plays: the normal tracks, or a unique set's own (menu / room, race, final sprint, victory).</summary>
     public enum MusicSet { Normal, DarkMage, Spartan }
@@ -30,20 +35,27 @@ namespace MJArena
               "fx_shield", "fx_double", "fx_fog", "fx_teleport", "fx_explosion",
               "fx_life", "fx_revive", "fx_boost", "fx_freeze", "fx_crack", "fx_thaw", "finish",
               "fx_dm_lightning", "fx_dm_pages", "fx_dm_teleport", "fx_dm_shield", "fx_dm_levitate", "fx_dm_fog", "fx_dm_box", "fx_dm_rune",
-              "fx_sp_impact", "fx_sp_clang", "fx_sp_arrows", "fx_sp_whoosh", "fx_sp_shatter", "fx_sp_scrape", "fx_sp_fanfare" };
+              "fx_sp_impact", "fx_sp_clang", "fx_sp_arrows", "fx_sp_whoosh", "fx_sp_shatter", "fx_sp_scrape", "fx_sp_fanfare",
+              "fx_dm_jump", "fx_dm_land", "fx_dm_crash", "fx_dm_finish", "fx_dm_unlock", "fx_dm_goflames", "fx_dm_goblow", "fx_dm_croak",
+              "fx_sp2_jump", "fx_sp2_land", "fx_sp2_box", "fx_sp2_shield_on", "fx_sp2_shield_break", "fx_sp2_lightning", "fx_sp2_soap_drop",
+              "fx_sp2_slip", "fx_sp2_freeze_start", "fx_sp2_freeze_end", "fx_sp2_teleport", "fx_sp2_fog", "fx_sp2_crash", "fx_sp2_finish",
+              "fx_sp2_count_this", "fx_sp2_count_is", "fx_sp2_sparta", "fx_sp2_unlock", "fx_sp2_this_is" };
         static readonly float[] SfxGain =
             { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f,
               0.7f, 0.65f, 0.7f, 0.7f, 0.95f,
               0.7f, 0.8f, 0.7f, 0.75f, 0.7f, 0.8f, 0.9f,
               0.75f, 0.6f, 0.7f, 0.75f, 0.65f, 0.7f, 0.7f, 0.7f,
-              0.8f, 0.65f, 0.7f, 0.75f, 0.75f, 0.6f, 0.8f };
+              0.8f, 0.65f, 0.7f, 0.75f, 0.75f, 0.6f, 0.8f,
+              0.5f, 0.45f, 0.9f, 0.85f, 0.85f, 0.6f, 0.75f, 0.7f,
+              0.45f, 0.45f, 0.7f, 0.7f, 0.75f, 0.8f, 0.6f, 0.65f, 0.7f, 0.65f,
+              0.7f, 0.7f, 0.85f, 0.9f, 0.8f, 0.8f, 1f, 0.85f, 0.9f };
 
         AudioClip[] clips;
         AudioClip menuClip, gameClip;
         // a unique set's own tracks: [set][menu, race, sprint, victory jingle]; a missing one falls back to the normal track
         readonly AudioClip[][] setClips = new AudioClip[3][];
         static readonly string[] SetPrefix = { null, "music_dm_", "music_sp_" };
-        static readonly string[] SetTrack = { "menu", "race", "sprint", "victory" };
+        static readonly string[] SetTrack = { "menu", "race", "sprint", "victory", "customize" };
         MusicSet currentSet = MusicSet.Normal;
         readonly AudioSource[] music = new AudioSource[2];
         AudioSource[] pool;
@@ -155,11 +167,30 @@ namespace MJArena
         AudioClip ClipFor(Music m, MusicSet set)
         {
             if (m == Music.None) return null;
-            var own = set == MusicSet.Normal ? null : setClips[(int)set][m == Music.Menu ? 0 : (m == Music.Game ? 1 : 2)];
+            var own = set == MusicSet.Normal ? null : setClips[(int)set][m == Music.Menu ? 0 : (m == Music.Game ? 1 : (m == Music.Sprint ? 2 : 4))];
             if (own == null && m == Music.Sprint && set != MusicSet.Normal) own = setClips[(int)set][1];   // no sprint track: the race one
+            if (own == null && m == Music.Customize && set != MusicSet.Normal) own = setClips[(int)set][0];   // no customize track: the menu one
             if (own != null) return own;
-            return m == Music.Menu ? menuClip : gameClip;
+            return m == Music.Menu || m == Music.Customize ? menuClip : gameClip;
         }
+
+        /// <summary>The sound a runner in this outfit makes: the whole DARK MAGE / SPARTAN set has its own jump,
+        /// landing, crash and finish (when those files exist).</summary>
+        public static Sfx SetSound(Sfx s, Look look)
+        {
+            var set = Cosmetics.FullSet(look);
+            if (set == Cosmetics.SecretSet.None) return s;
+            bool dm = set == Cosmetics.SecretSet.DarkMage;
+            Sfx own = s;
+            if (s == Sfx.Jump || s == Sfx.JumpHigh) own = dm ? Sfx.DmJump : Sfx.SpJump;
+            else if (s == Sfx.Land) own = dm ? Sfx.DmLand : Sfx.SpLand;
+            else if (s == Sfx.Crash) own = dm ? Sfx.DmCrash : Sfx.SpCrash;
+            else if (s == Sfx.Finish) own = dm ? Sfx.DmFinish : Sfx.SpFinish;
+            return Has(own) ? own : s;
+        }
+
+        /// <summary>Is there a file for this sound?</summary>
+        public static bool Has(Sfx s) { var a = Ensure(); return a.clips[(int)s] != null; }
 
         /// <summary>A unique set's victory jingle (at the music volume). False if the set has none.</summary>
         public static bool PlayVictory(MusicSet set)

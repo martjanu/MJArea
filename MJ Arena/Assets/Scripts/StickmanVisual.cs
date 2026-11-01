@@ -113,7 +113,11 @@ namespace MJArena
                 if (value == stun) return;
                 stun = value;
                 stunAge = 0f;
-                if (slipProp != null) { Destroy(slipProp.gameObject); slipProp = null; }
+                if (slipProp != null)
+                {
+                    if (slipProp.name == "Frog") EffectSkins.FrogPuff(transform.position);   // turns back into a stickman
+                    Destroy(slipProp.gameObject); slipProp = null;
+                }
                 if (stun == StunKind.Cursed || stun == StunKind.Surfed) slipProp = EffectSkins.SlipProp(transform, stun, 20 + SortingOffset);
             }
         }
@@ -127,7 +131,7 @@ namespace MJArena
         void LateUpdate()
         {
             if (shattered) return;
-            if (legL.enabled == HideLegs) { legL.enabled = !HideLegs; legR.enabled = !HideLegs; }
+            if (torso.enabled && legL.enabled == HideLegs) { legL.enabled = !HideLegs; legR.enabled = !HideLegs; }
             UpdatePose(Time.deltaTime);
         }
 
@@ -135,8 +139,9 @@ namespace MJArena
         {
             stunAge += dt;
             UpdateSparks();
+            if (stun == StunKind.Cursed) { FrogPose(); return; }
+            ShowBody(true);
             if (stun == StunKind.Slipped) { SlipPose(); return; }
-            if (stun == StunKind.Cursed) { CursePose(); return; }
             if (stun == StunKind.Surfed) { SurfPose(); return; }
             if (Frozen != FrozenPose.None && stun != StunKind.Zapped) { FrozenPoseNow(); return; }
 
@@ -288,73 +293,58 @@ namespace MJArena
             SetLimb(armL, shoulder, Mathf.Lerp(-0.3f, 2.0f, down) - flail, UpperArm, Mathf.Lerp(-0.1f, 2.6f, down) - flail, Forearm, out pose.elbowB, out pose.handB);
         }
 
-        /// <summary>DARK MAGE soap: the book's curse. Pages swirl round, lift it up and turn it upside down,
-        /// then drop it on its back; it gets up (the same second as a normal slip).</summary>
-        void CursePose()
+        /// <summary>DARK MAGE soap: turned into a neon frog for the second - the stickman (and its outfit) is
+        /// hidden, the frog (`slipProp`) sits where it stood, hops once, croaks, and it turns back.</summary>
+        public bool IsFrog { get { return stun == StunKind.Cursed && !shattered; } }
+
+        void FrogPose()
         {
+            ShowBody(false);
+            if (slipProp == null) return;
             float t = Mathf.Clamp01(stunAge / BoxEffects.StunSeconds);
-            float flail = Mathf.Sin(stunAge * 26f) * 0.35f;
-            float angle, lift, limp = 0f;
-            if (t < 0.35f)
-            {
-                float u = Mathf.SmoothStep(0f, 1f, t / 0.35f);
-                angle = 180f * u; lift = 1f * u;
-            }
-            else if (t < 0.7f)
-            {
-                // hanging upside down in the air, swaying in the swirl
-                angle = 180f + Mathf.Sin(stunAge * 9f) * 10f; lift = 1f + Mathf.Sin(stunAge * 6f) * 0.08f;
-            }
-            else if (t < 0.82f)
-            {
-                // dropped: falls onto its back
-                float u = (t - 0.7f) / 0.12f;
-                angle = Mathf.Lerp(180f, 90f, u); lift = Mathf.Lerp(1f, -0.74f, u * u); limp = u;
-            }
-            else
-            {
-                float u = Mathf.SmoothStep(0f, 1f, (t - 0.82f) / 0.18f);
-                angle = Mathf.Lerp(90f, 0f, u); lift = Mathf.Lerp(-0.74f, 0f, u); limp = 1f - u;
-            }
-            flail *= 1f - limp;
-            var p = StickPose.Make(new Vector2(0f, HipY), new Vector2(0f, NeckY),
-                0.15f + flail * 0.5f, 0.2f, -0.15f - flail * 0.5f, 0.2f,
-                Mathf.Lerp(2.6f, 0.3f, limp) + flail, 0.4f, Mathf.Lerp(-2.6f, -0.3f, limp) - flail, -0.4f);
-            ApplyPose(Moved(p, angle, new Vector2(0f, lift)));
+            float hop = t > 0.3f && t < 0.65f ? Mathf.Sin((t - 0.3f) / 0.35f * Mathf.PI) : 0f;
+            float squash = t > 0.22f && t < 0.3f ? 1f - (t - 0.22f) / 0.08f * 0.25f : 1f;   // crouches before the hop
+            slipProp.localPosition = new Vector3(hop * 0.15f, HipY - Thigh - Shin + hop * 0.6f, 0f);
+            slipProp.localScale = new Vector3(2f - squash, squash, 1f);
+            slipProp.localRotation = Quaternion.Euler(0f, 0f, hop > 0f ? (t < 0.475f ? 12f : -10f) * hop : 0f);
         }
 
-        /// <summary>SPARTAN soap: hops onto the shield and surfs it like a sled, then falls off on its back.</summary>
+        void ShowBody(bool on)
+        {
+            if (torso.enabled == on) return;
+            foreach (var lr in new[] { head, torso, armL, armR }) lr.enabled = on;
+            legL.enabled = legR.enabled = on && !HideLegs;
+        }
+
+        /// <summary>SPARTAN soap: hops onto the shield and rides it like a sled - crouched, arms flailing, the
+        /// shield spinning under the feet, sparks behind; at the end the shield flies off and he steps down.</summary>
         void SurfPose()
         {
             float t = Mathf.Clamp01(stunAge / BoxEffects.StunSeconds);
-            float angle = 0f, lift, slide, down = 0f;
-            if (t < 0.15f) { float u = t / 0.15f; lift = Mathf.Sin(u * Mathf.PI) * 0.3f + 0.1f * u; slide = 0f; }
-            else if (t < 0.7f) { float u = (t - 0.15f) / 0.55f; lift = 0.1f; slide = 0.7f * u; }
-            else if (t < 0.84f)
-            {
-                // the shield shoots on, he goes over backwards
-                float u = (t - 0.7f) / 0.14f;
-                angle = 90f * u * u; lift = Mathf.Lerp(0.1f, -0.74f, u * u); slide = 0.7f; down = u;
-            }
+            float lift, slide, crouch;
+            if (t < 0.15f) { float u = t / 0.15f; lift = Mathf.Sin(u * Mathf.PI) * 0.3f + 0.1f * u; slide = 0f; crouch = u; }
+            else if (t < 0.8f) { float u = (t - 0.15f) / 0.65f; lift = 0.1f; slide = 0.7f * u; crouch = 1f; }
             else
             {
-                float u = Mathf.SmoothStep(0f, 1f, (t - 0.84f) / 0.16f);
-                angle = Mathf.Lerp(90f, 0f, u); lift = Mathf.Lerp(-0.74f, 0f, u); slide = Mathf.Lerp(0.7f, 0f, u); down = 1f - u;
+                // steps off backwards as the shield shoots on, and stands again
+                float u = Mathf.SmoothStep(0f, 1f, (t - 0.8f) / 0.2f);
+                lift = Mathf.Lerp(0.1f, 0f, u) + Mathf.Sin(u * Mathf.PI) * 0.15f; slide = Mathf.Lerp(0.7f, 0f, u); crouch = 1f - u;
             }
-            // crouched sideways on the shield, arms out for balance (wobbling)
-            float wob = Mathf.Sin(stunAge * 14f) * 0.25f * (1f - down);
-            float crouch = 1f - down;
+            float flail = Mathf.Sin(stunAge * 22f) * 0.6f * crouch, wob = Mathf.Sin(stunAge * 14f) * 0.2f * crouch;
             var hip = new Vector2(0f, HipY - 0.22f * crouch);
             var p = StickPose.Make(hip, hip + new Vector2(0.1f * crouch + wob * 0.2f, 0.52f),
                 Mathf.Lerp(0.2f, 0.7f, crouch), Mathf.Lerp(0f, 1.3f, crouch), Mathf.Lerp(-0.2f, -0.3f, crouch), Mathf.Lerp(0f, 0.7f, crouch),
-                1.6f + wob, 0.2f, -1.6f + wob, -0.2f);
-            ApplyPose(Moved(p, angle, new Vector2(slide, lift)));
+                Mathf.Lerp(0.3f, 2.2f, crouch) + flail, 0.4f + flail * 0.5f, Mathf.Lerp(-0.3f, -2.2f, crouch) - flail, -0.4f - flail * 0.5f);
+            ApplyPose(Moved(p, 0f, new Vector2(slide, lift)));
             if (slipProp != null)
             {
-                // the sled: under the feet while surfing, then it slides on alone
-                float x = t < 0.7f ? slide : 0.7f + (t - 0.7f) * 6f;
-                slipProp.localPosition = new Vector3(x, HipY - 0.84f + (t < 0.15f ? 0f : 0.02f), 0f);
+                // the sled: under the feet while riding, spinning; then it flies off on its own and fades
+                float x = t < 0.8f ? slide : 0.7f + (t - 0.8f) * 9f;
+                float y = HipY - Thigh - Shin + (t < 0.15f ? 0f : 0.02f) + (t >= 0.8f ? (t - 0.8f) * 2f : 0f);
+                slipProp.localPosition = new Vector3(x, y, 0f);
                 slipProp.gameObject.SetActive(t >= 0.12f);
+                if (slipProp.childCount > 0) slipProp.GetChild(0).localScale = new Vector3(1.5f * Mathf.Cos(stunAge * 16f), 1.5f, 1f);
+                if (t >= 0.8f) slipProp.localScale = Vector3.one * Mathf.Clamp01(1f - (t - 0.8f) / 0.2f);
             }
         }
 

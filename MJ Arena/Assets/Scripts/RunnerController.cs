@@ -108,8 +108,10 @@ namespace MJArena
 
         void Sound(Sfx s, float volume = 1f, float pitch = 0f)
         {
-            if (isLocalPlayer) AudioManager.Play(s, volume, pitch);
+            if (isLocalPlayer) AudioManager.Play(Outfit != null ? AudioManager.SetSound(s, Outfit.look) : s, volume, pitch);
         }
+
+        Sfx LookSound(Sfx s) { return Outfit != null ? AudioManager.SetSound(s, Outfit.look) : s; }
 
         static PhysicsMaterial2D noFriction;
 
@@ -239,7 +241,7 @@ namespace MJArena
                 Effect = BoxEffect.None; DropShield(); ClearIce();
                 Explosion.Spawn(transform.position, MJArena.UI.NeonUI.Yellow, 2.6f, 0.5f);
                 Particles.Finish(transform.position);   // fireworks and confetti
-                AudioManager.Play(Sfx.Finish, isLocalPlayer ? 1f : 0.5f);   // everyone hears a finish, yours loudest
+                AudioManager.Play(LookSound(Sfx.Finish), isLocalPlayer ? 1f : 0.5f);   // everyone hears a finish, yours loudest
                 if (Crossed != null) Crossed();
             }
             lastFrameDistance = Distance;
@@ -394,6 +396,7 @@ namespace MJArena
                 if (box.TryTake(this))
                 {
                     if (isLocalPlayer && Cosmetics.IsDarkMage(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.DmBox, 0.8f);   // a spell book opens
+                    if (isLocalPlayer && Cosmetics.IsSpartan(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.SpBox, 0.8f);   // a shield clang
                     var e = BoxEffects.Random(Sprint);
                     if (e == BoxEffect.Teleport && level != null && Distance >= level.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport, Sprint);   // no skipping the finish
                     OpenBox(e);
@@ -475,8 +478,8 @@ namespace MJArena
             UpdateBadge();
             Vector2 vel = rb.linearVelocity;
             rb.simulated = false;
-            if (isLocalPlayer) { AudioManager.Play(Sfx.Crash); GameSettings.Buzz(); }
-            else AudioManager.Play(Sfx.Crash, 0.45f, UnityEngine.Random.Range(0.85f, 0.95f));
+            if (isLocalPlayer) { AudioManager.Play(LookSound(Sfx.Crash)); GameSettings.Buzz(); }
+            else AudioManager.Play(LookSound(Sfx.Crash), 0.45f, UnityEngine.Random.Range(0.85f, 0.95f));
             if (visual != null) visual.Shatter(vel);
             if (Died != null) Died(reason);
         }

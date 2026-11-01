@@ -92,7 +92,7 @@ namespace MJArena
             if (Cosmetics.IsSpartan(CosmeticSlot.Soap, Style))
             {
                 Particles.Burst(transform.position + Vector3.up * 0.15f, Cosmetics.HotGold, 12, 5f, 0.12f, 0.4f, Particles.Tex.Spark, 0.5f);   // metal on stone
-                AudioManager.Play(Sfx.SpScrape, r.isLocalPlayer ? 0.9f : 0.5f);
+                AudioManager.Play(Sfx.SpSlip, r.isLocalPlayer ? 0.9f : 0.5f);
             }
             if (Stepped != null) Stepped(Id);
             Pop();
@@ -149,6 +149,7 @@ namespace MJArena
                     col.enabled = true;
                     Explosion.Spawn(landAt + Vector3.up * 0.2f, color, 0.9f, 0.3f);
                     if (Cosmetics.IsDarkMage(CosmeticSlot.Soap, Style)) AudioManager.Play(Sfx.DmPages, 0.7f);   // the spell book lands, pages flipping
+                    else if (Cosmetics.IsSpartan(CosmeticSlot.Soap, Style)) AudioManager.Play(Sfx.SpSoapDrop, 0.7f);   // a shield clattering flat
                 }
                 return;
             }

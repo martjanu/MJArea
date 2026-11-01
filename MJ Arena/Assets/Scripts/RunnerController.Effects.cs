@@ -130,7 +130,7 @@ namespace MJArena
             {
                 ShieldLayers = Mathf.Min(ShieldLayers + 1, BoxEffects.MaxShields);
                 shieldUntil = Time.time + BoxEffects.EffectSeconds;
-                if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e));
+                if (isLocalPlayer) AudioManager.Play(Cosmetics.IsSpartan(CosmeticSlot.Shield, ShieldStyle) ? Sfx.SpShieldOn : BoxEffects.SoundOf(e));   // SPARTAN: a shield locks into the phalanx
                 UpdateShieldVisual();
                 if (BoxTaken != null) BoxTaken(e);
                 return;
@@ -193,7 +193,7 @@ namespace MJArena
                 frozenUntil = Time.time + EffectTotalSeconds;
                 effectUntil = frozenUntil;
                 int fz = Outfit != null ? Outfit.look[CosmeticSlot.Freeze] : 0;
-                Sound(Cosmetics.IsDarkMage(CosmeticSlot.Freeze, fz) ? Sfx.DmLevitate : (Cosmetics.IsSpartan(CosmeticSlot.Freeze, fz) ? Sfx.SpArrows : Sfx.FxFreeze));
+                Sound(Cosmetics.IsDarkMage(CosmeticSlot.Freeze, fz) ? Sfx.DmLevitate : (Cosmetics.IsSpartan(CosmeticSlot.Freeze, fz) ? Sfx.SpFreezeStart : Sfx.FxFreeze));
                 return;
             }
             float left = frozenUntil - Time.time;
@@ -214,7 +214,7 @@ namespace MJArena
             {
                 Explosion.Spawn(transform.position, ice != null ? ice.color : BoxEffects.ColorOf(BoxEffect.Freeze), 2.2f, 0.45f);
                 if (ice != null) ice.Burst(level);   // the ice bursts into shards (gone after 2 s)
-                Sound(Sfx.FxThaw);
+                Sound(Outfit != null && Cosmetics.IsSpartan(CosmeticSlot.Freeze, Outfit.look[CosmeticSlot.Freeze]) ? Sfx.SpFreezeEnd : Sfx.FxThaw);
             }
             ClearIce();
         }
@@ -266,7 +266,7 @@ namespace MJArena
             hardStun = kind;
             stunUntil = Time.time + BoxEffects.StunSeconds;
             lastJumpPressedTime = -10f;
-            Sound(kind == StunKind.Zapped ? Sfx.FxCrack : (kind == StunKind.Cursed ? Sfx.DmPages : (kind == StunKind.Surfed ? Sfx.SpClang : Sfx.FxThaw)));
+            Sound(kind == StunKind.Zapped ? Sfx.FxCrack : (kind == StunKind.Cursed ? (AudioManager.Has(Sfx.DmCroak) ? Sfx.DmCroak : Sfx.DmPages) : (kind == StunKind.Surfed ? Sfx.SpClang : Sfx.FxThaw)));
             if (Stunned != null) Stunned(kind);
         }
 
@@ -298,8 +298,18 @@ namespace MJArena
             shieldGraceUntil = Time.time + 0.5f;
             Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
             bool spartanWall = Cosmetics.IsSpartan(CosmeticSlot.Shield, ShieldStyle);
-            if (spartanWall) Particles.GoldShards(transform.position + new Vector3(0.8f, 0.15f, 0f));   // the outer aspis shatters
-            if (isLocalPlayer) AudioManager.Play(Cosmetics.IsDarkMage(CosmeticSlot.Shield, ShieldStyle) ? Sfx.DmShield : (spartanWall ? Sfx.SpShatter : Sfx.FxShield), 0.8f, 0.7f);
+            if (spartanWall)
+            {
+                // the outermost aspis cracks along a lambda and bursts into gold shards with a flash
+                Vector3 at = transform.position + (Vector3)PhalanxSpot(ShieldLayers);
+                Particles.GoldShards(at);
+                var crack = NeonDraw.Line(null, "LambdaCrack", NeonDraw.Hdr(Cosmetics.HotGold, 4f), 0.07f, false,
+                    new[] { at + new Vector3(-0.3f, -0.3f), at + new Vector3(0f, 0.35f), at + new Vector3(0.3f, -0.3f) }, 30);
+                Destroy(crack.gameObject, 0.15f);
+            }
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Shield, ShieldStyle))   // the outer orbit of the whirl blows apart
+                Particles.Burst(transform.position + Vector3.up * 0.1f, Cosmetics.DarkLight, 30, 7f, 0.4f, 0.6f, Particles.Tex.Flame, -0.3f);
+            if (isLocalPlayer) AudioManager.Play(Cosmetics.IsDarkMage(CosmeticSlot.Shield, ShieldStyle) ? Sfx.DmShield : (spartanWall ? Sfx.SpShieldBreak : Sfx.FxShield), 0.8f, spartanWall ? 1f : 0.7f);
             UpdateShieldVisual();
         }
 
@@ -407,6 +417,12 @@ namespace MJArena
             ShowShieldRings(transform, shieldRings, ShieldLayers, ShieldStyle);
         }
 
+        /// <summary>SPARTAN phalanx: where each shield layer's aspis is held - 1 in front, 2 overhead, 3 behind.</summary>
+        public static Vector2 PhalanxSpot(int layer)
+        {
+            return layer == 0 ? new Vector2(0.75f, 0.15f) : (layer == 1 ? new Vector2(0.15f, 1.3f) : new Vector2(-0.7f, 0.15f));
+        }
+
         /// <summary>The red disc and gold lambda of a SPARTAN shield-wall aspis (the line itself is its gold rim).</summary>
         static void ShowAspis(LineRenderer rim, bool on, int layer)
         {
@@ -415,12 +431,50 @@ namespace MJArena
             {
                 face = new GameObject("Aspis").transform;
                 face.SetParent(rim.transform, false);
-                Vector2 c = new Vector2(0.8f + 0.42f * layer, 0.15f - 0.05f * layer);
+                Vector2 c = PhalanxSpot(layer);
                 NeonDraw.Line(face, "Disc", NeonDraw.Hdr(Cosmetics.SpartaRed, 1.6f), 0.46f, true, NeonDraw.CirclePoints(c, 0.24f, 16), 21);
                 NeonDraw.Line(face, "Lambda", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.4f), 0.06f, false,
                     new[] { new Vector3(c.x - 0.2f, c.y - 0.2f), new Vector3(c.x, c.y + 0.24f), new Vector3(c.x + 0.2f, c.y - 0.2f) }, 23);
             }
             if (face != null && face.gameObject.activeSelf != on) face.gameObject.SetActive(on);
+        }
+
+        /// <summary>A DARK MAGE shield layer: flames orbiting round the body's vertical axis (seen from the side
+        /// they sway left and right) and rising, so together they read as a whirlwind.</summary>
+        static ParticleSystem DarkWhirl(Transform parent, int layer)
+        {
+            var ps = Particles.Create(parent, new Vector3(0f, -0.85f, 0f), Particles.Tex.Flame, 21, true);
+            ps.gameObject.name = "DarkWhirl";
+            var main = ps.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;   // the whirl runs with the runner
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1f);
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.34f);
+            main.startColor = new ParticleSystem.MinMaxGradient(Color.white, Cosmetics.DarkLight);
+            var em = ps.emission;
+            em.rateOverTime = (40f + 15f * layer) * Particles.Density;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.6f + 0.28f * layer;
+            shape.radiusThickness = 0f;
+            shape.rotation = new Vector3(90f, 0f, 0f);   // the circle lies flat round the runner
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.Local;
+            vel.x = new ParticleSystem.MinMaxCurve(0f, 0f);
+            vel.y = new ParticleSystem.MinMaxCurve(1.4f, 2f);
+            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
+            vel.orbitalY = new ParticleSystem.MinMaxCurve(layer % 2 == 0 ? 7f : -6f);
+            var col = ps.colorOverLifetime;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.9f, 0.15f), new GradientAlphaKey(0.6f, 0.7f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f, 1f, 0.3f));
+            ps.Play();
+            return ps;
         }
 
         /// <summary>One bubble per shield around the stickman, each a little wider and fainter than the one
@@ -443,25 +497,18 @@ namespace MJArena
                 ShowAspis(lr, spartan, i);
                 bool loop;
                 var pts = spartan
-                    // SPARTAN: a shield wall - one aspis per layer in front of the runner, side by side like a phalanx
-                    ? OutfitShapes.ShieldShape(0, new Vector2(0.8f + 0.42f * i, 0.15f - 0.05f * i), 0.48f, Time.time, out loop)
+                    // SPARTAN: a growing phalanx - one aspis per layer: in front, then overhead, then behind
+                    ? OutfitShapes.ShieldShape(0, PhalanxSpot(i), 0.48f, Time.time, out loop)
                     : OutfitShapes.ShieldShape(style, new Vector2(0f, 0.1f), 1.25f + 0.22f * i, Time.time, out loop);
                 lr.loop = loop;
                 if (lr.positionCount != pts.Length) lr.positionCount = pts.Length;
                 lr.SetPositions(pts);
-                // DARK MAGE: the ring really burns - dark flames rising off its edge
+                // DARK MAGE: no ring - a whirlwind of dark flames turning round the body and rising as they turn,
+                // one more orbit (wider) per shield layer
                 bool dark = Cosmetics.IsDarkMage(CosmeticSlot.Shield, style);
-                var fire = lr.transform.Find("DarkFire");
-                if (dark && fire == null)
-                {
-                    var ps = Particles.DarkFlames(lr.transform, new Vector3(0f, 0.1f, 0f), 45f, Vector3.one, 1.2f, 0.35f, 21);
-                    ps.gameObject.name = "DarkFire";
-                    var shape = ps.shape;
-                    shape.shapeType = ParticleSystemShapeType.Circle;
-                    shape.radius = 1.25f + 0.22f * i;
-                    shape.radiusThickness = 0f;   // from the edge only
-                    fire = ps.transform;
-                }
+                if (lr.enabled == dark) lr.enabled = !dark;
+                var fire = lr.transform.Find("DarkWhirl");
+                if (dark && fire == null) fire = DarkWhirl(lr.transform, i).transform;
                 if (fire != null && fire.gameObject.activeSelf != dark) fire.gameObject.SetActive(dark);
             }
         }
