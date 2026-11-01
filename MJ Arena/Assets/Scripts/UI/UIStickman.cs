@@ -5,7 +5,7 @@ namespace MJArena.UI
 {
     /// <summary>
     /// A standing stickman in its outfit, drawn as one UI mesh (the room's player cards). Uses the same
-    /// shapes as the runners in the world, plus a short streak behind for the trail.
+    /// shapes as the runners in the world (no trail: a streak behind a standing stickman looked wrong).
     /// </summary>
     public class UIStickman : MaskableGraphic
     {
@@ -143,19 +143,6 @@ namespace MJArena.UI
             Vector2 origin = r.center + new Vector2(0f, -0.15f * k);
 
             strokes.Clear();
-            int trail = look[CosmeticSlot.Trail];
-            if (trail != 0)
-            {
-                // the trail: a fading streak behind the hips
-                Color tc = Cosmetics.ColorOf(CosmeticSlot.Trail, trail);
-                for (int i = 0; i < 3; i++)
-                {
-                    strokes.Begin(new Color(tc.r, tc.g, tc.b, 0.8f - i * 0.25f), 0.1f, -3);
-                    strokes.Add(new Vector2(-0.12f - i * 0.18f, 0f));
-                    strokes.Add(new Vector2(-0.3f - i * 0.18f, 0f));
-                    strokes.End();
-                }
-            }
             OutfitShapes.Draw(strokes, look, pose, age, animate);
             if (animate) UniqueExtras();
 

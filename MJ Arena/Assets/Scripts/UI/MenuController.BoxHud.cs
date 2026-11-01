@@ -57,7 +57,7 @@ namespace MJArena.UI
             shields.offsetMin = new Vector2(0f, -NeonUI.Bleed); shields.offsetMax = new Vector2(0f, NeonUI.Bleed);
             shields.gameObject.AddComponent<CanvasRenderer>();
             fogShields = shields.gameObject.AddComponent<UIMaskWall>();
-            fogShields.count = 7;
+            fogShields.count = 9;
             fogShields.raycastTarget = false;
             fog.gameObject.SetActive(false);
 

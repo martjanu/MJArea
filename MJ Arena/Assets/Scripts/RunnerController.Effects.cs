@@ -449,8 +449,8 @@ namespace MJArena
             main.simulationSpace = ParticleSystemSimulationSpace.Local;   // the whirl runs with the runner
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1f);
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.34f);
-            main.startColor = new ParticleSystem.MinMaxGradient(Color.white, Cosmetics.DarkLight);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.38f, 0.62f);
+            main.startColor = new ParticleSystem.MinMaxGradient(Cosmetics.DarkLight, new Color(0.65f, 0.55f, 1f));   // bright enough to read on the dark track
             var em = ps.emission;
             em.rateOverTime = (40f + 15f * layer) * Particles.Density;
             var shape = ps.shape;

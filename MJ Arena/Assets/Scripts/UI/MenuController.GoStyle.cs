@@ -79,10 +79,46 @@ namespace MJArena.UI
             var cam = Camera.main;
             if (goFire != null || cam == null) return;
             float h = cam.orthographicSize * 2f, w = h * cam.aspect;
-            goFire = Particles.DarkFlames(cam.transform, new Vector3(0f, -h * 0.1f, 10f), 160f, new Vector3(w, h * 0.8f, 0.01f), 0.6f, 1.3f, 40);
+            // many small licking flames over a low, dark smoke: smouldering, not falling drops
+            // flame tongues licking up from the bottom of the screen (stretched along their rise), embers above
+            goFire = Particles.DarkFlames(cam.transform, new Vector3(0f, -h * 0.3f, 10f), 420f, new Vector3(w * 1.1f, h * 0.4f, 0.01f), 4f, 0.8f, 40);
             var main = goFire.main;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;
-            main.maxParticles = 600;
+            main.maxParticles = 900;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.6f, 0.55f, 1f, 0.95f), new Color(0.3f, 0.35f, 1f, 0.8f));
+            var rend = goFire.GetComponent<ParticleSystemRenderer>();
+            rend.renderMode = ParticleSystemRenderMode.Stretch;
+            rend.velocityScale = 0.12f;
+            rend.lengthScale = 1.2f;
+            var embers = Particles.Create(goFire.transform, Vector3.zero, Particles.Tex.Spark, 41, true);
+            var em2 = embers.main;
+            em2.simulationSpace = ParticleSystemSimulationSpace.Local;
+            em2.startLifetime = new ParticleSystem.MinMaxCurve(1f, 1.8f);
+            em2.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 3.5f);
+            em2.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.14f);
+            em2.startColor = Cosmetics.DarkLight;
+            em2.gravityModifier = -0.15f;
+            var ee = embers.emission;
+            ee.rateOverTime = 60f * Particles.Density;
+            var es = embers.shape;
+            es.shapeType = ParticleSystemShapeType.Box;
+            es.scale = new Vector3(w * 1.1f, h * 0.4f, 0.01f);
+            es.rotation = new Vector3(-90f, 0f, 0f);   // shoot them upwards
+            embers.Play();
+            var smoke = Particles.Create(goFire.transform, Vector3.zero, Particles.Tex.Smoke, 39, true);
+            var sm = smoke.main;
+            sm.simulationSpace = ParticleSystemSimulationSpace.Local;
+            sm.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2f);
+            sm.startSpeed = new ParticleSystem.MinMaxCurve(0.1f, 0.4f);
+            sm.startSize = new ParticleSystem.MinMaxCurve(2.5f, 4.5f);
+            sm.startColor = new Color(0.08f, 0.08f, 0.25f, 0.55f);
+            var se = smoke.emission;
+            se.rateOverTime = 40f * Particles.Density;
+            var ss = smoke.shape;
+            ss.shapeType = ParticleSystemShapeType.Box;
+            ss.scale = new Vector3(w * 1.1f, h * 0.9f, 0.01f);
+            smoke.Play();
             AudioManager.Play(Sfx.DmGoFlames, 0.8f);
         }
 
@@ -90,20 +126,45 @@ namespace MJArena.UI
         void BlowGoFire()
         {
             if (goFire == null) return;
-            var ps = goFire;
+            var root = goFire;
             goFire = null;
-            ps.Stop(true, ParticleSystemStopBehavior.StopEmitting);
-            var vel = ps.velocityOverLifetime;
-            vel.enabled = true;
-            vel.space = ParticleSystemSimulationSpace.Local;
-            vel.x = new ParticleSystem.MinMaxCurve(30f, 45f);
-            vel.y = new ParticleSystem.MinMaxCurve(-1f, 2f);
-            vel.z = new ParticleSystem.MinMaxCurve(0f, 0f);
-            var main = ps.main;
+            root.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+            // the flames are swept off to the right: a slow start that speeds up, stretched along the wind
+            var gust = new AnimationCurve(new Keyframe(0f, 0.1f), new Keyframe(0.3f, 0.5f), new Keyframe(1f, 1f));
+            foreach (var ps in root.GetComponentsInChildren<ParticleSystem>())
+            {
+                var vel = ps.velocityOverLifetime;
+                vel.enabled = true;
+                vel.space = ParticleSystemSimulationSpace.Local;
+                vel.x = new ParticleSystem.MinMaxCurve(40f, gust);
+                vel.y = new ParticleSystem.MinMaxCurve(0.5f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 1f)));
+                vel.z = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 0f)));
+                var pm = ps.main;
+                pm.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 1.5f);   // (only new ones; the old fade on their own clock)
+                var pr = ps.GetComponent<ParticleSystemRenderer>();
+                pr.renderMode = ParticleSystemRenderMode.Stretch;
+                pr.velocityScale = 0.04f;
+                pr.lengthScale = 1f;
+            }
+            var main = root.main;
             main.stopAction = ParticleSystemStopAction.Destroy;
             // the gust itself, from the runner
             var r = game != null ? game.runner : null;
-            if (r != null) Particles.Burst(r.transform.position + new Vector3(0.6f, 0.4f, 0f), Cosmetics.DarkLight, 30, 14f, 0.2f, 0.5f, Particles.Tex.Spark);
+            if (r != null)
+            {
+                var vis = r.GetComponentInChildren<StickmanVisual>();
+                if (vis != null) vis.Blow(0.7f);   // the mage leans in and pushes the flames away
+                // the gust leaving his hands: a cone of streaks rushing right
+                var g = Particles.Burst(r.transform.position + new Vector3(0.7f, 0.35f, 0f), Cosmetics.DarkLight, 40, 22f, 0.16f, 0.6f, Particles.Tex.Spark);
+                var gs = g.shape;
+                gs.shapeType = ParticleSystemShapeType.Cone;
+                gs.angle = 18f;
+                gs.radius = 0.2f;
+                gs.rotation = new Vector3(0f, 90f, 0f);   // the cone points right (+x)
+                var gr = g.GetComponent<ParticleSystemRenderer>();
+                gr.renderMode = ParticleSystemRenderMode.Stretch;
+                gr.velocityScale = 0.05f;
+            }
             AudioManager.Play(Sfx.DmGoBlow, 0.9f);
         }
 

@@ -82,6 +82,19 @@ namespace MJArena
             UpdatePose(0f);
         }
 
+        /// <summary>DARK MAGE GO: blows the countdown flames away - leans in, arms thrust forward for a moment.</summary>
+        public void Blow(float seconds) { blowStart = Time.time; blowSeconds = seconds; }
+        float blowStart = -10f, blowSeconds = 0.7f;
+        float BlowAmount
+        {
+            get
+            {
+                float t = (Time.time - blowStart) / blowSeconds;
+                if (t < 0f || t > 1f) return 0f;
+                return t < 0.2f ? t / 0.2f : (t > 0.75f ? (1f - t) / 0.25f : 1f);   // quick thrust, hold, ease back
+            }
+        }
+
         /// <summary>Running speed right now (m/s), as last set.</summary>
         public float Speed { get { return speed; } }
 
@@ -146,6 +159,8 @@ namespace MJArena
             if (Frozen != FrozenPose.None && stun != StunKind.Zapped) { FrozenPoseNow(); return; }
 
             float lean = running ? Mathf.Clamp(speed * 0.014f, 0f, 0.2f) : 0f;
+            float blow = BlowAmount;
+            lean = Mathf.Lerp(lean, 0.3f, blow);   // leans into the blow
             Vector2 hip = new Vector2(0f, HipY);
             Vector2 neck = new Vector2(lean, NeckY);
             if (stun == StunKind.Zapped)
@@ -202,6 +217,12 @@ namespace MJArena
                 aF = 2.3f; eF = 0.5f; aB = -0.9f; eB = 0.8f;
             }
 
+            if (blow > 0f)
+            {
+                // both arms thrust forward, palms out: pushing the gust away
+                aF = Mathf.Lerp(aF, 1.75f, blow); eF = Mathf.Lerp(eF, 0.1f, blow);
+                aB = Mathf.Lerp(aB, 1.55f, blow); eB = Mathf.Lerp(eB, 0.2f, blow);
+            }
             SetLimb(legR, hip, tF, Thigh, tF - kF, Shin, out pose.kneeF, out pose.footF);
             SetLimb(legL, hip, tB, Thigh, tB - kB, Shin, out pose.kneeB, out pose.footB);
             SetLimb(armR, shoulder, aF, UpperArm, aF + eF, Forearm, out pose.elbowF, out pose.handF);
@@ -297,6 +318,8 @@ namespace MJArena
         /// hidden, the frog (`slipProp`) sits where it stood, hops once, croaks, and it turns back.</summary>
         public bool IsFrog { get { return stun == StunKind.Cursed && !shattered; } }
 
+        const float FrogSize = 1.6f;   // big enough to read as a frog at race zoom
+
         void FrogPose()
         {
             ShowBody(false);
@@ -305,7 +328,7 @@ namespace MJArena
             float hop = t > 0.3f && t < 0.65f ? Mathf.Sin((t - 0.3f) / 0.35f * Mathf.PI) : 0f;
             float squash = t > 0.22f && t < 0.3f ? 1f - (t - 0.22f) / 0.08f * 0.25f : 1f;   // crouches before the hop
             slipProp.localPosition = new Vector3(hop * 0.15f, HipY - Thigh - Shin + hop * 0.6f, 0f);
-            slipProp.localScale = new Vector3(2f - squash, squash, 1f);
+            slipProp.localScale = new Vector3(2f - squash, squash, 1f) * FrogSize;
             slipProp.localRotation = Quaternion.Euler(0f, 0f, hop > 0f ? (t < 0.475f ? 12f : -10f) * hop : 0f);
         }
 

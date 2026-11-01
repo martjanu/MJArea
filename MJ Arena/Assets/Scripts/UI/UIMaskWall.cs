@@ -44,8 +44,8 @@ namespace MJArena.UI
                 // an upright spear tip between this mask and the next
                 if (i == count - 1) continue;
                 Vector2 s = new Vector2(r.center.x + rad * 0.9f + sway * 0.6f, r.yMin + (i + 1f) * step);
-                Bar(vh, s + new Vector2(0f, -step * 0.35f), s + new Vector2(0f, step * 0.1f), rad * 0.08f, new Color(0.8f, 0.5f, 0.2f, 1f));
-                Tri(vh, s + new Vector2(-rad * 0.15f, step * 0.1f), s + new Vector2(rad * 0.15f, step * 0.1f), s + new Vector2(0f, step * 0.32f), Gold);
+                Bar(vh, s + new Vector2(0f, -step * 0.2f), s + new Vector2(0f, step * 0.08f), rad * 0.08f, new Color(0.8f, 0.5f, 0.2f, 1f));
+                Tri(vh, s + new Vector2(-rad * 0.15f, step * 0.08f), s + new Vector2(rad * 0.15f, step * 0.08f), s + new Vector2(0f, step * 0.25f), Gold);
             }
         }
 
