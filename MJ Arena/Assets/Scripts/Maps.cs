@@ -4,16 +4,18 @@ using UnityEngine;
 namespace MJArena
 {
     /// <summary>
-    /// The maps (MAP_PLAN.md). A map only changes how a track looks - the track itself (rules, distances,
-    /// colliders) comes from the seed as always. For now only the sprint has a choice:
-    /// NEON DASH (the classic sprint) or DARK MAGE CASTLE; the full 2.5 km track is NEON GAUNTLET.
+    /// The maps (MAP_PLAN.md, CASTLE_2500_PLAN.md). Sprint: NEON DASH (the classic sprint) or DARK MAGE CASTLE (only
+    /// the look changes). Full 2.5 km: NEON GAUNTLET or the DARK MAGE CASTLE 2.5 km - a track of its own, with floors,
+    /// branching paths and castle obstacles (LevelGenerator.Castle.cs). A castle map has the same id in both lists, so a
+    /// castle match's tie-break sprint runs in the castle too.
     /// </summary>
     public static class Maps
     {
         public const int NeonDash = 0, DarkMageCastle = 1;
-        public const int NeonGauntlet = 0;
+        public const int NeonGauntlet = 0, CastleFull = 1;
 
         static readonly string[] SprintNames = { "NEON DASH", "DARK MAGE CASTLE" };
+        // the DARK MAGE CASTLE 2.5 km ("DARK MAGE CASTLE", CastleFull) is added here once its track is built (BACKLOG 13)
         static readonly string[] FullNames = { "NEON GAUNTLET" };
 
         public static int Count(bool sprint) { return sprint ? SprintNames.Length : FullNames.Length; }
@@ -34,10 +36,27 @@ namespace MJArena
         /// <summary>A sprint map was ever picked (until then the menus say CHOOSE MAP; NEON DASH is used).</summary>
         public static bool SprintChosen { get { return PlayerPrefs.HasKey(SprintChoiceKey); } }
 
+        const string FullChoiceKey = "MJArena.FullMap";
+        /// <summary>The full-track map you picked. Saved on the device.</summary>
+        public static int FullChoice
+        {
+            get { return Mathf.Clamp(PlayerPrefs.GetInt(FullChoiceKey, NeonGauntlet), 0, FullNames.Length - 1); }
+            set { PlayerPrefs.SetInt(FullChoiceKey, Mathf.Clamp(value, 0, FullNames.Length - 1)); PlayerPrefs.Save(); }
+        }
+
+        /// <summary>The map you picked for this mode.</summary>
+        public static int Choice(bool sprint) { return sprint ? SprintChoice : FullChoice; }
+        public static void SetChoice(bool sprint, int map) { if (sprint) SprintChoice = map; else FullChoice = map; }
+
         /// <summary>The map of the track being run right now (set by LevelGenerator.ResetTrack).</summary>
         public static int Active { get; set; }
         public static bool ActiveSprint { get; set; }
-        public static bool CastleActive { get { return ActiveSprint && Active == DarkMageCastle; } }
+        /// <summary>A castle track (the sprint hall or the full castle): castle music.</summary>
+        public static bool CastleActive { get { return Active == DarkMageCastle; } }
+        /// <summary>The castle sprint: one long hall (CastleDecor).</summary>
+        public static bool CastleSprintActive { get { return ActiveSprint && Active == DarkMageCastle; } }
+        /// <summary>The DARK MAGE CASTLE 2.5 km: floors and branching paths (LevelGenerator.Castle.cs).</summary>
+        public static bool CastleFullActive { get { return !ActiveSprint && Active == CastleFull; } }
     }
 
     /// <summary>
@@ -128,6 +147,20 @@ namespace MJArena
             for (int i = 0; i < ceil.Length; i++) { float lx = i * Piece / 20f; ceil[i] = new Vector3(lx, Ceiling(x0 + lx)); }
             NeonDraw.Line(t, "Ceiling", H(Edge, 1.2f, 0.9f), 0.07f, false, ceil, -6);
             NeonDraw.Fill(t, "Vault", new Vector2(Piece * 0.5f, CeilingMin + 1.1f + 1.2f + 6f), new Vector2(Piece + 0.05f, 12f), new Color(0.015f, 0.015f, 0.05f, 1f), -7);
+            // the vault is brick too: courses that follow the ceiling's rise and dip, fading upwards like the floor's
+            for (int row = 0; row < 14; row++)
+            {
+                float lo = 0.05f + row * 0.5f, hi = lo + 0.5f;
+                var pts = new List<Vector3>();
+                float off = row % 2 == 0 ? 0f : 0.5f;
+                for (float x = -off; x <= Piece + 0.01f; x += 1f)
+                {
+                    float xa = Mathf.Max(0f, x), xb = Mathf.Min(Piece, x + 1f);
+                    float ca = Ceiling(x0 + xa), cb = Ceiling(x0 + xb);
+                    pts.Add(new Vector3(xa, ca + lo)); pts.Add(new Vector3(xa, ca + hi)); pts.Add(new Vector3(xb, cb + hi)); pts.Add(new Vector3(xb, cb + lo));
+                }
+                NeonDraw.Line(t, "VaultBricks", H(Stone, Mathf.Lerp(1.1f, 0.55f, row / 13f), 0.8f), 0.04f, false, pts.ToArray(), -6);
+            }
 
             // two stone columns per piece, a torch on each
             for (int k = 0; k < 2; k++)

@@ -243,7 +243,9 @@ namespace MJArena.Net
             localRunner.isLocalPlayer = false;
             botBrain = go.AddComponent<BotBrain>();
             var rnd = new System.Random(BotId * 7919 + 17);
-            botBrain.Setup(localRunner, game.level, BotDifficulty.Normal, BotMatch.Talent(rnd), rnd.Next());
+            // the same bots as a bot match: EASY on a full-track room, a sprint room's bots all alike (no difficulty)
+            if (game.RoomSprint) botBrain.Setup(localRunner, game.level, BotDifficulty.Normal, 1f, rnd.Next());
+            else botBrain.Setup(localRunner, game.level, BotDifficulty.Easy, BotMatch.Talent(rnd), rnd.Next());
             var vis = go.GetComponentInChildren<StickmanVisual>();
             if (vis != null) { vis.SetColor(PlayerColor, ghostGlow, ghostAlpha); vis.SetSortingOffset(-10); }
             if (localRunner.Outfit != null) localRunner.Outfit.look = Look;

@@ -112,11 +112,12 @@ namespace MJArena.Net
 
         /// <summary>Rivals of this runner still in the race (running or finished; crashed ones don't count),
         /// and how many of them are ahead of it.</summary>
-        int RunnersAhead(RunnerController asking, out int rivals)
+        int RunnersAhead(RunnerController asking, out int rivals, out float leader)
         {
             rivals = 0;
+            leader = asking != null ? asking.Distance : 0f;
             if (asking == null) return 0;
-            if (Status == State.BotMatch && Bots != null) return Bots.RunnersAhead(asking, out rivals);
+            if (Status == State.BotMatch && Bots != null) return Bots.RunnersAhead(asking, out rivals, out leader);
             if (Status != State.InRoom) return 0;
             var ms = MatchState.Instance;
             if (ms == null) return 0;
@@ -132,6 +133,7 @@ namespace MJArena.Net
                         : level.DistanceOf(np.RealPosition.x);
                 rivals++;
                 if (d > asking.Distance) ahead++;
+                leader = Mathf.Max(leader, d);
             }
             return ahead;
         }

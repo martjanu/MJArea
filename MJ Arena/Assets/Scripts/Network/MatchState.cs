@@ -45,7 +45,7 @@ namespace MJArena.Net
         /// tie-break sprint runs on NEON DASH.</summary>
         [Networked] public int MapId { get; set; }
         /// <summary>The map of a run of this kind.</summary>
-        public int MapFor(LevelGenerator.TrackKind kind) { return kind == LevelGenerator.TrackKind.Sprint && Sprint ? MapId : 0; }
+        public int MapFor(LevelGenerator.TrackKind kind) { return MapId; }   // a castle has the same id as a full track and a sprint
         public bool Sprint { get { return TrackMode == 2; } }
         /// <summary>The track of the current run: a sprint room always sprints, and so does a match's tie-break
         /// (final) run - a plain race to the line on the straight, everyone from the same start.</summary>
@@ -84,7 +84,7 @@ namespace MJArena.Net
             {
                 var game = MultiplayerGame.Instance;
                 TrackMode = game != null && game.RoomSprint ? 2 : 1;
-                MapId = game != null && game.RoomSprint ? game.RoomMap : 0;
+                MapId = game != null ? game.RoomMap : 0;
             }
         }
 

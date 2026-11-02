@@ -4,119 +4,226 @@ using UnityEngine.UI;
 
 namespace MJArena.UI
 {
-    // The map window (MAP_PLAN.md): one button on CREATE / BOT MATCH / PRACTICE opens a window with a card per map
-    // (a neon icon, the map's name and its track: NEON GAUNTLET 2.5 km, NEON DASH and DARK MAGE CASTLE 1 km sprints).
-    // Picking a map picks its track too, so more maps and modes just mean more cards.
+    // The mode and map windows (MAP_PLAN.md): CREATE / BOT MATCH / PRACTICE have a MODE button (FULL 2.5 KM or
+    // SPRINT 1 KM) and a MAP button. Picking a mode opens the map window with that mode's maps (a card each: a neon
+    // icon and the map's name), so more modes and maps just mean more cards.
     public partial class MenuController
     {
         RectTransform picker, pickerCards;
+        ScrollRect pickerScroll;
         Text pickerTitle;
-        // the map buttons on the set-up screens, each with how to read and set that screen's track
-        readonly List<Button> mapButtons = new List<Button>();
-        readonly List<System.Func<bool>> mapButtonSprint = new List<System.Func<bool>>();
+        // the mode and map buttons on the set-up screens, each with how to read that screen's mode
+        readonly List<Button> mapButtons = new List<Button>(), modeButtons = new List<Button>();
+        readonly List<System.Func<bool>> mapButtonSprint = new List<System.Func<bool>>(), modeButtonSprint = new List<System.Func<bool>>();
+        // whether a screen's mode / map counts as picked (CREATE asks for both every time; null = always)
+        readonly List<System.Func<bool>> mapButtonChosen = new List<System.Func<bool>>(), modeButtonChosen = new List<System.Func<bool>>();
+        // what a screen does when one of its maps is picked
+        readonly Dictionary<Button, System.Action> mapPicked = new Dictionary<Button, System.Action>();
 
-        /// <summary>Every map you can pick, in the window's order: (sprint track?, map of that track).</summary>
+        /// <summary>Every map you can pick: (its mode - sprint track?, map of that track).</summary>
+        // (the DARK MAGE CASTLE 2.5 km - false, Maps.CastleFull - joins the list once its track is built: BACKLOG 13)
         static readonly bool[] EntrySprint = { false, true, true };
         static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.NeonDash, Maps.DarkMageCastle };
+        /// <summary>The modes, in the mode window's order.</summary>
+        static readonly bool[] Modes = { false, true };
 
         static string EntryName(int e) { return Maps.Name(EntrySprint[e], EntryMap[e]); }
-        static string EntryTrack(int e) { return EntrySprint[e] ? "SPRINT 1 KM" : "FULL 2.5 KM"; }
-        static int EntryIcon(int e) { return EntrySprint[e] ? EntryMap[e] : UIMapIcon.Gauntlet; }
+        static string EntryTrack(int e) { return TrackName(EntrySprint[e]); }
+        static int EntryIcon(int e) { return EntrySprint[e] ? EntryMap[e] : (EntryMap[e] == Maps.CastleFull ? UIMapIcon.CastleTall : UIMapIcon.Gauntlet); }
         static int EntryOf(bool sprint)
         {
             for (int e = 0; e < EntrySprint.Length; e++)
-                if (EntrySprint[e] == sprint && (!sprint || EntryMap[e] == Maps.SprintChoice)) return e;
+                if (EntrySprint[e] == sprint && EntryMap[e] == Maps.Choice(sprint)) return e;
             return 0;
+        }
+        /// <summary>The maps of one mode.</summary>
+        static List<int> EntriesOf(bool sprint)
+        {
+            var list = new List<int>();
+            for (int e = 0; e < EntrySprint.Length; e++) if (EntrySprint[e] == sprint) list.Add(e);
+            return list;
         }
 
         const string MapPickedKey = "MJArena.MapPicked";
-        /// <summary>A map was ever picked: until then the buttons say CHOOSE MAP.</summary>
+        /// <summary>A map was ever picked: until then the map buttons say CHOOSE MAP (unless the mode has one map).</summary>
         static bool MapPicked { get { return PlayerPrefs.GetInt(MapPickedKey, 0) == 1; } }
 
         void BuildMapPicker()
         {
             picker = NeonUI.Node("MapPicker", root);
             NeonUI.Stretch(picker);
-            var dim = NeonUI.Img(picker, "Dim", null, new Color(0f, 0f, 0.02f, 0.82f), false);
+            var dim = NeonUI.Img(picker, "Dim", null, new Color(0.01f, 0.01f, 0.03f, 0.97f), false);
             NeonUI.Stretch(dim.rectTransform);
             dim.raycastTarget = true;   // taps outside the cards don't reach the screen below
             pickerTitle = NeonUI.Label(picker, "CHOOSE A MAP", NeonUI.Display, 24, NeonUI.TextColor, TextAnchor.MiddleCenter,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -40), new Vector2(600, 40));
-            pickerCards = NeonUI.Node("Cards", picker);
-            NeonUI.Stretch(pickerCards);
+            // the cards sit in a row that scrolls sideways (drag, swipe or the wheel): there will be many modes and maps
+            var area = NeonUI.Node("CardScroll", picker);
+            NeonUI.Stretch(area, 16, 16, 72, 66);
+            pickerScroll = area.gameObject.AddComponent<ScrollRect>();
+            pickerScroll.horizontal = true;
+            pickerScroll.vertical = false;
+            pickerScroll.movementType = ScrollRect.MovementType.Elastic;
+            pickerScroll.elasticity = 0.1f;
+            pickerScroll.inertia = true;
+            pickerScroll.decelerationRate = 0.135f;
+            pickerScroll.scrollSensitivity = 25f;
+            var viewport = NeonUI.Node("Viewport", area);
+            NeonUI.Stretch(viewport);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            viewport.gameObject.AddComponent<Image>().color = Color.clear;   // catches drags in the gaps between cards
+            pickerCards = NeonUI.Node("Cards", viewport);
+            pickerCards.anchorMin = new Vector2(0f, 0f);
+            pickerCards.anchorMax = new Vector2(0f, 1f);
+            pickerCards.pivot = new Vector2(0f, 0.5f);
+            pickerScroll.viewport = viewport;
+            pickerScroll.content = pickerCards;
             var close = NeonUI.Button(picker, "CLOSE", ButtonStyle.Secondary, 16, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 20), new Vector2(160, 44), Sfx.Back);
             close.onClick.AddListener(() => picker.gameObject.SetActive(false));
             picker.gameObject.SetActive(false);
         }
 
-        /// <summary>Opens the map window; the current map's card is lit. `pick` gets the sprint flag of the chosen map.</summary>
-        void OpenMapPicker(bool sprintNow, System.Action<bool> pick)
+        /// <summary>Fills the window with one card per choice (icon, name, a muted line under it); the `current`
+        /// card is lit and a tap on a card closes the window and calls `pick` with the card's index.</summary>
+        void ShowPicker(string title, int n, System.Func<int, int> icon, System.Func<int, string> name, System.Func<int, string> sub,
+            int current, System.Action<int> pick)
         {
             for (int c = pickerCards.childCount - 1; c >= 0; c--) Destroy(pickerCards.GetChild(c).gameObject);
-            int n = EntrySprint.Length, current = MapPicked ? EntryOf(sprintNow) : -1;
-            const float w = 200f, gap = 18f;
+            NeonUI.SetText(pickerTitle, title);
+            const float w = 200f, gap = 18f, pad = 8f;
+            // the row is as wide as its cards; a short row is centred, a long one scrolls and starts at the lit card
+            float rowW = n * w + (n - 1) * gap + pad * 2f;
+            float viewW = pickerScroll.viewport.rect.width;
+            pickerScroll.StopMovement();
+            pickerCards.sizeDelta = new Vector2(Mathf.Max(rowW, viewW), 0f);
+            float startX = Mathf.Max(pad, (viewW - rowW) * 0.5f + pad);
             for (int i = 0; i < n; i++)
             {
-                int e = i;
-                float x = (i - (n - 1) * 0.5f) * (w + gap);
-                var card = NeonUI.Button(pickerCards, "", ButtonStyle.Ghost, 14, NeonUI.Center, NeonUI.Center, new Vector2(x, 0), new Vector2(w, 200));
+                int k = i;
+                float x = startX + i * (w + gap) + w * 0.5f;
+                var card = NeonUI.Button(pickerCards, "", ButtonStyle.Ghost, 14, NeonUI.MidLeft, NeonUI.Center, new Vector2(x, 0), new Vector2(w, 200));
                 NeonUI.SetToggle(card, i == current);
                 card.onClick.AddListener(() =>
                 {
                     picker.gameObject.SetActive(false);
-                    if (EntrySprint[e]) Maps.SprintChoice = EntryMap[e];
-                    PlayerPrefs.SetInt(MapPickedKey, 1);
-                    PlayerPrefs.Save();
-                    pick(EntrySprint[e]);
-                    RefreshMapButtons();
+                    pick(k);
                 });
-                var icon = NeonUI.Node("Icon", card.transform);
-                NeonUI.Place(icon, NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -14), new Vector2(160, 112));
-                icon.gameObject.AddComponent<CanvasRenderer>();   // code-made graphics need one
-                var g = icon.gameObject.AddComponent<UIMapIcon>();
-                g.map = EntryIcon(i);
+                var node = NeonUI.Node("Icon", card.transform);
+                NeonUI.Place(node, NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -14), new Vector2(160, 112));
+                node.gameObject.AddComponent<CanvasRenderer>();   // code-made graphics need one
+                var g = node.gameObject.AddComponent<UIMapIcon>();
+                g.map = icon(i);
                 g.raycastTarget = false;
-                var name = NeonUI.Label(card.transform, EntryName(i), NeonUI.Display, 14, NeonUI.TextColor, TextAnchor.MiddleCenter,
+                var top = NeonUI.Label(card.transform, name(i), NeonUI.Display, 14, NeonUI.TextColor, TextAnchor.MiddleCenter,
                     NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 34), new Vector2(w - 12, 24));
-                name.raycastTarget = false;
-                var track = NeonUI.Label(card.transform, EntryTrack(i), NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleCenter,
+                top.raycastTarget = false;
+                var line = NeonUI.Label(card.transform, sub(i), NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleCenter,
                     NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 12), new Vector2(w - 12, 20));
-                track.raycastTarget = false;
+                line.raycastTarget = false;
             }
             picker.SetAsLastSibling();
             picker.gameObject.SetActive(true);
+            float scrollable = pickerCards.sizeDelta.x - viewW;
+            pickerScroll.horizontalNormalizedPosition = scrollable > 0f && current > 0
+                ? Mathf.Clamp01((startX + current * (w + gap) + w * 0.5f - viewW * 0.5f) / scrollable) : 0f;
+        }
+
+        /// <summary>The mode window: picking a mode sets it and, when the mode has more than one map, opens its maps.</summary>
+        void OpenModePicker(bool sprintNow, System.Action<bool> setSprint, System.Action onMapPicked)
+        {
+            ShowPicker("CHOOSE A MODE", Modes.Length,
+                i => Modes[i] ? Maps.NeonDash : UIMapIcon.Gauntlet,
+                i => TrackName(Modes[i]),
+                i => { int c = EntriesOf(Modes[i]).Count; return c == 1 ? "1 MAP" : c + " MAPS"; },
+                System.Array.IndexOf(Modes, sprintNow),
+                i =>
+                {
+                    setSprint(Modes[i]);
+                    RefreshMapButtons();
+                    if (EntriesOf(Modes[i]).Count > 1) OpenMapPicker(Modes[i], onMapPicked);
+                });
+        }
+
+        /// <summary>The map window: the maps of the screen's mode; the current map's card is lit.</summary>
+        void OpenMapPicker(bool sprint, System.Action onPicked)
+        {
+            var list = EntriesOf(sprint);
+            int current = MapPicked || list.Count == 1 ? list.IndexOf(EntryOf(sprint)) : -1;
+            ShowPicker("CHOOSE A MAP  ·  " + TrackName(sprint), list.Count,
+                i => EntryIcon(list[i]), i => EntryName(list[i]), i => EntryTrack(list[i]), current,
+                i =>
+                {
+                    Maps.SetChoice(sprint, EntryMap[list[i]]);
+                    PlayerPrefs.SetInt(MapPickedKey, 1);
+                    PlayerPrefs.Save();
+                    if (onPicked != null) onPicked();
+                    RefreshMapButtons();
+                });
+        }
+
+        /// <summary>The mode button of a set-up screen: shows the mode; `sprint` reads it, `setSprint` sets it.</summary>
+        Button ModeButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, System.Func<bool> sprint, System.Action<bool> setSprint,
+            System.Func<bool> chosen = null)
+        {
+            var b = NeonUI.Button(parent, TrackName(sprint()), ButtonStyle.Ghost, 13, anchor, anchor, pos, size);
+            modeButtons.Add(b);
+            modeButtonSprint.Add(sprint);
+            modeButtonChosen.Add(chosen);
+            // the screen's map button (made right after this one) gets told when the follow-up map window picks
+            int mapIndex = mapButtons.Count;
+            b.onClick.AddListener(() =>
+            {
+                System.Action after = null;
+                if (mapIndex < mapButtons.Count) mapPicked.TryGetValue(mapButtons[mapIndex], out after);
+                OpenModePicker(sprint(), setSprint, after);
+            });
+            return b;
         }
 
         /// <summary>The map button of a set-up screen: "CHOOSE MAP" until a map has been picked, then its icon and
-        /// name. `sprint` reads the screen's track, `setSprint` sets it when a map is picked.</summary>
-        Button MapButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, System.Func<bool> sprint, System.Action<bool> setSprint)
+        /// name. `sprint` reads the screen's mode: the window lists only that mode's maps.</summary>
+        Button MapButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, System.Func<bool> sprint,
+            System.Func<bool> chosen = null, System.Action onPicked = null)
         {
             var b = NeonUI.Button(parent, "CHOOSE MAP", ButtonStyle.Ghost, 13, anchor, anchor, pos, size);
             var icon = NeonUI.Node("MapIcon", b.transform);
             NeonUI.Place(icon, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(8, 0), new Vector2(size.y * 1.3f, size.y - 8));
             icon.gameObject.AddComponent<CanvasRenderer>();   // code-made graphics need one
             icon.gameObject.AddComponent<UIMapIcon>().raycastTarget = false;
-            b.onClick.AddListener(() => OpenMapPicker(sprint(), setSprint));
+            // the screen's mode button (made just before this one): with no mode picked yet, choose that first
+            int modeIndex = modeButtons.Count - 1;
+            b.onClick.AddListener(() =>
+            {
+                if (modeIndex >= 0 && modeButtonChosen[modeIndex] != null && !modeButtonChosen[modeIndex]()) modeButtons[modeIndex].onClick.Invoke();
+                else OpenMapPicker(sprint(), onPicked);
+            });
             mapButtons.Add(b);
             mapButtonSprint.Add(sprint);
+            mapButtonChosen.Add(chosen);
+            if (onPicked != null) mapPicked[b] = onPicked;
             return b;
         }
 
-        /// <summary>Shows each screen's map (or CHOOSE MAP) on its button.</summary>
+        /// <summary>Shows each screen's mode and map (or CHOOSE MAP) on its buttons.</summary>
         void RefreshMapButtons()
         {
-            bool picked = MapPicked;
+            for (int i = 0; i < modeButtons.Count; i++)
+                if (modeButtons[i] != null)
+                    NeonUI.SetText(modeButtons[i], modeButtonChosen[i] == null || modeButtonChosen[i]() ? TrackName(modeButtonSprint[i]()) : "CHOOSE MODE");
             for (int i = 0; i < mapButtons.Count; i++)
             {
                 var b = mapButtons[i];
                 if (b == null) continue;
-                int e = EntryOf(mapButtonSprint[i]());
+                bool sprint = mapButtonSprint[i]();
+                // a mode with one map needs no choosing; CREATE shows its map only once picked there
+                bool shown = mapButtonChosen[i] != null ? mapButtonChosen[i]() : MapPicked || EntriesOf(sprint).Count == 1;
+                int e = EntryOf(sprint);
                 var label = NeonUI.LabelOf(b);
-                NeonUI.SetText(label, picked ? EntryName(e) : "CHOOSE MAP");
+                NeonUI.SetText(label, shown ? EntryName(e) : "CHOOSE MAP");
                 var g = b.GetComponentInChildren<UIMapIcon>(true);
-                if (g != null) { g.gameObject.SetActive(picked); g.map = EntryIcon(e); }
+                if (g != null) { g.gameObject.SetActive(shown); g.map = EntryIcon(e); }
                 // the name moves right of the icon when there is one
-                if (label != null) label.rectTransform.offsetMin = new Vector2(picked ? b.GetComponent<RectTransform>().rect.height * 1.3f + 10f : 0f, label.rectTransform.offsetMin.y);
+                if (label != null) label.rectTransform.offsetMin = new Vector2(shown ? b.GetComponent<RectTransform>().rect.height * 1.3f + 10f : 0f, label.rectTransform.offsetMin.y);
             }
         }
     }
@@ -125,7 +232,7 @@ namespace MJArena.UI
     public class UIMapIcon : MaskableGraphic
     {
         public int map;   // Maps.NeonDash / DarkMageCastle, or Gauntlet (the full track)
-        public const int Gauntlet = 100;
+        public const int Gauntlet = 100, CastleTall = 101;
         float t;
 
         void Update()

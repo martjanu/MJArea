@@ -76,8 +76,8 @@ namespace MJArena
         /// <summary>A runner opened PINK SOAP: put it on the track at this distance (and tell the others online).</summary>
         public static event System.Action<RunnerController, float> SoapDropped;
         /// <summary>Counts the rivals of a runner still in the race (running or finished, not crashed) and
-        /// returns how many of them are ahead of it.</summary>
-        public delegate int RaceCount(RunnerController r, out int rivals);
+        /// returns how many of them are ahead of it; `leader` = how far the front-most of them is (finished = the line).</summary>
+        public delegate int RaceCount(RunnerController r, out int rivals, out float leader);
         /// <summary>For LOSER BOOST. Set by whoever runs the race.</summary>
         public static RaceCount RunnersAheadOf;
 
@@ -114,24 +114,29 @@ namespace MJArena
 
         /// <summary>LOSER BOOST: one step (+200% / the rivals at opening) for every runner ahead, counted all the time,
         /// so each one you pass takes a step off (down to +0% once you lead); the last place gets exactly +200%.
-        /// It only switches on for real losers (`BoxEffects.LoserQualifies`) - after that it lasts the full time.</summary>
+        /// It only switches on for real losers (`BoxEffects.LoserQualifies`) - after that it lasts the full time.
+        /// It carries you up to the leader but never past: within LoserCatchUp metres of the front-most runner it gives
+        /// +0%, and once the gap opens wider again it pushes again.</summary>
         void UpdateLoserFactor(bool opening = false)
         {
             int rivals = 0;
-            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals) : 0;
+            float leader = Distance;
+            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals, out leader) : 0;
             if (opening)
             {
                 loserActive = BoxEffects.LoserQualifies(ahead, rivals);
                 loserStep = rivals > 0 ? BoxEffects.LoserMax / rivals : 0f;
             }
-            loserFactor = loserActive ? 1f + loserStep * ahead : 1f;
+            bool caughtUp = leader - Distance <= BoxEffects.LoserCatchUp;
+            loserFactor = loserActive && !caughtUp ? 1f + loserStep * ahead : 1f;
         }
 
         /// <summary>Far enough behind for LOSER BOOST right now (`BoxEffects.LoserQualifies`).</summary>
         bool FarBehind()
         {
             int rivals = 0;
-            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals) : 0;
+            float leader;
+            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals, out leader) : 0;
             return BoxEffects.LoserQualifies(ahead, rivals);
         }
 

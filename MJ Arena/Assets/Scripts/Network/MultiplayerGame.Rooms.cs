@@ -58,7 +58,7 @@ namespace MJArena.Net
             PlayerPrefs.SetInt(RunsKey, runs);
             PlayerPrefs.SetInt(SprintKey, sprint ? 1 : 0);
             PlayerPrefs.Save();
-            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, sprint ? Maps.SprintChoice : 0);
+            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, Maps.Choice(sprint));
         }
 
         public void JoinRoom(string code)

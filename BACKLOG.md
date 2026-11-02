@@ -2,9 +2,9 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends.
+**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends, 13 DARK MAGE CASTLE 2.5 km (started).
 **Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard; both bugs (host double sound, second life + orb).
-**Left to do outside the code:** a short privacy policy on the itch.io page; publish the Google sign-in app (Audience) so everyone can use it; try Google sign-in in the itch.io WebGL build.
+**Outside the code - DONE 2026-11-02 (developer):** privacy policy on the itch.io page; Google sign-in app published (Audience); Google sign-in tried in the itch.io WebGL build.
 
 ## 1. Sync (optional account + cloud save) – itch.io only (decided 2026-11-02) - DONE 2026-11-02
 The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Google Play / Apple accounts.
@@ -31,9 +31,9 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
   SIGN IN WITH GOOGLE). Google (added at the developer's request): `GoogleSignIn.cs` + `Plugins/WebGL/GoogleSignIn.jslib`,
   one "Web application" OAuth client (`GoogleSignIn.ClientId`); Windows/editor via the browser + `http://localhost:53682/`,
   WebGL via the Google Identity Services button over the game (JavaScript origins incl. https://html-classic.itch.zone).
-  Tested in the editor: sign up, cached re-login, auto upload, apply, Google sign-in. WebGL build with UGS succeeds; Google
-  in the itch.io build still to try there. Still open: a short privacy policy on the itch.io page; publish the Google app
-  (Audience) so not only test users can sign in.
+  Tested in the editor: sign up, cached re-login, auto upload, apply, Google sign-in. WebGL build with UGS succeeds.
+  Done by the developer (2026-11-02): Google sign-in tried in the itch.io build, privacy policy on the itch.io page,
+  Google app published (Audience) so everyone can sign in.
 
 ## 2. XP system - DONE 2026-11-02
 - XP for runs (distance, place, wins), bot matches and online matches; levels with an XP bar.
@@ -111,6 +111,39 @@ Needs accounts from item 1 (logged-in players only; guests are asked to log in).
   messages for the invite) on top of the Authentication from item 1; online players need to know each other's UGS
   player id (e.g. a new networked field on `NetPlayer`, so the results table can send the request: new builds).
 - Check the Friends free tier / pricing on Unity's pricing page before building.
+
+## 13. DARK MAGE CASTLE 2.5 km map - STARTED 2026-11-02, to finish 2026-11-03
+The full spec is `CASTLE_2500_PLAN.md` (repo root, incl. "Rules decided"). Floors / branching paths are for this map
+only: keep that code in its own file (planned `LevelGenerator.Castle.cs`), not a LevelGenerator default.
+- **Done so far:** `Maps.CastleFull` (= 1, the same id as the castle sprint, so a castle match's tie-break sprint runs
+  in the castle), `Maps.FullChoice` (PlayerPrefs `MJArena.FullMap`), `Maps.Choice(sprint)` / `SetChoice`,
+  `CastleSprintActive` / `CastleFullActive`; rooms, bot match and practice pass `Maps.Choice(sprint)`;
+  `MatchState.MapFor` returns `MapId` for every run kind and full-track rooms now carry their map too (new builds).
+  Picker: `UIMapIcon.CastleTall` id reserved (icon not drawn yet).
+- **Hidden until built:** the full castle is not yet in `Maps.FullNames` or the picker's `EntrySprint` / `EntryMap`
+  (comments mark where to add it back).
+- **To build (design worked out, not written yet):**
+  - Castle track in `LevelGenerator.Castle.cs` when `Maps.CastleFullActive`: flat castle floors (level fixed), lanes
+    7 m apart (lower lane = "Ground" pieces, upper lanes = "Floor" slabs so GroundTopAt / teleport / second life keep
+    using the lower path), 3-4 branches over 0-2000 m (sometimes 3 lanes), paths merge by the upper slab ending
+    (clear landing run below), then the normal flat straight 2000-2500 m with a castle finish gate.
+  - Chandelier on a rope (new gadget + runner "hanging" state): a jump grabs it, a tap releases. "Up" launch
+    (~20 m/s, lands on the floor above; the upper slab must start ~0.35 v + 0.6 m after the grab) or "across"
+    (a normal jump, over spike chasms). No tap within ~1.5 s: you drop.
+  - Obstacles: magic book (frog stun 1.5 s, `StunKind.Cursed`, new `StartStun` duration), crumbling stone bridge
+    (CrumblePlatform stones over a chasm), bats (hazard at head height: run under), bookshelf door + torch lever
+    (TrackSwitch: hit the lever to pass through, else jump onto the shelf), blue mirror (other lane, via `PlaceAt`),
+    rolling barrels / cannonballs (RunClock-driven, bots hop them like soap). Traps: shimmering illusion walls,
+    two doors with a torch over the easier path, mirror lottery (green +20 m / red -10 m, once per runner).
+    Spike chasms only from ~500 m; difficulty ramps like NEON GAUNTLET. Boxes on every lane at the same x.
+  - Bots: `BotHint` gets a y band (only pressed on that floor), a "choice" flag for optional climbs
+    (bot picks a path), release-tap hints for chandeliers.
+  - Look: a tall castle decor (back wall, torches, windows per floor, brick slabs); camera already follows y.
+  - Tests: compile, TestSuite (28/28), perfect-bot runs over the whole castle, BotSim on the castle
+    (`Maps.FullChoice = CastleFull` first) with the same distance targets as NEON GAUNTLET
+    (Normal mean ~700-800 m, Easy winner ~620-650 m).
+- Also done the same day (not castle): online room bots are EASY on a full-track room (same logic as a bot-match
+  EASY), all alike on a sprint room (`NetPlayer.MakeBotRunner`).
 
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).

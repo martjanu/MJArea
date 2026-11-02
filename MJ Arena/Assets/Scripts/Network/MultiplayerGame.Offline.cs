@@ -63,7 +63,7 @@ namespace MJArena.Net
             runner.ResetAt(SpawnPoint);
             runner.SetHidden(false);
             level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), PracticeIsSprint ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal,
-                PracticeIsSprint ? Maps.SprintChoice : 0);
+                Maps.Choice(PracticeIsSprint));
             practiceRunStart = -1f;
             practiceFinishTime = -1f;
             cameraFollow.target = runner.transform;

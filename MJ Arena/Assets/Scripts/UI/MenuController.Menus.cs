@@ -22,6 +22,7 @@ namespace MJArena.UI
         InputField roomNameInput;
         Button publicBtn, privateBtn, createBtn;
         bool createPublic = true, createSprint;
+        bool createModeChosen, createMapChosen;   // CREATE waits until both have been picked on this visit
         Text maxPlayersValue, runsValue;
         int createMaxPlayers = MatchState.MaxPlayers, createRuns = 3;
 
@@ -199,15 +200,24 @@ namespace MJArena.UI
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(R, -104), new Vector2(200, 20));
             runsValue = NeonUI.Stepper(card, new Vector2(R, -128), W, d => SetCreateRuns(createRuns + d));
 
-            // the map (and with it the track): a row along the bottom-left, beside CREATE - inside the card it made
-            // the card tall enough to run into the button on a notched phone
-            NeonUI.Label(s, "MAP", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleLeft,
-                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(24, 28), new Vector2(70, 20));
-            MapButton(s, NeonUI.BottomLeft, new Vector2(84, 16), new Vector2(320, 44), () => createSprint, SetCreateSprint);
+            // mode and map: a row along the bottom-left, beside CREATE - inside the card they made the card tall
+            // enough to run into the button on a notched phone
+            NeonUI.Label(s, "MODE", NeonUI.Display, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(26, 62), new Vector2(120, 18));
+            ModeButton(s, NeonUI.BottomLeft, new Vector2(24, 16), new Vector2(170, 44), () => createSprint, v =>
+            {
+                createModeChosen = true;
+                createMapChosen = EntriesOf(v).Count == 1;   // a new mode needs its map picked (unless it has one)
+                SetCreateSprint(v);
+            }, () => createModeChosen);
+            NeonUI.Label(s, "MAP", NeonUI.Display, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(208, 62), new Vector2(120, 18));
+            MapButton(s, NeonUI.BottomLeft, new Vector2(206, 16), new Vector2(270, 44), () => createSprint,
+                () => createMapChosen, () => createMapChosen = true);
 
             createBtn = NeonUI.Button(s, "CREATE", ButtonStyle.Primary, 20,
                 NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 14), new Vector2(180, 48));
-            createBtn.onClick.AddListener(() => game.CreateRoom(roomNameInput.text, createPublic, createMaxPlayers, createRuns, createSprint));
+            createBtn.onClick.AddListener(() => { if (createModeChosen && createMapChosen) game.CreateRoom(roomNameInput.text, createPublic, createMaxPlayers, createRuns, createSprint); });
         }
 
         /// <summary>How a track is named in the menus.</summary>
@@ -300,10 +310,15 @@ namespace MJArena.UI
         {
             var s = NewScreen(ScreenId.PracticeSetup);
             NeonUI.BackHeader(s, "PRACTICE", () => Show(ScreenId.Main));
-            // pick a map (and with it the track), then START
-            MapButton(s, NeonUI.Center, new Vector2(0, 40), new Vector2(340, 60), () => practiceSprint, v => { practiceSprint = v; RefreshMapButtons(); });
+            // pick a mode, then its map, then START
+            NeonUI.Label(s, "MODE", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleRight,
+                NeonUI.Center, NeonUI.Center, new Vector2(-230, 70), new Vector2(100, 20));
+            ModeButton(s, NeonUI.Center, new Vector2(0, 70), new Vector2(340, 50), () => practiceSprint, v => practiceSprint = v);
+            NeonUI.Label(s, "MAP", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleRight,
+                NeonUI.Center, NeonUI.Center, new Vector2(-230, 10), new Vector2(100, 20));
+            MapButton(s, NeonUI.Center, new Vector2(0, 10), new Vector2(340, 50), () => practiceSprint);
             var start = NeonUI.Button(s, "START", ButtonStyle.Primary, 20,
-                NeonUI.Center, NeonUI.Center, new Vector2(0, -40), new Vector2(340, 64));
+                NeonUI.Center, NeonUI.Center, new Vector2(0, -66), new Vector2(340, 60));
             start.onClick.AddListener(() => game.StartPractice(practiceSprint));
             NeonUI.Label(s, "Full track: get as far as you can.  ·  Sprint: the flat straight - your best time counts.", NeonUI.Body, 13, NeonUI.Muted,
                 TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(760, 20));
@@ -327,25 +342,27 @@ namespace MJArena.UI
 
             var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
             // left, under the header: clear of START in the corner even when a notch narrows the screen
-            NeonUI.Place(card, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -78), new Vector2(420, 236));
+            NeonUI.Place(card, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -78), new Vector2(420, 262));
             // the difficulty row lives in its own group, so a sprint can grey it out
             var diffRow = NeonUI.Node("DifficultyRow", card);
             NeonUI.Stretch(diffRow);
             botDiffRow = diffRow.gameObject.AddComponent<CanvasGroup>();
-            string[] labels = { "BOTS", "RUNS", "DIFFICULTY", "MAP" };
+            // MODE first, then its MAP; the difficulty last, since a sprint greys it out
+            string[] labels = { "BOTS", "RUNS", "MODE", "MAP", "DIFFICULTY" };
             for (int i = 0; i < labels.Length; i++)
             {
-                float y = -14 - i * 54;
-                NeonUI.Label(i == 2 ? diffRow : card, labels[i], NeonUI.Display, 15, NeonUI.Muted, TextAnchor.MiddleLeft,
+                float y = -10 - i * 50;
+                NeonUI.Label(i == 4 ? diffRow : card, labels[i], NeonUI.Display, 15, NeonUI.Muted, TextAnchor.MiddleLeft,
                     NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, y - 12), new Vector2(150, 24));
             }
-            botCountValue = NeonUI.Stepper(card, new Vector2(160, -14), 236, d => SetBotCount(botCount + d));
-            botRunsValue = NeonUI.Stepper(card, new Vector2(160, -68), 236, d => SetBotRuns(botRuns + d));
-            botDiffValue = NeonUI.Stepper(diffRow, new Vector2(160, -122), 236, d => SetBotDifficulty(botDiff + d));
-            MapButton(card, NeonUI.TopLeft, new Vector2(160, -176), new Vector2(236, 44), () => botSprint, SetBotSprint);
+            botCountValue = NeonUI.Stepper(card, new Vector2(160, -10), 236, d => SetBotCount(botCount + d));
+            botRunsValue = NeonUI.Stepper(card, new Vector2(160, -60), 236, d => SetBotRuns(botRuns + d));
+            ModeButton(card, NeonUI.TopLeft, new Vector2(160, -112), new Vector2(236, 44), () => botSprint, SetBotSprint);
+            MapButton(card, NeonUI.TopLeft, new Vector2(160, -162), new Vector2(236, 44), () => botSprint);
+            botDiffValue = NeonUI.Stepper(diffRow, new Vector2(160, -210), 236, d => SetBotDifficulty(botDiff + d));
 
             NeonUI.Label(s, "Same rules and points as multiplayer  ·  bots play offline on this device", NeonUI.Body, 13, NeonUI.Muted,
-                TextAnchor.MiddleLeft, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(24, 18), new Vector2(470, 20));
+                TextAnchor.MiddleLeft, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(24, 8), new Vector2(470, 20));
             var start = NeonUI.Button(s, "START", ButtonStyle.Primary, 20,
                 NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 14), new Vector2(180, 48));
             start.onClick.AddListener(() => game.StartBotMatch(botCount, botRuns, (BotDifficulty)botDiff, botSprint));

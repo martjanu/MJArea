@@ -144,6 +144,8 @@ namespace MJArena.UI
                     SetCreateMaxPlayers(MultiplayerGame.SavedMaxPlayers);
                     SetCreateRuns(MultiplayerGame.SavedRuns);
                     SetCreateSprint(MultiplayerGame.SavedSprint);
+                    createModeChosen = createMapChosen = false;   // a room needs its mode and map picked every time
+                    RefreshMapButtons();
                     break;
                 case ScreenId.BotSetup:
                     SetBotCount(MultiplayerGame.SavedBotCount);
@@ -256,7 +258,7 @@ namespace MJArena.UI
                     UpdateAccount();
                     break;
                 case ScreenId.Create:
-                    NeonUI.SetEnabled(createBtn, game.Status == MultiplayerGame.State.Offline);
+                    NeonUI.SetEnabled(createBtn, game.Status == MultiplayerGame.State.Offline && createModeChosen && createMapChosen);
                     break;
                 case ScreenId.Join:
                     UpdateJoin();

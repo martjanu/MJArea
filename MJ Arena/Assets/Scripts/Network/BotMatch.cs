@@ -176,7 +176,7 @@ namespace MJArena.Net
             }
             finishers = 0;
             game.level.ClearInterestRange();
-            game.level.ResetTrack(seed, RunKind, Sprint ? Maps.SprintChoice : 0);   // a full-track match's tie-break: NEON DASH
+            game.level.ResetTrack(seed, RunKind, Maps.Choice(Sprint));   // a tie-break sprint: the same map id (castle -> castle sprint)
             game.cameraFollow.target = game.runner.transform;
             game.cameraFollow.Snap();
             CurrentPhase = Phase.Countdown;
@@ -402,16 +402,18 @@ namespace MJArena.Net
 
         /// <summary>Rivals of this runner still in the race (running or finished; crashed ones don't count),
         /// and how many of them are ahead of it.</summary>
-        public int RunnersAhead(RunnerController asking, out int rivals)
+        public int RunnersAhead(RunnerController asking, out int rivals, out float leader)
         {
             int ahead = 0;
             rivals = 0;
+            leader = asking.Distance;
             foreach (var p in Players)
             {
                 if (p.Dead || p.Runner == asking || p.Runner.IsDead) continue;
                 float d = p.FinishOrder > 0 || p.Runner.Finished ? game.level.FinishDistance : p.Runner.Distance;
                 rivals++;
                 if (d > asking.Distance) ahead++;
+                leader = Mathf.Max(leader, d);
             }
             return ahead;
         }

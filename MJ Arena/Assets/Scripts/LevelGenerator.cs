@@ -160,7 +160,7 @@ namespace MJArena
             // the map only changes the look (Maps): the castle hall around a DARK MAGE CASTLE sprint
             Maps.ActiveSprint = kind == TrackKind.Sprint;
             Maps.Active = map;
-            CastleDecor.For(this).Set(Maps.CastleActive);
+            CastleDecor.For(this).Set(Maps.CastleSprintActive);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
