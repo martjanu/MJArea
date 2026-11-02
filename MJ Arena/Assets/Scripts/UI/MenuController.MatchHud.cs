@@ -14,7 +14,7 @@ namespace MJArena.UI
         RectTransform myRowBox;
         Button resultsNext;         // bot match: go on when you're done reading
         bool resultsWasOpen;
-        Text resultsTitle, resultsWinner, resultsFooter;
+        Text resultsTitle, resultsWinner, resultsFooter, resultsNote;
         readonly ResultRow[] resultRows = new ResultRow[MatchState.MaxPlayers];
         readonly Text[] nameTags = new Text[MatchState.MaxPlayers];
 
@@ -70,6 +70,9 @@ namespace MJArena.UI
             resultsWinner = NeonUI.Label(resultsCard, "", NeonUI.Display, 34, NeonUI.Yellow, TextAnchor.MiddleCenter,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -46), new Vector2(480, 42));
             NeonUI.GlowText(resultsWinner, NeonUI.Yellow);
+            // what the run did for your statistics ("+1 WIN", "NEW BEST DISTANCE!"), top-right corner
+            resultsNote = NeonUI.Label(resultsCard, "", NeonUI.BodyBold, 12, NeonUI.Yellow, TextAnchor.UpperRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-14, -10), new Vector2(150, 36));
             resultsList = NeonUI.Node("RowsList", resultsCard);
             NeonUI.Stretch(resultsList, 0, 8, 62, 44);
             resultsContent = NeonUI.VerticalScroll(resultsList, 0f);
@@ -222,6 +225,8 @@ namespace MJArena.UI
         /// </summary>
         void ShowStandings(int run, bool finalRun, bool matchOver, string winner, bool showButton)
         {
+            // outside the change check below: a new best can arrive a frame after the card opened
+            NeonUI.SetText(resultsNote, matchOver ? "" : PlayerStats.LastRunNote.Replace("   ", "\n"));
             int key = (matchOver ? 1 : 0) + (finalRun ? 2 : 0) + run * 4;
             key = key * 31 + (winner != null ? winner.GetHashCode() : 0);
             foreach (var st in standings)

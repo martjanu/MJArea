@@ -18,15 +18,20 @@ namespace MJArena.UI
         /// music; otherwise (and alone: practice, bot match, menus) your own set's, if you wear one in full.</summary>
         static MusicSet RoomMusicSet(MatchState ms)
         {
-            if (ms != null && ms.Object != null && ms.Object.IsValid)
-                foreach (var np in NetPlayer.All)
-                {
-                    if (np == null || np.Object == null || !np.Object.IsValid || np.IsBot || np.Owner != ms.Host) continue;
-                    var host = SetOf(np.Look);
-                    if (host != MusicSet.Normal) return host;
-                    break;
-                }
-            return SetOf(Cosmetics.Mine);
+            var host = HostSet(ms);
+            return host != MusicSet.Normal ? host : SetOf(Cosmetics.Mine);
+        }
+
+        /// <summary>The unique set the room host wears in full (Normal if none, or not in a room).</summary>
+        static MusicSet HostSet(MatchState ms)
+        {
+            if (ms == null || ms.Object == null || !ms.Object.IsValid) return MusicSet.Normal;
+            foreach (var np in NetPlayer.All)
+            {
+                if (np == null || np.Object == null || !np.Object.IsValid || np.IsBot || np.Owner != ms.Host) continue;
+                return SetOf(np.Look);
+            }
+            return MusicSet.Normal;
         }
 
         static MusicSet SetOf(Look look)
@@ -42,6 +47,7 @@ namespace MJArena.UI
             var bm = game.Status == MultiplayerGame.State.BotMatch ? game.Bots : null;
             bool inGame = practice || (ms != null && ms.Phase != MatchPhase.Waiting) || bm != null;
             var set = RoomMusicSet(ms);
+            AudioManager.RoomSet = HostSet(ms);   // only a host's set is shared; your own set's sounds come from your look
             var r = game.runner;
             bool sprint = inGame && r != null && r.IsRunning && game.level != null && game.level.OnStraight(r.Distance);
             AudioManager.SetMusic(!inGame ? (current == ScreenId.Customize ? Music.Customize : Music.Menu) : (sprint ? Music.Sprint : Music.Game), set);

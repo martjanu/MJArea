@@ -51,7 +51,14 @@ namespace MJArena.Net
         [Networked] public byte ShieldLayers { get; set; }
         /// <summary>The player's outfit and effect styles (a packed Look): everyone draws them the same.</summary>
         [Networked] public long LookCode { get; set; }
-        public Look Look { get { return new Look(LookCode); } }
+        /// <summary>The second half of the look (slots 16 and up: doors, double jump, second life).</summary>
+        [Networked] public long LookCode2 { get; set; }
+        /// <summary>Counters of double jumps and second lives: a change makes the ghost play that effect in their style.</summary>
+        [Networked] public byte AirJumpId { get; set; }
+        [Networked] public byte ReviveId { get; set; }
+        byte seenAirJump, seenRevive;
+        bool seenInit;
+        public Look Look { get { return new Look(LookCode, LookCode2); } }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
         [Networked, Capacity(SwitchCapacity)] public NetworkArray<int> Switches => default;
         [Networked] public int SwitchCount { get; set; }
@@ -172,7 +179,9 @@ namespace MJArena.Net
             {
                 // the host runs this bot: its own runner on the host's track, driven by a BotBrain;
                 // it gets a random outfit, the same on every screen
-                LookCode = Cosmetics.Random(new System.Random(BotId * 131 + 7)).code;
+                var botLook = Cosmetics.Random(new System.Random(BotId * 131 + 7));
+                LookCode = botLook.code;
+                LookCode2 = botLook.code2;
                 MakeBotRunner();
                 if (ghost != null) ghost.gameObject.SetActive(false);
                 Ready = true;
@@ -182,6 +191,7 @@ namespace MJArena.Net
                 Local = this;
                 Nick = MultiplayerGame.LocalNick;
                 LookCode = Cosmetics.Mine.code;
+                LookCode2 = Cosmetics.Mine.code2;
                 // your own runner (FindFirstObjectByType could return a bot's clone of it)
                 localRunner = MultiplayerGame.Instance != null ? MultiplayerGame.Instance.runner : FindFirstObjectByType<RunnerController>();
                 if (ghost != null) ghost.gameObject.SetActive(false);
@@ -298,6 +308,7 @@ namespace MJArena.Net
         {
             if (!HasStateAuthority) return;
             if (!IsBot && LookCode != Cosmetics.Mine.code) LookCode = Cosmetics.Mine.code;
+            if (!IsBot && LookCode2 != Cosmetics.Mine.code2) LookCode2 = Cosmetics.Mine.code2;
             if (IsBot && localRunner == null) MakeBotRunner();   // host changed: the new host takes the bot over
             if (localRunner == null) return;
             if (IsBot)
@@ -325,6 +336,8 @@ namespace MJArena.Net
             }
             EffectLeft = localRunner.BadgeFraction;
             StunId = (byte)localRunner.Stun;
+            AirJumpId = (byte)localRunner.AirJumps;
+            ReviveId = (byte)localRunner.Revives;
         }
 
         public override void Render()
@@ -381,7 +394,18 @@ namespace MJArena.Net
             ghost.SetState(shown.grounded, Speed, Running || (Dead && !wreckReached));
             ghost.Dancing = Finished && !Running && !Dead;
             ghost.Stun = Dead ? StunKind.None : (StunKind)StunId;
-            if (Finished && !heardFinish) { heardFinish = true; AudioManager.Play(Sfx.Finish, 0.5f); if (show) Particles.Finish(ghost.transform.position); }   // someone crossed the line
+            if (!seenInit) { seenInit = true; seenAirJump = AirJumpId; seenRevive = ReviveId; }
+            if (AirJumpId != seenAirJump)
+            {
+                seenAirJump = AirJumpId;
+                if (show) JumpLifeFx.DoubleJump(ghost.transform.position + new Vector3(0f, shown.flipped ? 0.92f : -0.92f, 0f), Look[CosmeticSlot.DoubleJump]);
+            }
+            if (ReviveId != seenRevive)
+            {
+                seenRevive = ReviveId;
+                if (show) JumpLifeFx.SecondLife(ghost.transform.position, Look[CosmeticSlot.SecondLife]);
+            }
+            if (Finished && !heardFinish) { heardFinish = true; AudioManager.Play(AudioManager.SetSound(Sfx.Finish, Look), 0.5f); if (show) Particles.Finish(ghost.transform.position); }   // someone crossed the line
             if (!Finished) heardFinish = false;
             var sc = ghost.transform.localScale;
             float wantY = Mathf.Abs(sc.y) * (shown.flipped ? -1f : 1f);

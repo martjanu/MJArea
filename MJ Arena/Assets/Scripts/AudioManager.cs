@@ -12,7 +12,9 @@ namespace MJArena
         DmJump, DmLand, DmCrash, DmFinish, DmUnlock, DmGoFlames, DmGoBlow, DmCroak,
         // SPARTAN v2 (SPARTAN_PLAN.md): the set's own sound for every event
         SpJump, SpLand, SpBox, SpShieldOn, SpShieldBreak, SpLightning, SpSoapDrop, SpSlip, SpFreezeStart, SpFreezeEnd,
-        SpTeleport, SpFog, SpCrash, SpFinish, SpCountThis, SpCountIs, SpSparta, SpUnlock, SpThisIs }
+        SpTeleport, SpFog, SpCrash, SpFinish, SpCountThis, SpCountIs, SpSparta, SpUnlock, SpThisIs,
+        // SPEED BOOST / LOSER BOOST in a full unique set
+        DmSpeed, DmLoser, SpSpeed, SpLoser }
     public enum Music { None, Menu, Game, Sprint, Customize }
 
     /// <summary>Whose music plays: the normal tracks, or a unique set's own (menu / room, race, final sprint, victory).</summary>
@@ -39,7 +41,8 @@ namespace MJArena
               "fx_dm_jump", "fx_dm_land", "fx_dm_crash", "fx_dm_finish", "fx_dm_unlock", "fx_dm_goflames", "fx_dm_goblow", "fx_dm_croak",
               "fx_sp2_jump", "fx_sp2_land", "fx_sp2_box", "fx_sp2_shield_on", "fx_sp2_shield_break", "fx_sp2_lightning", "fx_sp2_soap_drop",
               "fx_sp2_slip", "fx_sp2_freeze_start", "fx_sp2_freeze_end", "fx_sp2_teleport", "fx_sp2_fog", "fx_sp2_crash", "fx_sp2_finish",
-              "fx_sp2_count_this", "fx_sp2_count_is", "fx_sp2_sparta", "fx_sp2_unlock", "fx_sp2_this_is" };
+              "fx_sp2_count_this", "fx_sp2_count_is", "fx_sp2_sparta", "fx_sp2_unlock", "fx_sp2_this_is",
+              "fx_dm_speed", "fx_dm_loser", "fx_sp2_speed", "fx_sp2_loser" };
         static readonly float[] SfxGain =
             { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f,
               0.7f, 0.65f, 0.7f, 0.7f, 0.95f,
@@ -48,7 +51,8 @@ namespace MJArena
               0.8f, 0.65f, 0.7f, 0.75f, 0.75f, 0.6f, 0.8f,
               0.5f, 0.45f, 0.9f, 0.85f, 0.85f, 0.6f, 0.75f, 0.7f,
               0.45f, 0.45f, 0.7f, 0.7f, 0.75f, 0.8f, 0.6f, 0.65f, 0.7f, 0.65f,
-              0.7f, 0.7f, 0.85f, 0.9f, 0.8f, 0.8f, 1f, 0.85f, 0.9f };
+              0.7f, 0.7f, 0.85f, 0.9f, 0.8f, 0.8f, 1f, 0.85f, 0.9f,
+              0.75f, 0.75f, 0.75f, 0.75f };
 
         AudioClip[] clips;
         AudioClip menuClip, gameClip;
@@ -179,6 +183,9 @@ namespace MJArena
         public static Sfx SetSound(Sfx s, Look look)
         {
             var set = Cosmetics.FullSet(look);
+            // a room host in a full unique set: everyone hears that set's finish, whoever crosses
+            if (s == Sfx.Finish && RoomSet != MusicSet.Normal)
+                set = RoomSet == MusicSet.DarkMage ? Cosmetics.SecretSet.DarkMage : Cosmetics.SecretSet.Spartan;
             if (set == Cosmetics.SecretSet.None) return s;
             bool dm = set == Cosmetics.SecretSet.DarkMage;
             Sfx own = s;
@@ -188,6 +195,9 @@ namespace MJArena
             else if (s == Sfx.Finish) own = dm ? Sfx.DmFinish : Sfx.SpFinish;
             return Has(own) ? own : s;
         }
+
+        /// <summary>The unique set whose music the room plays (set every frame by the menu from the host's look).</summary>
+        public static MusicSet RoomSet = MusicSet.Normal;
 
         /// <summary>Is there a file for this sound?</summary>
         public static bool Has(Sfx s) { var a = Ensure(); return a.clips[(int)s] != null; }

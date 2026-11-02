@@ -17,6 +17,7 @@ namespace MJArena.Dev
 
         public static void Begin()
         {
+            PlayerStats.Counting = false;   // test runs never go into the player's statistics
             Done = false; Report = "running...";
             var go = new GameObject("BoxCheck");
             var b = go.AddComponent<BoxCheck>();

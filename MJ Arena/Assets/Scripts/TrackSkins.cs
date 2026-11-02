@@ -72,6 +72,84 @@ namespace MJArena
         }
 
         // =====================================================================
+        // doors (DOORS row): their own look, separate from the theme; the collider and the lift stay the same
+        // =====================================================================
+
+        /// <summary>The door's outline colour and its button's colour in a DOORS style (DEFAULT = the theme's).</summary>
+        public static void DoorColors(int style, Color themeDoor, out Color door, out Color button)
+        {
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Doors, style)) { door = Cosmetics.DarkLight; button = new Color(0.35f, 1f, 0.45f); return; }
+            if (Cosmetics.IsSpartan(CosmeticSlot.Doors, style)) { door = Cosmetics.SpartaGold; button = Cosmetics.SpartaGold; return; }
+            door = style == 0 ? themeDoor : Cosmetics.ColorOf(CosmeticSlot.Doors, style);
+            button = door;
+        }
+
+        /// <summary>The details on a door (w wide, h tall, centred on its transform) - they rise with it when it opens.</summary>
+        public static void DrawDoor(Transform door, float w, float h, int style)
+        {
+            Color c = Cosmetics.ColorOf(CosmeticSlot.Doors, style);
+            System.Action<Color, float, bool, Vector3[]> L = (col, width, loop, pts) => NeonDraw.Line(door, "Detail", NeonDraw.Hdr(col, 2.2f), width, loop, pts, 6);
+            float x0 = -w * 0.5f, x1 = w * 0.5f, y0 = -h * 0.5f, y1 = h * 0.5f;
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Doors, style))
+            {
+                // a castle portcullis: a grid of bars, spikes at the bottom, blue like the Dark Mage trail with light edges
+                NeonDraw.Fill(door, "Back", Vector2.zero, new Vector2(w, h), new Color(0.12f, 0.16f, 0.5f, 0.75f), 1);
+                Color bar = new Color(0.35f, 0.5f, 1f);
+                for (int i = 0; i <= 2; i++) L(bar, 0.07f, false, new[] { new Vector3(x0 + w * i / 2f, y0 - 0.2f), new Vector3(x0 + w * i / 2f, y1) });
+                for (float y = y0 + 0.6f; y < y1; y += 0.9f) L(Cosmetics.DarkLight, 0.05f, false, new[] { new Vector3(x0, y), new Vector3(x1, y) });
+                for (int i = 0; i <= 2; i++) L(Cosmetics.DarkLight, 0.04f, false, new[] { new Vector3(x0 + w * i / 2f - 0.06f, y0), new Vector3(x0 + w * i / 2f, y0 - 0.25f), new Vector3(x0 + w * i / 2f + 0.06f, y0) });
+                return;
+            }
+            if (Cosmetics.IsSpartan(CosmeticSlot.Doors, style))
+            {
+                // a bronze city gate with a lambda every couple of metres
+                NeonDraw.Fill(door, "Back", Vector2.zero, new Vector2(w, h), new Color(0.45f, 0.25f, 0.08f, 0.85f), 1);
+                L(Cosmetics.Bronze, 0.04f, false, new[] { new Vector3(0f, y0), new Vector3(0f, y1) });
+                for (float y = y0 + 1f; y < y1 - 0.5f; y += 2f)
+                    L(Cosmetics.SpartaGold, 0.04f, false, new[] { new Vector3(-w * 0.35f, y - 0.25f), new Vector3(0f, y + 0.3f), new Vector3(w * 0.35f, y - 0.25f) });
+                return;
+            }
+            switch (style)
+            {
+                case 1:   // WOODEN planks
+                    for (float y = y0 + 0.5f; y < y1; y += 0.5f) L(c, 0.03f, false, new[] { new Vector3(x0, y), new Vector3(x1, y) });
+                    break;
+                case 2:   // VAULT: round portholes with bolts
+                    for (float y = y0 + 1f; y < y1; y += 1.6f) L(c, 0.04f, true, NeonDraw.CirclePoints(new Vector2(0f, y), w * 0.32f, 12));
+                    break;
+                case 3:   // SLIDING: a seam down the middle, arrows
+                    L(c, 0.04f, false, new[] { new Vector3(0f, y0), new Vector3(0f, y1) });
+                    for (float y = y0 + 1f; y < y1; y += 2f) L(c, 0.03f, false, new[] { new Vector3(-w * 0.1f, y + 0.12f), new Vector3(-w * 0.35f, y), new Vector3(-w * 0.1f, y - 0.12f) });
+                    break;
+                case 4:   // CURTAIN folds
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var pts = new Vector3[16];
+                        for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(x0 + w * (0.3f + 0.4f * k) + Mathf.Sin(i * 1.2f) * w * 0.12f, y0 + h * i / 15f, 0f);
+                        L(c, 0.03f, false, pts);
+                    }
+                    break;
+                case 5:   // GARAGE shutter slats
+                    for (float y = y0 + 0.25f; y < y1; y += 0.25f) L(c, 0.02f, false, new[] { new Vector3(x0, y), new Vector3(x1, y) });
+                    break;
+                case 6:   // LASER bars
+                    for (float y = y0 + 0.4f; y < y1; y += 0.6f) L(c, 0.05f, false, new[] { new Vector3(x0 - 0.1f, y), new Vector3(x1 + 0.1f, y) });
+                    break;
+                case 7:   // JAIL bars
+                    for (int i = 0; i <= 2; i++) L(c, 0.05f, false, new[] { new Vector3(x0 + w * i / 2f, y0), new Vector3(x0 + w * i / 2f, y1) });
+                    break;
+                case 8:   // ICE WALL cracks
+                    L(c, 0.03f, false, new[] { new Vector3(x0, y0 + 1f), new Vector3(0f, y0 + 1.6f), new Vector3(-w * 0.1f, y0 + 2.6f), new Vector3(x1, y0 + 3.2f) });
+                    L(c, 0.03f, false, new[] { new Vector3(x1, y0 + 4.5f), new Vector3(0f, y0 + 5f), new Vector3(w * 0.1f, y0 + 6f) });
+                    break;
+                case 9:   // BOOK: a giant cover with a spine
+                    L(c, 0.05f, false, new[] { new Vector3(x0 + 0.08f, y0), new Vector3(x0 + 0.08f, y1) });
+                    L(c, 0.03f, true, NeonDraw.RectPoints(new Vector2(0.04f, 0f), new Vector2(w * 0.5f, 1.2f)));
+                    break;
+            }
+        }
+
+        // =====================================================================
         // mystery boxes
         // =====================================================================
 
@@ -96,13 +174,15 @@ namespace MJArena
             }
             if (Cosmetics.IsDarkMage(CosmeticSlot.Boxes, style))
             {
-                // a closed spell book with a glowing rune on the cover
+                // an upside-down triangle levitating: it bobs, turns and pulses, an eye-rune inside
                 Color dl = NeonDraw.Hdr(Cosmetics.DarkLight, 2.4f);
-                NeonDraw.Fill(body, "Fill", Vector2.zero, new Vector2(0.6f, 0.78f), new Color(Cosmetics.DarkBlue.r, Cosmetics.DarkBlue.g, Cosmetics.DarkBlue.b, 0.9f), 8);
-                L("Cover", dl, w, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(0.6f, 0.78f)));
-                L("Spine", dl, w, false, new[] { new Vector3(-0.22f, 0.39f), new Vector3(-0.22f, -0.39f) });
-                L("Rune", dl, w * 0.8f, true, new[] { new Vector3(0.05f, 0.22f), new Vector3(0.18f, 0f), new Vector3(0.05f, -0.22f), new Vector3(-0.08f, 0f) });
-                L("Rune2", dl, w * 0.6f, false, new[] { new Vector3(0.05f, 0.22f), new Vector3(0.05f, -0.22f) });
+                var tri = new GameObject("Levitate").transform;
+                tri.SetParent(body, false);
+                tri.gameObject.AddComponent<Levitate>();
+                var pts = new[] { new Vector3(-0.42f, 0.3f), new Vector3(0.42f, 0.3f), new Vector3(0f, -0.42f) };
+                NeonDraw.Line(tri, "Fill", NeonDraw.Hdr(Cosmetics.DarkBlue, 1.2f, 0.85f), 0.3f, true, new[] { new Vector3(-0.2f, 0.15f), new Vector3(0.2f, 0.15f), new Vector3(0f, -0.2f) }, 8);
+                NeonDraw.Line(tri, "Edge", dl, w, true, pts, 9);
+                NeonDraw.Line(tri, "Rune", dl, w * 0.7f, true, NeonDraw.CirclePoints(new Vector2(0f, 0.05f), 0.08f, 10), 9);
                 var motes = Particles.Motes(body, Vector3.zero, 6f, 0.45f, Cosmetics.DarkLight, 10);   // a glow round the book
                 motes.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 var mm = motes.main;
@@ -197,6 +277,50 @@ namespace MJArena
                     break;
                 }
             }
+        }
+    }
+
+    /// <summary>DARK MAGE box: bobs up and down, turns slowly on its vertical axis and pulses in size.</summary>
+    public class Levitate : MonoBehaviour
+    {
+        float t;
+        void Update()
+        {
+            t += Time.deltaTime;
+            float pulse = 1f + Mathf.Sin(t * 3.1f) * 0.08f;
+            transform.localPosition = new Vector3(0f, Mathf.Sin(t * 2f) * 0.12f, 0f);
+            transform.localScale = new Vector3(Mathf.Cos(t * 1.6f) * pulse, pulse, 1f);
+        }
+    }
+
+    /// <summary>DARK MAGE spikes: the little flames flicker (tips sway and stretch). Looks only - the hit box doesn't move.</summary>
+    public class FlameFlicker : MonoBehaviour
+    {
+        LineRenderer lr;
+        Vector3[] basePts, pts;
+        float seed;
+
+        void Start()
+        {
+            lr = GetComponent<LineRenderer>();
+            basePts = new Vector3[lr.positionCount];
+            lr.GetPositions(basePts);
+            pts = (Vector3[])basePts.Clone();
+            seed = transform.position.x * 1.7f;
+        }
+
+        void Update()
+        {
+            if (lr == null || !lr.isVisible) return;
+            float t = Time.time * 9f + seed;
+            for (int i = 1; i < basePts.Length; i++)
+            {
+                if (i % 4 == 0) continue;   // the bases stay on the ground
+                var b = basePts[i];
+                float k = i % 4 == 2 ? 1f : 0.4f;   // the tip moves most
+                pts[i] = new Vector3(b.x + Mathf.Sin(t + i * 1.3f) * 0.06f * k, b.y * (1f + Mathf.Sin(t * 1.4f + i) * 0.12f * k), b.z);
+            }
+            lr.SetPositions(pts);
         }
     }
 }

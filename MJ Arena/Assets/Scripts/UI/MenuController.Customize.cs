@@ -6,7 +6,7 @@ namespace MJArena.UI
     // Customize screen: your stickman running on the left, CHARACTER / EFFECTS / OBSTACLES tabs with < style > rows on the right.
     public partial class MenuController
     {
-        const int CustomRows = 6;
+        const int CustomRows = 8;
         enum CustomTab { Character, Effects, Track }
         CustomizeStage stage;
         CustomTab customTab;
@@ -15,6 +15,9 @@ namespace MJArena.UI
         Text goPreview;   // the countdown in your GO style (OBSTACLES tab)
         Button darkMageSet, spartanSet;
         Text setHint;
+        UIStickman readyPreview;   // CHARACTER tab: you, doing your READY animation
+        Text galleryTitle;         // OBSTACLES tab: the name of what the gallery shows
+        Button galleryPrev, galleryNext;
         float goPreviewStart;
         readonly RectTransform[] customRowNodes = new RectTransform[CustomRows];
         readonly Text[] customTitles = new Text[CustomRows];
@@ -32,24 +35,24 @@ namespace MJArena.UI
             NeonUI.BackHeader(s, "CUSTOMIZE", () => Show(ScreenId.Main));
 
             var card = NeonUI.Box(s, "Card", NeonUI.Alpha(NeonUI.Surface, 0.92f), NeonUI.Border);
-            NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-20, -28), new Vector2(410, 312));
+            NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-12, -28), new Vector2(296, 306));
 
-            tabCharacter = NeonUI.Button(card, "CHARACTER", ButtonStyle.Ghost, 13, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(12, -10), new Vector2(124, 36));
+            tabCharacter = NeonUI.Button(card, "CHARACTER", ButtonStyle.Ghost, 11, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(8, -8), new Vector2(90, 32));
             tabCharacter.onClick.AddListener(() => SetCustomTab(CustomTab.Character));
-            tabEffects = NeonUI.Button(card, "EFFECTS", ButtonStyle.Ghost, 13, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(143, -10), new Vector2(124, 36));
+            tabEffects = NeonUI.Button(card, "EFFECTS", ButtonStyle.Ghost, 11, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(103, -8), new Vector2(90, 32));
             tabEffects.onClick.AddListener(() => SetCustomTab(CustomTab.Effects));
-            tabTrack = NeonUI.Button(card, "OBSTACLES", ButtonStyle.Ghost, 13, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(274, -10), new Vector2(124, 36));
+            tabTrack = NeonUI.Button(card, "OBSTACLES", ButtonStyle.Ghost, 11, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(198, -8), new Vector2(90, 32));
             tabTrack.onClick.AddListener(() => SetCustomTab(CustomTab.Track));
 
-            spartanSet = NeonUI.Button(s, "SPARTAN SET", ButtonStyle.Secondary, 14, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-228, -22), new Vector2(180, 40));
+            spartanSet = NeonUI.Button(s, "SPARTAN SET", ButtonStyle.Secondary, 12, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-170, -12), new Vector2(140, 30));
             spartanSet.onClick.AddListener(() =>
             {
                 Cosmetics.Wear(Cosmetics.SecretSet.Spartan);
                 SetCustomTab(customTab);
             });
-            darkMageSet = NeonUI.Button(s, "DARK MAGE SET", ButtonStyle.Secondary, 14, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-20, -22), new Vector2(200, 40));
-            setHint = NeonUI.Label(s, "Full set: own music, room animation & GO", NeonUI.Body, 12, NeonUI.TextColor, TextAnchor.MiddleRight,
-                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-20, -66), new Vector2(420, 18));
+            darkMageSet = NeonUI.Button(s, "DARK MAGE SET", ButtonStyle.Secondary, 12, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-12, -12), new Vector2(150, 30));
+            setHint = NeonUI.Label(s, "Full set: own music, room animation & GO", NeonUI.Body, 10, NeonUI.Muted, TextAnchor.MiddleRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-14, -44), new Vector2(300, 14));
             setHint.raycastTarget = false;
             darkMageSet.onClick.AddListener(() =>
             {
@@ -57,26 +60,45 @@ namespace MJArena.UI
                 SetCustomTab(customTab);   // refresh the rows (and the preview)
             });
 
+            // your READY animation, as the others will see it on your room card
+            var rp = NeonUI.Node("ReadyPreview", s);
+            NeonUI.Place(rp, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(20, 26), new Vector2(84, 104));
+            rp.gameObject.AddComponent<CanvasRenderer>();
+            readyPreview = rp.gameObject.AddComponent<UIStickman>();
+            readyPreview.raycastTarget = false;
+            readyPreview.Ready = true;
+            var rl = NeonUI.Label(rp, "READY", NeonUI.Display, 11, NeonUI.Muted, TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, -8), new Vector2(90, 16));
+            rl.raycastTarget = false;
+
+            // the gallery's name with < > over the scene (left two thirds of the screen)
+            galleryTitle = NeonUI.Label(s, "", NeonUI.Display, 18, NeonUI.TextColor, TextAnchor.MiddleCenter,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(140, 34), new Vector2(230, 30));
+            galleryTitle.raycastTarget = false;
+            galleryPrev = NeonUI.Button(s, "<", ButtonStyle.Ghost, 16, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(98, 34), new Vector2(36, 34));
+            galleryPrev.onClick.AddListener(() => { if (stage != null) stage.GalleryStep(-1); });
+            galleryNext = NeonUI.Button(s, ">", ButtonStyle.Ghost, 16, NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(374, 34), new Vector2(36, 34));
+            galleryNext.onClick.AddListener(() => { if (stage != null) stage.GalleryStep(1); });
+
             goPreview = NeonUI.Label(s, "3", NeonUI.Display, 64, NeonUI.Cyan, TextAnchor.MiddleCenter,
-                NeonUI.TopLeft, NeonUI.Center, new Vector2(230, -110), new Vector2(240, 90));
+                NeonUI.TopLeft, NeonUI.Center, new Vector2(270, -150), new Vector2(240, 90));
             NeonUI.GlowText(goPreview, NeonUI.Cyan);
             goPreview.raycastTarget = false;
 
             for (int i = 0; i < CustomRows; i++)
             {
                 var row = NeonUI.Node("Row" + i, card);
-                NeonUI.Place(row, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(12, -56 - i * 42), new Vector2(386, 38));
+                NeonUI.Place(row, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(8, -44 - i * 32), new Vector2(282, 30));
                 customRowNodes[i] = row;
-                customTitles[i] = NeonUI.Label(row, "", NeonUI.Display, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
-                    NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(2, 0), new Vector2(104, 20));
+                customTitles[i] = NeonUI.Label(row, "", NeonUI.Display, 10, NeonUI.Muted, TextAnchor.MiddleLeft,
+                    NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(2, 0), new Vector2(76, 18));
                 int captured = i;
-                customPrev[i] = NeonUI.Button(row, "<", ButtonStyle.Ghost, 18, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(108, 0), new Vector2(40, 36));
+                customPrev[i] = NeonUI.Button(row, "<", ButtonStyle.Ghost, 15, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(78, 0), new Vector2(32, 32));
                 customPrev[i].onClick.AddListener(() => StepStyle(captured, -1));
                 var box = NeonUI.Box(row, "Value", NeonUI.Alpha(NeonUI.Bg, 0.6f), NeonUI.Border);
-                NeonUI.Place(box, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(152, 0), new Vector2(186, 36));
-                customValues[i] = NeonUI.Label(box, "", NeonUI.Display, 14, NeonUI.Cyan, TextAnchor.MiddleCenter);
+                NeonUI.Place(box, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(113, 0), new Vector2(132, 32));
+                customValues[i] = NeonUI.Label(box, "", NeonUI.Display, 11, NeonUI.Cyan, TextAnchor.MiddleCenter);
                 NeonUI.Stretch(customValues[i].rectTransform);
-                customNext[i] = NeonUI.Button(row, ">", ButtonStyle.Ghost, 18, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(342, 0), new Vector2(40, 36));
+                customNext[i] = NeonUI.Button(row, ">", ButtonStyle.Ghost, 15, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(248, 0), new Vector2(32, 32));
                 customNext[i].onClick.AddListener(() => StepStyle(captured, 1));
             }
         }
@@ -88,7 +110,7 @@ namespace MJArena.UI
             NeonUI.SetShown(spartanSet, Cosmetics.SpartanUnlocked);
             NeonUI.SetShown(setHint, Cosmetics.DarkMageUnlocked || Cosmetics.SpartanUnlocked);
             // with only Spartan unlocked, it takes the Dark Mage button's place
-            ((RectTransform)spartanSet.transform).anchoredPosition = new Vector2(Cosmetics.DarkMageUnlocked ? -228 : -20, -22);
+            ((RectTransform)spartanSet.transform).anchoredPosition = new Vector2(Cosmetics.DarkMageUnlocked ? -170 : -12, -12);
             SetCustomTab(CustomTab.Character);
         }
 
@@ -104,16 +126,17 @@ namespace MJArena.UI
             NeonUI.SetToggle(tabCharacter, tab == CustomTab.Character);
             NeonUI.SetToggle(tabEffects, effects);
             NeonUI.SetToggle(tabTrack, tab == CustomTab.Track);
-            NeonUI.SetShown(goPreview, tab == CustomTab.Track);
-            if (tab != CustomTab.Track && goShield != null) NeonUI.SetShown(goShield, false);
+            NeonUI.SetShown(readyPreview, tab == CustomTab.Character);
             goPreviewStart = Time.unscaledTime;
             if (stage != null)
             {
+                // CHARACTER: running; EFFECTS: standing, the camera pulled back, effects replaying; OBSTACLES: a gallery
+                stage.Current = tab == CustomTab.Effects ? CustomizeStage.Mode.Showcase : (tab == CustomTab.Track ? CustomizeStage.Mode.Gallery : CustomizeStage.Mode.Run);
                 stage.ShowShield = effects;   // the shield is the first EFFECTS row: show it while there
-                if (effects) stage.CycleDemos();   // lightning, soap, freeze, teleport in turn
-                else stage.StopDemos();
-                stage.ShowTrack = tab == CustomTab.Track;   // a box and obstacles in your style roll by
+                if (effects) stage.CycleDemos();   // lightning, soap, freeze, teleport, fog in turn
+                if (tab == CustomTab.Track) stage.Gallery = CustomizeStage.GalleryKind.Obstacles;
             }
+            ShowGalleryUi();
             var slots = CustomSlots;
             for (int i = 0; i < CustomRows; i++)
             {
@@ -143,13 +166,37 @@ namespace MJArena.UI
             Cosmetics.SetMine(slot, Cosmetics.NextStyle(slot, Cosmetics.Mine[slot], dir));   // locked secret sets are skipped
             RefreshCustomRow(row);
             if (stage != null && customEffects) stage.Demo(slot);   // show the effect in its new style
-            if (stage != null && customTab == CustomTab.Track) stage.RefreshTrack();
+            if (stage != null && customTab == CustomTab.Track)
+            {
+                // the gallery shows what you just changed: the obstacles, your box, or the countdown
+                var kind = slot == CosmeticSlot.Boxes ? CustomizeStage.GalleryKind.Box
+                         : (slot == CosmeticSlot.Go ? CustomizeStage.GalleryKind.Go : CustomizeStage.GalleryKind.Obstacles);
+                if (kind != stage.Gallery) stage.Gallery = kind;
+                stage.RefreshTrack();
+                if (slot == CosmeticSlot.Doors) stage.GalleryShow("DOOR + BUTTON");
+                ShowGalleryUi();
+            }
             if (slot == CosmeticSlot.Go) goPreviewStart = Time.unscaledTime;
+        }
+
+        void ShowGalleryUi()
+        {
+            bool gallery = customTab == CustomTab.Track && stage != null;
+            bool go = gallery && stage.Gallery == CustomizeStage.GalleryKind.Go;
+            bool obstacles = gallery && stage.Gallery == CustomizeStage.GalleryKind.Obstacles;
+            NeonUI.SetShown(galleryTitle, gallery);
+            NeonUI.SetShown(galleryPrev, obstacles);
+            NeonUI.SetShown(galleryNext, obstacles);
+            NeonUI.SetShown(goPreview, go);
+            if (!go && goShield != null) NeonUI.SetShown(goShield, false);
         }
 
         /// <summary>OBSTACLES tab: the countdown 3, 2, 1, GO! over and over in your GO style.</summary>
         void UpdateCustomize()
         {
+            if (readyPreview != null && readyPreview.isActiveAndEnabled) readyPreview.Set(NeonUI.Cyan, Cosmetics.Mine);
+            if (stage != null && galleryTitle != null && galleryTitle.isActiveAndEnabled) NeonUI.SetText(galleryTitle, stage.GalleryTitle);
+            if (stage == null || stage.Gallery != CustomizeStage.GalleryKind.Go) return;
             if (customTab != CustomTab.Track || goPreview == null) return;
             float t = Mathf.Repeat(Time.unscaledTime - goPreviewStart, 4.6f);
             int n = t < 3f ? 3 - Mathf.FloorToInt(t) : 0;
@@ -158,7 +205,7 @@ namespace MJArena.UI
             if (sparta) goPreview.text = n >= 3 ? "THIS" : (n > 0 ? "IS" : "SPARTA!");   // THIS - IS - SPARTA! instead of 3-2-1-GO
             else goPreview.text = n > 0 ? n.ToString() : (style == 8 ? "BOOM!" : (style == 3 ? "GO! GO!" : "GO!"));
             float age = n > 0 ? t - (3 - n) : t - 3f;
-            StyleCountText(goPreview, style, n, age, new Vector2(230, -110));
+            StyleCountText(goPreview, style, n, age, new Vector2(270, -150));
             PlaceGoShield(goPreview, age, n > 0 && sparta);
             if (sparta)
             {

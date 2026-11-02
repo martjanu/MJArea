@@ -26,6 +26,7 @@ namespace MJArena.Dev
 
         public static void Begin(bool autopilot)
         {
+            PlayerStats.Counting = false;   // test runs never go into the player's statistics
             Log.Length = 0;
             var old = FindFirstObjectByType<NetCheck>();
             if (old != null) Destroy(old.gameObject);

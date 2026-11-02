@@ -171,14 +171,29 @@ namespace MJArena.UI
             if (showToast) toastGroup.alpha = Mathf.Clamp01(Mathf.Min(toastAge / 0.12f, (ToastSeconds - toastAge) / 0.5f));
 
             // fog: only ~8 m ahead of you is visible
-            bool fogOn = live && r.Effect == BoxEffect.Fog && Camera.main != null;
+            Vector3 fogEdge = Vector3.zero;
+            float fogAlpha = 0f;
+            bool fogOn = false;
+            if (live && r.Effect == BoxEffect.Fog)
+            {
+                fogAge += Time.deltaTime;
+                fogAlpha = Mathf.Clamp01(Mathf.Min(fogAge / 0.5f, r.EffectSecondsLeft / 0.6f));
+                fogEdge = r.transform.position + new Vector3(FogMeters, 0f, 0f);
+                fogOn = true;
+            }
+            else if (current == ScreenId.Customize && stage != null && stage.FogEdge.HasValue)
+            {
+                fogEdge = stage.FogEdge.Value;   // the EFFECTS showcase rolls the fog in
+                fogAlpha = stage.FogAlpha;
+                fogOn = true;
+            }
+            fogOn &= Camera.main != null;
             NeonUI.SetShown(fogGroup, fogOn);
             if (fogOn)
             {
-                fogAge += Time.deltaTime;
-                fogGroup.alpha = Mathf.Clamp01(Mathf.Min(fogAge / 0.5f, r.EffectSecondsLeft / 0.6f));
+                fogGroup.alpha = fogAlpha;
                 var canvasRt = (RectTransform)root.parent;
-                Vector3 sp = Camera.main.WorldToScreenPoint(r.transform.position + new Vector3(FogMeters, 0f, 0f));
+                Vector3 sp = Camera.main.WorldToScreenPoint(fogEdge);
                 Vector2 local;
                 RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRt, sp, null, out local);
                 float x = local.x + canvasRt.rect.width * 0.5f;   // from the canvas' left edge
@@ -206,7 +221,7 @@ namespace MJArena.UI
                 {
                     var fe = fogFire.emission;
                     fe.enabled = burning;
-                    fogFire.transform.position = r.transform.position + new Vector3(FogMeters + 1.2f, 0f, 0f);
+                    fogFire.transform.position = fogEdge + new Vector3(1.2f, 0f, 0f);
                 }
                 if (burning)
                 {

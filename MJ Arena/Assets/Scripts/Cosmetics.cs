@@ -74,44 +74,52 @@ namespace MJArena
     }
 
     /// <summary>What can be styled: the stickman (CHARACTER tab) and the box effects (EFFECTS tab).</summary>
-    public enum CosmeticSlot { Head, Top, Pants, Gloves, Shoes, Trail, Shield, Lightning, Soap, Freeze, Teleport, Fog, Boxes, Go, Obstacles }
+    public enum CosmeticSlot { Head, Top, Pants, Gloves, Shoes, Trail, Shield, Lightning, Soap, Freeze, Teleport, Fog, Boxes, Go, Obstacles, Ready, Doors, DoubleJump, SecondLife }
 
     /// <summary>
-    /// A whole outfit: one style (0 = none / classic) per slot, packed 4 bits per slot into one long,
-    /// so it travels over the network as a single field.
+    /// A whole outfit: one style (0 = none / classic) per slot, packed 4 bits per slot into two longs (16 slots
+    /// each), so it travels over the network as two fields (`NetPlayer.LookCode`, `LookCode2`).
     /// </summary>
     public struct Look
     {
-        public long code;
-        public Look(long code) { this.code = code; }
+        public long code, code2;
+        public Look(long code) { this.code = code; code2 = 0; }
+        public Look(long code, long code2) { this.code = code; this.code2 = code2; }
 
         public int this[CosmeticSlot slot]
         {
-            get { return (int)((code >> ((int)slot * 4)) & 0xF); }
+            get
+            {
+                int i = (int)slot;
+                return i < 16 ? (int)((code >> (i * 4)) & 0xF) : (int)((code2 >> ((i - 16) * 4)) & 0xF);
+            }
             set
             {
-                int shift = (int)slot * 4;
+                int i = (int)slot;
                 long v = Mathf.Clamp(value, 0, Cosmetics.Spartan(slot)) & 0xF;
-                code = (code & ~(0xFL << shift)) | (v << shift);
+                if (i < 16) { int shift = i * 4; code = (code & ~(0xFL << shift)) | (v << shift); }
+                else { int shift = (i - 16) * 4; code2 = (code2 & ~(0xFL << shift)) | (v << shift); }
             }
         }
 
-        public static readonly Look Classic = new Look(0);
+        public bool Same(Look o) { return code == o.code && code2 == o.code2; }
+
+        public static readonly Look Classic = new Look(0, 0);
     }
 
     /// <summary>All the styles: names, colours, your saved outfit, random outfits for bots.</summary>
     public static class Cosmetics
     {
-        public const int Slots = 15;   // 15 x 4 bits = 60 of the long's 64
+        public const int Slots = 19;   // 4 bits each: the first 16 in Look.code, the rest in Look.code2
         /// <summary>Styles per CHARACTER slot and the shield (besides 0 = none / classic).</summary>
         public const int Styles = 10;
-        const string SaveKey = "MJArena.Look2";
+        const string SaveKey = "MJArena.Look2", SaveKey2 = "MJArena.Look3";
 
         /// <summary>The CHARACTER tab, then the EFFECTS tab.</summary>
-        public static readonly CosmeticSlot[] CharacterSlots = { CosmeticSlot.Head, CosmeticSlot.Top, CosmeticSlot.Pants, CosmeticSlot.Gloves, CosmeticSlot.Shoes, CosmeticSlot.Trail };
-        public static readonly CosmeticSlot[] EffectSlots = { CosmeticSlot.Shield, CosmeticSlot.Lightning, CosmeticSlot.Soap, CosmeticSlot.Freeze, CosmeticSlot.Teleport, CosmeticSlot.Fog };
+        public static readonly CosmeticSlot[] CharacterSlots = { CosmeticSlot.Head, CosmeticSlot.Top, CosmeticSlot.Pants, CosmeticSlot.Gloves, CosmeticSlot.Shoes, CosmeticSlot.Trail, CosmeticSlot.Ready };
+        public static readonly CosmeticSlot[] EffectSlots = { CosmeticSlot.Shield, CosmeticSlot.Lightning, CosmeticSlot.Soap, CosmeticSlot.Freeze, CosmeticSlot.Teleport, CosmeticSlot.Fog, CosmeticSlot.DoubleJump, CosmeticSlot.SecondLife };
         /// <summary>The OBSTACLES tab: how the track looks on your own screen only.</summary>
-        public static readonly CosmeticSlot[] TrackSlots = { CosmeticSlot.Boxes, CosmeticSlot.Go, CosmeticSlot.Obstacles };
+        public static readonly CosmeticSlot[] TrackSlots = { CosmeticSlot.Boxes, CosmeticSlot.Go, CosmeticSlot.Obstacles, CosmeticSlot.Doors };
 
         /// <summary>How many choices a slot has, the default / none included.</summary>
         public static int StyleCount(CosmeticSlot s) { return names[(int)s].Length + (DarkMageUnlocked ? 1 : 0) + (SpartanUnlocked ? 1 : 0); }
@@ -194,7 +202,13 @@ namespace MJArena
                 l[s] = set == SecretSet.Spartan ? Spartan(s) : DarkMage(s);
             }
             mine = l;
+            Save(l);
+        }
+
+        static void Save(Look l)
+        {
             PlayerPrefs.SetString(SaveKey, l.code.ToString());
+            PlayerPrefs.SetString(SaveKey2, l.code2.ToString());
             PlayerPrefs.Save();
         }
 
@@ -208,6 +222,7 @@ namespace MJArena
             for (int i = 0; i < Slots; i++)
             {
                 var s = (CosmeticSlot)i;
+                if (s >= CosmeticSlot.Ready) continue;   // slots added later don't decide it (sets worn before still count)
                 dark &= l[s] == DarkMage(s);
                 sparta &= l[s] == Spartan(s);
             }
@@ -232,6 +247,10 @@ namespace MJArena
                 case CosmeticSlot.Fog: return "FOG";
                 case CosmeticSlot.Boxes: return "BOXES";
                 case CosmeticSlot.Go: return "GO";
+                case CosmeticSlot.Ready: return "READY";
+                case CosmeticSlot.Doors: return "DOORS";
+                case CosmeticSlot.DoubleJump: return "DOUBLE JUMP";
+                case CosmeticSlot.SecondLife: return "SECOND LIFE";
                 default: return "OBSTACLES";
             }
         }
@@ -253,6 +272,10 @@ namespace MJArena
             new[] { "DEFAULT", "GIFT", "CHEST", "BARREL", "CRYSTAL", "EGG", "RETRO TV", "DICE", "PINATA", "UFO" },
             new[] { "DEFAULT", "RACE LIGHTS", "FIREWORKS", "RETRO", "NEON SIGN", "BOOM", "RAINBOW", "GLITCH", "BOMB", "LASER" },
             new[] { "DEFAULT", "LAVA", "ICE", "CANDY", "TOXIC", "GOLD", "CYBER", "SHADOW", "RETRO", "JUNGLE" },
+            new[] { "DANCE", "WAVE", "FLEX", "THUMBS UP", "JUMP" },
+            new[] { "DEFAULT", "WOODEN", "VAULT", "SLIDING", "CURTAIN", "GARAGE", "LASER", "JAIL", "ICE WALL", "BOOK" },
+            new[] { "DEFAULT", "WINGS", "CLOUD", "ROCKET", "STARS", "SPRING", "BUBBLE", "LIGHTNING", "RINGS", "FEATHERS" },
+            new[] { "DEFAULT", "PHOENIX", "ANGEL", "HEARTS", "PIXELS", "GRAVE", "RESPAWN BEAM", "CLONE", "REWIND", "BALLOON" },
         };
 
         public static string StyleName(CosmeticSlot s, int style)
@@ -287,6 +310,10 @@ namespace MJArena
             new[] { new Color(0.95f, 0.55f, 1f), Red, Gold, Brown, Cyan, Pink, Orange, White, Orange, Lime },
             new[] { new Color(0.13f, 0.9f, 1f), Green, Pink, Yellow, Purple, Orange, Red, Lime, Red, Cyan },
             new[] { new Color(0.45f, 0.35f, 1f), Orange, Ice, Pink, Lime, Gold, Blue, Purple, Pink, Green },
+            new[] { Cyan, Yellow, Orange, Green, Pink },
+            new[] { new Color(0.4f, 1f, 0.45f), Brown, Silver, Cyan, Red, Orange, Red, Silver, Ice, Purple },
+            new[] { Cyan, White, White, Orange, Yellow, Lime, Ice, Yellow, Cyan, White },
+            new[] { Yellow, Orange, Gold, Pink, Lime, Silver, Cyan, Blue, Purple, Red },
         };
 
         /// <summary>The main colour of a style (shown in the menu and used to draw it).</summary>
@@ -311,8 +338,9 @@ namespace MJArena
                 if (!loaded)
                 {
                     loaded = true;
-                    long code;
-                    mine = new Look(long.TryParse(PlayerPrefs.GetString(SaveKey, "0"), out code) ? code : 0);
+                    long code, code2;
+                    mine = new Look(long.TryParse(PlayerPrefs.GetString(SaveKey, "0"), out code) ? code : 0,
+                                    long.TryParse(PlayerPrefs.GetString(SaveKey2, "0"), out code2) ? code2 : 0);
                 }
                 return mine;
             }
@@ -323,14 +351,13 @@ namespace MJArena
             var l = Mine;
             l[slot] = style;
             mine = l;
-            PlayerPrefs.SetString(SaveKey, l.code.ToString());
-            PlayerPrefs.Save();
+            Save(l);
         }
 
         /// <summary>A random outfit (bots): most slots get something, some stay plain.</summary>
         public static Look Random(System.Random rnd)
         {
-            var l = new Look(0);
+            var l = new Look(0, 0);
             for (int i = 0; i < Slots; i++)
             {
                 var slot = (CosmeticSlot)i;

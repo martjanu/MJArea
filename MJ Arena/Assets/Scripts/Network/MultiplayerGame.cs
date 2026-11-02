@@ -141,6 +141,7 @@ namespace MJArena.Net
             };
             runner.Died += OnLocalDied;
             HookSprintBoxes();
+            HookStats();
             runner.ResetAt(SpawnPoint);
             level.ResetTrack(0);
         }
@@ -149,6 +150,7 @@ namespace MJArena.Net
         {
             if (runner != null) runner.Died -= OnLocalDied;
             UnhookSprintBoxes();
+            UnhookStats();
             if (Instance == this) Instance = null;
         }
 
@@ -156,6 +158,7 @@ namespace MJArena.Net
 
         void Update()
         {
+            UpdateStats();
             if (Status == State.InRoom && (net == null || !net.IsRunning))
             {
                 Leave();

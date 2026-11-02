@@ -98,6 +98,9 @@ namespace MJArena.UI
             var gear = NeonUI.IconButton(s, "Settings", NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -20));
             NeonUI.IconGear(gear.transform, NeonUI.TextColor);
             gear.onClick.AddListener(() => Show(ScreenId.Settings));
+            var stats = NeonUI.Button(s, "STATS", ButtonStyle.Ghost, 16,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-84, -20), new Vector2(104, 48));
+            stats.onClick.AddListener(() => Show(ScreenId.Stats));
 
             NeonUI.Logo(s, new Vector2(64, 10), 1f);
             var customize = NeonUI.Button(s, "CUSTOMIZE", ButtonStyle.Ghost, 18,

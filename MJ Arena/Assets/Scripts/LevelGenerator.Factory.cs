@@ -81,7 +81,11 @@ namespace MJArena
             go.transform.position = new Vector3(left, top, 0f);
 
             if (TrackSkins.SoldierSpikes) Soldiers(go.transform, count, sw, sh, 1f);
-            else NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, sh, TrackSkins.FlameSpikes), 6);
+            else
+            {
+                var spikes = NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, sh, TrackSkins.FlameSpikes), 6);
+                if (TrackSkins.FlameSpikes) spikes.gameObject.AddComponent<FlameFlicker>();
+            }
 
             float w = count * sw;
             // DARK MAGE: the flame spikes really burn (looks only - the hit box is the same)
@@ -106,7 +110,11 @@ namespace MJArena
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(left, baseY, 0f);
             if (TrackSkins.SoldierSpikes) Soldiers(go.transform, count, sw, sh, -1f);
-            else NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, -sh, TrackSkins.FlameSpikes), 6);
+            else
+            {
+                var spikes = NeonDraw.Line(go.transform, "Spikes", NeonDraw.Hdr(hazardColor, hazardGlow), lineWidth, false, SpikePoints(count, sw, -sh, TrackSkins.FlameSpikes), 6);
+                if (TrackSkins.FlameSpikes) spikes.gameObject.AddComponent<FlameFlicker>();
+            }
             var col = go.AddComponent<BoxCollider2D>();
             col.isTrigger = true;
             col.size = new Vector2(Mathf.Max(0.2f, w - 0.25f), sh * 0.6f);
@@ -333,18 +341,22 @@ namespace MJArena
             go.transform.position = new Vector3(x, GroundTop, 0f);
             const float sq = 0.5f, gateH = 8f;
             int cols = 3, rows = Mathf.RoundToInt(gateH / sq);
-            var white = new Color(0.95f, 0.95f, 1f, 0.95f);
-            var black = new Color(0.03f, 0.03f, 0.06f, 0.95f);
+            bool dark = TrackSkins.FlameSpikes;   // DARK MAGE theme: a dark-blue / violet gate burning with dark flames
+            var white = dark ? new Color(0.35f, 0.3f, 0.85f, 0.95f) : new Color(0.95f, 0.95f, 1f, 0.95f);
+            var black = dark ? new Color(0.05f, 0.06f, 0.2f, 0.95f) : new Color(0.03f, 0.03f, 0.06f, 0.95f);
             for (int c = 0; c < cols; c++)
                 for (int r = 0; r < rows; r++)
                     NeonDraw.Fill(go.transform, "Check", new Vector2((c - (cols - 1) * 0.5f) * sq, sq * 0.5f + r * sq), new Vector2(sq, sq), (c + r) % 2 == 0 ? white : black, 3);
-            var gold = NeonDraw.Hdr(MJArena.UI.NeonUI.Yellow, 2.4f);
+            var gold = NeonDraw.Hdr(dark ? Cosmetics.DarkLight : MJArena.UI.NeonUI.Yellow, 2.4f);
             float hw = cols * sq * 0.5f;
+            if (dark)
+                for (int side = -1; side <= 1; side += 2)   // the poles burn
+                    Particles.DarkFlames(go.transform, new Vector3(side * (hw + 0.3f), (gateH + 1.6f) * 0.5f, 0f), 18f, new Vector3(0.3f, gateH + 1.6f, 0.01f), 1f, 0.45f, 9);
             NeonDraw.Line(go.transform, "Frame", gold, 0.08f, true, NeonDraw.RectPoints(new Vector2(0f, gateH * 0.5f), new Vector2(cols * sq, gateH)), 8);
             // poles either side and the banner across the top
             NeonDraw.Line(go.transform, "PoleL", gold, 0.12f, false, new[] { new Vector3(-hw - 0.3f, 0f, 0f), new Vector3(-hw - 0.3f, gateH + 1.6f, 0f) }, 8);
             NeonDraw.Line(go.transform, "PoleR", gold, 0.12f, false, new[] { new Vector3(hw + 0.3f, 0f, 0f), new Vector3(hw + 0.3f, gateH + 1.6f, 0f) }, 8);
-            NeonDraw.Fill(go.transform, "Banner", new Vector2(0f, gateH + 1f), new Vector2(cols * sq + 0.6f + 2.4f, 1.1f), MJArena.UI.NeonUI.Alpha(MJArena.UI.NeonUI.Yellow, 0.22f), 7);
+            NeonDraw.Fill(go.transform, "Banner", new Vector2(0f, gateH + 1f), new Vector2(cols * sq + 0.6f + 2.4f, 1.1f), MJArena.UI.NeonUI.Alpha(dark ? new Color(0.55f, 0.4f, 1f) : MJArena.UI.NeonUI.Yellow, 0.22f), 7);
             NeonDraw.Line(go.transform, "BannerEdge", gold, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, gateH + 1f), new Vector2(cols * sq + 0.6f + 2.4f, 1.1f)), 8);
             // "FINISH" written with line strokes on the banner
             Letters(go.transform, "FINISH", new Vector2(-1.45f, gateH + 0.72f), 0.42f, 0.56f, gold);

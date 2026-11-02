@@ -95,6 +95,7 @@ namespace MJArena
                 AudioManager.Play(Sfx.SpSlip, r.isLocalPlayer ? 0.9f : 0.5f);
             }
             if (Stepped != null) Stepped(Id);
+            CountHit();
             Pop();
             return true;
         }
@@ -105,7 +106,16 @@ namespace MJArena
             var s = Find(id);
             if (s == null) return;
             s.Used = true;
+            s.CountHit();   // online a rival's machine says they stepped on it: if it's ours, that's our hit
             s.Pop();
+        }
+
+        /// <summary>Statistics: a rival stepped on soap the local player threw (once per soap - it's gone after).</summary>
+        void CountHit()
+        {
+            if (Owner == null || !Owner.isLocalPlayer || !PlayerStats.Counting) return;
+            PlayerStats.Mine.soapHits++;
+            PlayerStats.Changed();
         }
 
         void Pop()

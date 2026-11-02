@@ -115,6 +115,9 @@ namespace MJArena
         /// <summary>Legs not drawn (a robe down to the ground covers them).</summary>
         public bool HideLegs { get; set; }
 
+        /// <summary>DARK MAGE gloves: the front arm stays bent, holding the spell book to the chest.</summary>
+        public bool HoldBook { get; set; }
+
         /// <summary>Struck by lightning (shaking with electricity), slipped on soap (falls on its back and gets
         /// up), or jolted by a strike nearby (a few sparks). Set every frame by the runner, or by the network
         /// for another player's ghost.</summary>
@@ -217,6 +220,10 @@ namespace MJArena
                 aF = 2.3f; eF = 0.5f; aB = -0.9f; eB = 0.8f;
             }
 
+            if (HoldBook && !Dancing && stun != StunKind.Zapped)
+            {
+                aF = 0.55f; eF = 2.3f;   // forearm folded up across the chest
+            }
             if (blow > 0f)
             {
                 // both arms thrust forward, palms out: pushing the gust away

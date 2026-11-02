@@ -762,4 +762,199 @@ namespace MJArena
         float t;
         void Update() { t += Time.deltaTime; transform.localScale = new Vector3(Mathf.Cos(t * 2.2f), 1f, 1f); }
     }
+
+    /// <summary>DOUBLE JUMP and SECOND LIFE styles: what everyone sees when a runner uses them.</summary>
+    public static class JumpLifeFx
+    {
+        static GameObject Root(string name, Vector3 at, float life)
+        {
+            var go = new GameObject(name);
+            go.transform.position = at;
+            go.AddComponent<Fader>().life = life;
+            return go;
+        }
+
+        static void L(GameObject go, Color c, float w, bool loop, params Vector3[] pts) { NeonDraw.Line(go.transform, "L", NeonDraw.Hdr(c, 2.4f), w, loop, pts, 24); }
+
+        /// <summary>The second jump in the air (`feet` = under the runner's feet).</summary>
+        public static void DoubleJump(Vector3 feet, int style)
+        {
+            Color c = Cosmetics.ColorOf(CosmeticSlot.DoubleJump, style);
+            if (Cosmetics.IsDarkMage(CosmeticSlot.DoubleJump, style))
+            {
+                // stone slabs appear under his feet, he pushes off them, they vanish a second later
+                var go = Root("Bricks", feet, 1f);
+                for (int i = -1; i <= 1; i++)
+                {
+                    var center = new Vector2(i * 0.42f, -0.12f + Mathf.Abs(i) * 0.05f);
+                    NeonDraw.Fill(go.transform, "Slab", center, new Vector2(0.38f, 0.2f), new Color(Cosmetics.DarkBlue.r, Cosmetics.DarkBlue.g, Cosmetics.DarkBlue.b, 0.95f), 23);
+                    NeonDraw.Line(go.transform, "Edge", NeonDraw.Hdr(Cosmetics.DarkLight, 2.4f), 0.04f, true, NeonDraw.RectPoints(center, new Vector2(0.38f, 0.2f)), 24);
+                }
+                Particles.Burst(feet, Cosmetics.DarkLight, 10, 2f, 0.12f, 0.4f, Particles.Tex.Spark);
+                return;
+            }
+            if (Cosmetics.IsSpartan(CosmeticSlot.DoubleJump, style))
+            {
+                // a shield appears under the feet, he springs off it, it drops away
+                var go = Root("Shield", feet, 1f);
+                go.GetComponent<Fader>().fall = 6f;
+                var rim = NeonDraw.CirclePoints(Vector2.zero, 1f, 18);
+                for (int i = 0; i < rim.Length; i++) rim[i] = new Vector3(rim[i].x * 0.45f, -0.08f + rim[i].y * 0.1f, 0f);
+                NeonDraw.Line(go.transform, "Disc", NeonDraw.Hdr(Cosmetics.SpartaRed, 1.8f), 0.14f, true, rim, 23);
+                NeonDraw.Line(go.transform, "Rim", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.4f), 0.05f, true, rim, 24);
+                Particles.Burst(feet, Cosmetics.HotGold, 10, 3f, 0.1f, 0.4f, Particles.Tex.Spark);
+                return;
+            }
+            switch (style)
+            {
+                case 1:   // WINGS: a pair flapping down once
+                {
+                    var go = Root("Wings", feet + new Vector3(0f, 1f, 0f), 0.45f);
+                    go.GetComponent<Fader>().flap = true;
+                    L(go, c, 0.06f, false, new Vector3(-0.1f, 0f), new Vector3(-0.6f, 0.35f), new Vector3(-0.9f, 0.1f), new Vector3(-0.5f, 0.05f), new Vector3(-0.1f, -0.1f));
+                    L(go, c, 0.06f, false, new Vector3(-0.1f, 0f), new Vector3(-0.45f, 0.5f), new Vector3(-0.75f, 0.45f));
+                    break;
+                }
+                case 2: Particles.Burst(feet, new Color(0.95f, 0.97f, 1f, 0.8f), 10, 1.5f, 0.6f, 0.6f, Particles.Tex.Smoke); break;                   // CLOUD
+                case 3: Particles.Burst(feet, c, 22, 6f, 0.16f, 0.4f, Particles.Tex.Spark, 2f); Particles.Burst(feet, new Color(1f, 0.8f, 0.3f), 8, 2f, 0.5f, 0.3f, Particles.Tex.Flame); break;   // ROCKET
+                case 4: Particles.Burst(feet, c, 14, 4f, 0.25f, 0.6f, Particles.Tex.Star); break;                                                     // STARS
+                case 5:   // SPRING: a coil under the feet
+                {
+                    var go = Root("Spring", feet, 0.5f);
+                    var pts = new Vector3[9];
+                    for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(i % 2 == 0 ? -0.15f : 0.15f, -0.05f - i * 0.07f, 0f);
+                    L(go, c, 0.05f, false, pts);
+                    break;
+                }
+                case 6:   // BUBBLE: a bubble round the feet that pops
+                {
+                    var go = Root("Bubble", feet + new Vector3(0f, 0.3f, 0f), 0.3f);
+                    go.GetComponent<Fader>().grow = 1.6f;
+                    L(go, c, 0.04f, true, NeonDraw.CirclePoints(Vector2.zero, 0.45f, 20));
+                    Particles.Burst(feet + new Vector3(0f, 0.3f, 0f), c, 12, 4f, 0.08f, 0.3f, Particles.Tex.Spark);
+                    break;
+                }
+                case 7:   // LIGHTNING: a zap under the feet
+                {
+                    var go = Root("Zap", feet, 0.3f);
+                    L(go, c, 0.06f, false, new Vector3(0f, 0f), new Vector3(0.15f, -0.3f), new Vector3(-0.1f, -0.45f), new Vector3(0.1f, -0.8f));
+                    Particles.Burst(feet, c, 10, 4f, 0.1f, 0.3f, Particles.Tex.Spark);
+                    break;
+                }
+                case 8:   // RINGS: two rings spreading out
+                    for (int k = 0; k < 2; k++)
+                    {
+                        var go = Root("Ring", feet - new Vector3(0f, 0.1f * k, 0f), 0.5f);
+                        go.GetComponent<Fader>().grow = 2.2f + k;
+                        var ring = NeonDraw.CirclePoints(Vector2.zero, 1f, 18);
+                        for (int i = 0; i < ring.Length; i++) ring[i] = new Vector3(ring[i].x * 0.3f, ring[i].y * 0.08f, 0f);
+                        L(go, c, 0.04f, true, ring);
+                    }
+                    break;
+                case 9: Particles.Burst(feet, c, 12, 2f, 0.14f, 1.2f, Particles.Tex.Square, 0.25f); break;                                         // FEATHERS
+                default: Particles.Burst(feet, BoxEffects.ColorOf(BoxEffect.DoubleJump), 10, 3f, 0.12f, 0.35f, Particles.Tex.Spark); break;      // DEFAULT
+            }
+        }
+
+        /// <summary>SECOND LIFE: the runner comes back at `spot` (its centre).</summary>
+        public static void SecondLife(Vector3 spot, int style)
+        {
+            Color c = Cosmetics.ColorOf(CosmeticSlot.SecondLife, style);
+            Vector3 feet = spot + new Vector3(0f, -0.92f, 0f);
+            if (Cosmetics.IsDarkMage(CosmeticSlot.SecondLife, style))
+            {
+                // a spell book lies open on the ground and he climbs out of it, runes rising
+                var go = Root("Book", feet, 1.4f);
+                Color dl = Cosmetics.DarkLight;
+                NeonDraw.Fill(go.transform, "Cover", new Vector2(0f, 0.06f), new Vector2(1.4f, 0.12f), new Color(Cosmetics.DarkBlue.r, Cosmetics.DarkBlue.g, Cosmetics.DarkBlue.b, 0.95f), 23);
+                L(go, dl, 0.05f, false, new Vector3(-0.7f, 0.05f), new Vector3(0f, 0.15f), new Vector3(0.7f, 0.05f));
+                L(go, dl, 0.04f, false, new Vector3(-0.65f, 0.12f), new Vector3(0f, 0.25f), new Vector3(0.65f, 0.12f));
+                Particles.Burst(spot, dl, 24, 3f, 0.14f, 1f, Particles.Tex.Spark, -0.5f);
+                Particles.Burst(feet, new Color(0.35f, 0.4f, 1f, 0.8f), 12, 1.5f, 0.5f, 0.8f, Particles.Tex.Flame, -0.6f);
+                return;
+            }
+            if (Cosmetics.IsSpartan(CosmeticSlot.SecondLife, style))
+            {
+                // a shield on the ground, a gold beam out of it, and the warrior rises
+                var go = Root("Shield", feet, 1.3f);
+                var rim = NeonDraw.CirclePoints(Vector2.zero, 1f, 18);
+                for (int i = 0; i < rim.Length; i++) rim[i] = new Vector3(rim[i].x * 0.6f, 0.08f + rim[i].y * 0.12f, 0f);
+                NeonDraw.Line(go.transform, "Disc", NeonDraw.Hdr(Cosmetics.SpartaRed, 1.8f), 0.18f, true, rim, 23);
+                NeonDraw.Line(go.transform, "Rim", NeonDraw.Hdr(Cosmetics.SpartaGold, 2.4f), 0.06f, true, rim, 24);
+                L(go, Cosmetics.HotGold, 0.5f, false, new Vector3(0f, 0.1f), new Vector3(0f, 6f));
+                Particles.GoldShards(spot);
+                return;
+            }
+            switch (style)
+            {
+                case 1: Particles.Burst(feet, new Color(1f, 0.55f, 0.15f), 26, 5f, 0.5f, 0.8f, Particles.Tex.Flame, -1.5f); break;    // PHOENIX
+                case 2:   // ANGEL: a halo and wings
+                {
+                    var go = Root("Angel", spot, 1.2f);
+                    go.GetComponent<Fader>().rise = 0.5f;
+                    var halo = NeonDraw.CirclePoints(Vector2.zero, 1f, 16);
+                    for (int i = 0; i < halo.Length; i++) halo[i] = new Vector3(halo[i].x * 0.25f, 1.05f + halo[i].y * 0.06f, 0f);
+                    L(go, new Color(1f, 0.9f, 0.4f), 0.05f, true, halo);
+                    L(go, c, 0.05f, false, new Vector3(-0.15f, 0.4f), new Vector3(-0.7f, 0.8f), new Vector3(-0.85f, 0.3f), new Vector3(-0.15f, 0.2f));
+                    L(go, c, 0.05f, false, new Vector3(0.15f, 0.4f), new Vector3(0.7f, 0.8f), new Vector3(0.85f, 0.3f), new Vector3(0.15f, 0.2f));
+                    break;
+                }
+                case 3: Particles.Burst(spot, c, 18, 2.5f, 0.22f, 1f, Particles.Tex.Star, -0.6f); break;                                // HEARTS
+                case 4: Particles.Burst(spot, c, 30, 4f, 0.16f, 0.6f, Particles.Tex.Square); break;                                    // PIXELS
+                case 5:   // GRAVE: a tombstone behind the spot
+                {
+                    var go = Root("Grave", feet + new Vector3(-0.6f, 0f, 0f), 1.4f);
+                    L(go, c, 0.06f, false, new Vector3(-0.3f, 0f), new Vector3(-0.3f, 0.7f), new Vector3(0f, 0.9f), new Vector3(0.3f, 0.7f), new Vector3(0.3f, 0f));
+                    L(go, c, 0.05f, false, new Vector3(0f, 0.25f), new Vector3(0f, 0.65f));
+                    L(go, c, 0.05f, false, new Vector3(-0.12f, 0.52f), new Vector3(0.12f, 0.52f));
+                    Particles.Burst(feet, new Color(0.5f, 0.4f, 0.3f, 0.8f), 10, 1.5f, 0.4f, 0.6f, Particles.Tex.Smoke);
+                    break;
+                }
+                case 6:   // RESPAWN BEAM: a beam from the sky
+                {
+                    var go = Root("Beam", feet, 0.8f);
+                    L(go, c, 0.6f, false, new Vector3(0f, 0f), new Vector3(0f, 9f));
+                    break;
+                }
+                case 7: Particles.Burst(spot, c, 16, 3f, 0.6f, 0.5f, Particles.Tex.Smoke); break;                                       // CLONE (a puff as the copy pops in)
+                case 8:   // REWIND: VHS lines across
+                {
+                    var go = Root("Rewind", spot, 0.7f);
+                    for (int k = -1; k <= 1; k++) L(go, k == 0 ? Color.white : c, 0.05f, false, new Vector3(-2f, k * 0.35f), new Vector3(2f, k * 0.35f));
+                    break;
+                }
+                case 9:   // BALLOON: floats off upwards
+                {
+                    var go = Root("Balloon", spot + new Vector3(0f, 0.9f, 0f), 1.6f);
+                    go.GetComponent<Fader>().rise = 2f;
+                    L(go, c, 0.06f, true, NeonDraw.CirclePoints(new Vector2(0f, 0.6f), 0.3f, 16));
+                    L(go, Color.white, 0.025f, false, new Vector3(0f, 0.3f), new Vector3(0.05f, 0f), new Vector3(0f, -0.3f));
+                    break;
+                }
+            }
+        }
+    }
+
+    /// <summary>A short-lived effect: it can drop (`fall`), rise, grow or flap once, and shrinks away at the end of its life.</summary>
+    public class Fader : MonoBehaviour
+    {
+        public float life = 1f, fall, rise, grow = 1f;
+        public bool flap;
+        float age, vy;
+        Vector3 baseScale;
+
+        void Start() { baseScale = transform.localScale; }
+
+        void Update()
+        {
+            age += Time.deltaTime;
+            float u = Mathf.Clamp01(age / life);
+            vy -= fall * Time.deltaTime;
+            transform.position += new Vector3(0f, (vy + rise) * Time.deltaTime, 0f);
+            float s = Mathf.Lerp(1f, grow, u) * (u > 0.75f ? (1f - u) / 0.25f : 1f);
+            float flapY = flap ? Mathf.Cos(u * Mathf.PI) : 1f;   // the wings beat down once
+            transform.localScale = new Vector3(baseScale.x * s, baseScale.y * s * flapY, 1f);
+            if (u >= 1f) Destroy(gameObject);
+        }
+    }
 }

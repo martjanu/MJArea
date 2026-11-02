@@ -30,6 +30,7 @@ namespace MJArena.Dev
 
         public static void Begin()
         {
+            PlayerStats.Counting = false;   // test runs never go into the player's statistics
             Done = false; Report = "running...";
             var go = new GameObject("TestSuite");
             go.AddComponent<TestSuite>().StartCoroutine(go.GetComponent<TestSuite>().RunAll());

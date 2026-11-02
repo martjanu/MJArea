@@ -327,6 +327,8 @@ namespace MJArena
                 highJumpPlayed = true;
                 lastJumpPressedTime = -10f;
                 Sound(Sfx.Jump, 0.9f, 1.3f);
+                AirJumps++;
+                JumpLifeFx.DoubleJump(transform.position + new Vector3(0f, -0.92f * dir, 0f), Outfit != null ? Outfit.look[CosmeticSlot.DoubleJump] : 0);
             }
             else if (canCutJump && !jumpHeld && v.y * dir > 0f)
             {

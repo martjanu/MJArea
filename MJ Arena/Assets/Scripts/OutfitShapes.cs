@@ -531,8 +531,34 @@ namespace MJArena
                 Seg(s, Cosmetics.HotGold, 0.03f, 1, tip + axis * 0.06f, tip + axis * 0.2f);   // the glowing edge of the blade
                 return;
             }
+            if (Cosmetics.IsDarkMage(CosmeticSlot.Gloves, style))
+            {
+                // the back hand keeps its magic glow; the front arm presses the spell book to the chest
+                Glove(s, style, -1, p.elbowB, p.handB, animate);
+                SpellBook(s, p);
+                return;
+            }
             Glove(s, style, -1, p.elbowB, p.handB, animate);
             Glove(s, style, 1, p.elbowF, p.handF, animate);
+        }
+
+        /// <summary>DARK MAGE: a closed spell book held against the chest by the front hand.</summary>
+        static void SpellBook(StrokeList s, StickPose p)
+        {
+            Vector2 up = (p.neck - p.hip).sqrMagnitude > 1e-6f ? (p.neck - p.hip).normalized : Vector2.up;
+            Vector2 side = new Vector2(up.y, -up.x);   // forward
+            Vector2 c = Vector2.Lerp(p.handF, Vector2.Lerp(p.hip, p.neck, 0.7f), 0.35f) + side * 0.06f;
+            float hw = 0.12f, hh = 0.16f;
+            System.Func<float, float, Vector2> P = (x, y) => c + side * x + up * y;
+            s.Begin(Cosmetics.DarkBlue, 0.16f, 1, true);   // the dark cover, filled by a thick stroke
+            s.Add(P(-hw * 0.4f, -hh * 0.5f)); s.Add(P(hw * 0.4f, -hh * 0.5f)); s.Add(P(hw * 0.4f, hh * 0.5f)); s.Add(P(-hw * 0.4f, hh * 0.5f));
+            s.End();
+            s.Begin(Cosmetics.DarkLight, 0.035f, 2, true);
+            s.Add(P(-hw, -hh)); s.Add(P(hw, -hh)); s.Add(P(hw, hh)); s.Add(P(-hw, hh));
+            s.End();
+            s.Begin(Cosmetics.DarkLight, 0.03f, 2, true);   // a rune on the cover
+            s.Add(P(0f, hh * 0.55f)); s.Add(P(hw * 0.5f, 0f)); s.Add(P(0f, -hh * 0.55f)); s.Add(P(-hw * 0.5f, 0f));
+            s.End();
         }
 
         static void Glove(StrokeList s, int style, int layer, Vector2 elbow, Vector2 hand, bool animate)

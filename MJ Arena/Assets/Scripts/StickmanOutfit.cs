@@ -68,7 +68,11 @@ namespace MJArena
             if (useMine || (runner != null && runner.isLocalPlayer)) look = Cosmetics.Mine;
             bool show = visual != null && !visual.IsShattered && !visual.IsFrog;   // a frog wears nothing
 
-            if (visual != null) visual.HideLegs = OutfitShapes.HidesLegs(look);
+            if (visual != null)
+            {
+                visual.HideLegs = OutfitShapes.HidesLegs(look);
+                visual.HoldBook = Cosmetics.IsDarkMage(CosmeticSlot.Gloves, look[CosmeticSlot.Gloves]);
+            }
             strokes.Clear();
             if (show) OutfitShapes.Draw(strokes, look, visual.Pose, Time.time, true);
             DrawStrokes();

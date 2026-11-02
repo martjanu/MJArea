@@ -45,6 +45,7 @@ namespace MJArena.Dev
 
         public static void Begin(int bots, BotDifficulty diff, bool perfect, int runs, float timeScale, float capMeters)
         {
+            PlayerStats.Counting = false;   // test runs never go into the player's statistics
             Done = false; Report = "running..."; Distances.Clear(); RunBest.Clear();
             var go = new GameObject("BotSim");
             var s = go.AddComponent<BotSim>();

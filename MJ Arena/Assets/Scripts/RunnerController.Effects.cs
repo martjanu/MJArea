@@ -50,6 +50,20 @@ namespace MJArena
         float JoltFactor { get { return Mathf.Max(0.2f, 1f - BoxEffects.SplashSlowStep * jolts.Count); } }
         /// <summary>Fired when this runner is struck, slips or is jolted.</summary>
         public event System.Action<StunKind> Stunned;
+        /// <summary>A box's sound - a full unique set has its own SPEED BOOST and LOSER BOOST (when those files exist).</summary>
+        Sfx BoostSound(BoxEffect e)
+        {
+            var set = Outfit != null ? Cosmetics.FullSet(Outfit.look) : Cosmetics.SecretSet.None;
+            Sfx own = Sfx.FxBoost;
+            if (e == BoxEffect.SpeedBoost && set != Cosmetics.SecretSet.None) own = set == Cosmetics.SecretSet.DarkMage ? Sfx.DmSpeed : Sfx.SpSpeed;
+            else if (e == BoxEffect.LoserBoost && set != Cosmetics.SecretSet.None) own = set == Cosmetics.SecretSet.DarkMage ? Sfx.DmLoser : Sfx.SpLoser;
+            else return BoxEffects.SoundOf(e);
+            return AudioManager.Has(own) ? own : BoxEffects.SoundOf(e);
+        }
+
+        /// <summary>How many double jumps / second lives so far (sent to the other players, who play the effect when it changes).</summary>
+        public int AirJumps { get; private set; }
+        public int Revives { get; private set; }
         float loserFactor = 1f;
         bool loserActive;   // were 75% of the rivals ahead when the box was opened?
         /// <summary>LOSER BOOST: how much faster right now (percent).</summary>
@@ -171,7 +185,7 @@ namespace MJArena
                     }
                     break;
             }
-            if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e));
+            if (isLocalPlayer) AudioManager.Play(BoostSound(e));
             UpdateShieldVisual();
             if (BoxTaken != null) BoxTaken(e);
         }
@@ -350,6 +364,8 @@ namespace MJArena
             reviveGraceUntil = Time.time + 1f;
             Explosion.Spawn(spot, BoxEffects.ColorOf(BoxEffect.SecondLife), 2.4f, 0.6f);
             Sound(Sfx.FxRevive);
+            Revives++;
+            JumpLifeFx.SecondLife(spot, Outfit != null ? Outfit.look[CosmeticSlot.SecondLife] : 0);
             if (visual != null) visual.ResetVisual();
             if (Saved != null) Saved(BoxEffect.SecondLife);
             return true;
@@ -443,14 +459,28 @@ namespace MJArena
         /// they sway left and right) and rising, so together they read as a whirlwind.</summary>
         static ParticleSystem DarkWhirl(Transform parent, int layer)
         {
-            var ps = Particles.Create(parent, new Vector3(0f, -0.85f, 0f), Particles.Tex.Flame, 21, true);
+            var ps = DarkWhirlLayer(parent, layer, 21, 1f, Color.clear);
             ps.gameObject.name = "DarkWhirl";
+            // the outline: the same flames (same seed), a little bigger and light, just behind them
+            var rim = DarkWhirlLayer(ps.transform, layer, 20, 1.3f, new Color(0.85f, 0.95f, 1f, 0.75f));
+            rim.transform.localPosition = Vector3.zero;
+            rim.gameObject.name = "Outline";
+            return ps;
+        }
+
+        static ParticleSystem DarkWhirlLayer(Transform parent, int layer, int order, float scale, Color tint)
+        {
+            var ps = Particles.Create(parent, new Vector3(0f, -0.85f, 0f), Particles.Tex.Flame, order, true);
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ps.useAutoRandomSeed = false;
+            ps.randomSeed = (uint)(1234 + layer * 77);
             var main = ps.main;
             main.simulationSpace = ParticleSystemSimulationSpace.Local;   // the whirl runs with the runner
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1f);
             main.startSpeed = 0f;
-            main.startSize = new ParticleSystem.MinMaxCurve(0.38f, 0.62f);
-            main.startColor = new ParticleSystem.MinMaxGradient(Cosmetics.DarkLight, new Color(0.65f, 0.55f, 1f));   // bright enough to read on the dark track
+            main.startSize = new ParticleSystem.MinMaxCurve(0.38f * scale, 0.62f * scale);
+            main.startColor = tint.a > 0f ? new ParticleSystem.MinMaxGradient(tint)
+                : new ParticleSystem.MinMaxGradient(Cosmetics.DarkLight, new Color(0.65f, 0.55f, 1f));   // bright enough to read on the dark track
             var em = ps.emission;
             em.rateOverTime = (40f + 15f * layer) * Particles.Density;
             var shape = ps.shape;

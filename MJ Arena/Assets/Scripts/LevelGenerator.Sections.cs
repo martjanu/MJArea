@@ -258,8 +258,13 @@ namespace MJArena
             float total = lead + toDoor + doorW + v * 0.5f + 3f;
             Ground(total);
             float bx = cursorX + lead, dx = bx + toDoor;
-            var door = MakeBox("Door", dx, dx + doorW, top + 7f, top, doorButtonColor, padGlow);
-            MakeButton(bx, top, bw, ButtonSwitch.Kind.OpenDoor, door.transform, door.GetComponent<Collider2D>(), doorButtonColor, dx);
+            // the door and its button in your DOORS style (only its look: the collider and the lift are the same)
+            int doorStyle = Cosmetics.Mine[CosmeticSlot.Doors];
+            Color doorColor, buttonColor;
+            TrackSkins.DoorColors(doorStyle, doorButtonColor, out doorColor, out buttonColor);
+            var door = MakeBox("Door", dx, dx + doorW, top + 7f, top, doorColor, padGlow);
+            TrackSkins.DrawDoor(door.transform, doorW, 7f, doorStyle);
+            MakeButton(bx, top, bw, ButtonSwitch.Kind.OpenDoor, door.transform, door.GetComponent<Collider2D>(), buttonColor, dx);
             HintAvoid(bx - 2f, dx);                    // step on the button
             cursorX += total;
         }

@@ -119,7 +119,7 @@ namespace MJArena.UI
             ss.shapeType = ParticleSystemShapeType.Box;
             ss.scale = new Vector3(w * 1.1f, h * 0.9f, 0.01f);
             smoke.Play();
-            AudioManager.Play(Sfx.DmGoFlames, 0.8f);
+            AudioManager.Play(Sfx.DmGoFlames, 0.35f);   // a quiet crackle under the countdown
         }
 
         /// <summary>GO for DARK MAGE: the runner's mage blows the flames away - they stream off the right edge and go out.</summary>
@@ -136,7 +136,7 @@ namespace MJArena.UI
                 var vel = ps.velocityOverLifetime;
                 vel.enabled = true;
                 vel.space = ParticleSystemSimulationSpace.Local;
-                vel.x = new ParticleSystem.MinMaxCurve(40f, gust);
+                vel.x = new ParticleSystem.MinMaxCurve(28f, gust);
                 vel.y = new ParticleSystem.MinMaxCurve(0.5f, new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 1f)));
                 vel.z = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(1f, 0f)));
                 var pm = ps.main;
@@ -155,7 +155,7 @@ namespace MJArena.UI
                 var vis = r.GetComponentInChildren<StickmanVisual>();
                 if (vis != null) vis.Blow(0.7f);   // the mage leans in and pushes the flames away
                 // the gust leaving his hands: a cone of streaks rushing right
-                var g = Particles.Burst(r.transform.position + new Vector3(0.7f, 0.35f, 0f), Cosmetics.DarkLight, 40, 22f, 0.16f, 0.6f, Particles.Tex.Spark);
+                var g = Particles.Burst(r.transform.position + new Vector3(0.7f, 0.35f, 0f), Cosmetics.DarkLight, 26, 13f, 0.13f, 0.7f, Particles.Tex.Spark);
                 var gs = g.shape;
                 gs.shapeType = ParticleSystemShapeType.Cone;
                 gs.angle = 18f;
@@ -165,7 +165,7 @@ namespace MJArena.UI
                 gr.renderMode = ParticleSystemRenderMode.Stretch;
                 gr.velocityScale = 0.05f;
             }
-            AudioManager.Play(Sfx.DmGoBlow, 0.9f);
+            AudioManager.Play(Sfx.DmGoBlow, 0.45f);   // a soft wind, not a blast
         }
 
         /// <summary>SPARTAN GO: the shield behind a countdown number, dropping in when the number changes.</summary>
