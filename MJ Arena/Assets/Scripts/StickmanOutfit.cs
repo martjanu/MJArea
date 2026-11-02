@@ -66,7 +66,7 @@ namespace MJArena
         void LateUpdate()
         {
             if (useMine || (runner != null && runner.isLocalPlayer)) look = Cosmetics.Mine;
-            bool show = visual != null && !visual.IsShattered && !visual.IsFrog;   // a frog wears nothing
+            bool show = visual != null && !visual.IsShattered && !visual.IsFrog && !visual.Hidden;   // a frog wears nothing
 
             if (visual != null)
             {

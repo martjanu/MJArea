@@ -62,6 +62,12 @@ namespace MJArena
         /// <summary>Times you slipped on someone's soap.</summary>
         public int soapSlips;
 
+        // ---- XP and level (XP_PLAN.md; awarded in MultiplayerGame.Xp.cs, maths in PlayerLevel.cs) ----
+        /// <summary>All the XP you have earned, in quarters (XP comes in steps of 0.25: a bot is worth a quarter).</summary>
+        public int xpQuarters;
+        /// <summary>Local calendar day ("yyyy-MM-dd") of your last won match: the first win of a day counts double.</summary>
+        public string dailyWinDay = "";
+
         // ---------- the saved copy ----------
 
         static PlayerStats mine;
@@ -99,6 +105,15 @@ namespace MJArena
             mine.version = CurrentVersion;
             PlayerPrefs.SetString(Key, mine.ToJson());
             PlayerPrefs.Save();
+        }
+
+        /// <summary>Takes over a whole save (an account's, from CloudSync) and writes it.</summary>
+        public static void Replace(PlayerStats s)
+        {
+            if (s == null) return;
+            mine = s;
+            dirty = true;
+            Save();
         }
 
         /// <summary>Wipes everything (tests / a future reset button).</summary>

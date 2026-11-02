@@ -9,7 +9,8 @@ namespace MJArena.Net
     // Online match: bots in the room, host duties, starting runs, the last-one-standing chase.
     public partial class MultiplayerGame
     {
-        const float BotStartGap = 0.22f, BotStartSpread = 0.04f;   // seconds: bots set off just after the humans
+        /// <summary>Metres between places in the start line of a full-track run.</summary>
+        public const float StartLineGap = 1f;
 
         /// <summary>Host: fill the empty slots of the room with bots (Normal difficulty).</summary>
         public void AddBots()
@@ -86,13 +87,47 @@ namespace MJArena.Net
         void PrepareRun(int runId, int seed, LevelGenerator.TrackKind kind, bool spectator, NetPlayer me)
         {
             localRunId = runId;
-            runner.ResetAt(SpawnPoint);
+            var ms = MatchState.Instance;
+            runner.ResetAt(ms != null ? StartSpot(ms, net.LocalPlayer) : SpawnPoint, SpawnPoint.x);
             level.ClearInterestRange();
             level.ResetTrack(seed, kind);
             runner.SetHidden(spectator);
             me.ResetForRun(runId, spectator);
             cameraFollow.target = runner.transform;
             cameraFollow.Snap();
+        }
+
+        /// <summary>
+        /// Where a player stands at the start - the same answer on every machine. A sprint: everyone on the same
+        /// spot. The full track: a line, 1 m apart, the most points at the back and the fewest at the front;
+        /// equal points (and the first run) in a random order that comes from the run's seed.
+        /// </summary>
+        Vector3 StartSpot(MatchState ms, PlayerRef who)
+        {
+            if (ms.RunKind == LevelGenerator.TrackKind.Sprint) return SpawnPoint;
+            var line = new List<PlayerRef>();
+            foreach (var kv in ms.Totals) if (ms.IsPresent(kv.Key)) line.Add(kv.Key);
+            int seed = ms.Seed;
+            line.Sort((a, b) =>
+            {
+                int ta, tb;
+                ms.Totals.TryGet(a, out ta); ms.Totals.TryGet(b, out tb);
+                if (ta != tb) return tb.CompareTo(ta);   // more points first = further back
+                return TieKey(seed, a.PlayerId).CompareTo(TieKey(seed, b.PlayerId));
+            });
+            int place = line.IndexOf(who);
+            return place < 0 ? SpawnPoint : SpawnPoint + new Vector3(place * StartLineGap, 0f, 0f);
+        }
+
+        /// <summary>A shuffle key for equal points: random-looking, but the same on every machine for this run.</summary>
+        public static uint TieKey(int seed, int id)
+        {
+            unchecked
+            {
+                uint h = (uint)seed * 2654435761u ^ (uint)id * 2246822519u;
+                h ^= h >> 15; h *= 2654435761u; h ^= h >> 13;
+                return h;
+            }
         }
 
         void OnLocalDied(string reason)

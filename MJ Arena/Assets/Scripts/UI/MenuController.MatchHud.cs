@@ -73,6 +73,7 @@ namespace MJArena.UI
             // what the run did for your statistics ("+1 WIN", "NEW BEST DISTANCE!"), top-right corner
             resultsNote = NeonUI.Label(resultsCard, "", NeonUI.BodyBold, 12, NeonUI.Yellow, TextAnchor.UpperRight,
                 NeonUI.TopRight, NeonUI.TopRight, new Vector2(-14, -10), new Vector2(150, 36));
+            BuildResultsXp(resultsCard);
             resultsList = NeonUI.Node("RowsList", resultsCard);
             NeonUI.Stretch(resultsList, 0, 8, 62, 44);
             resultsContent = NeonUI.VerticalScroll(resultsList, 0f);
@@ -227,6 +228,7 @@ namespace MJArena.UI
         {
             // outside the change check below: a new best can arrive a frame after the card opened
             NeonUI.SetText(resultsNote, matchOver ? "" : PlayerStats.LastRunNote.Replace("   ", "\n"));
+            UpdateResultsXp();
             int key = (matchOver ? 1 : 0) + (finalRun ? 2 : 0) + run * 4;
             key = key * 31 + (winner != null ? winner.GetHashCode() : 0);
             foreach (var st in standings)
@@ -306,7 +308,7 @@ namespace MJArena.UI
                     if (!p.Dead && NeonUI.PlaceAbove(tag, cam, p.Runner.transform.position, p.Runner.GravityDir))
                     {
                         visible = true;
-                        NeonUI.SetText(tag, p.Name);
+                        NeonUI.SetText(tag, p.IsBot ? p.Name : PlayerLevel.WithLevel(p.Name, PlayerLevel.Mine));   // bots show no level
                         NeonUI.SetColor(tag, p.IsBot ? NeonUI.Alpha(p.Color, 0.5f) : NeonUI.Cyan);   // yours stands out
                         if (!p.IsBot && tag.transform.GetSiblingIndex() != tag.transform.parent.childCount - 1)
                             tag.transform.SetAsLastSibling();                                          // and is drawn on top
@@ -384,7 +386,7 @@ namespace MJArena.UI
                         if (NeonUI.PlaceAbove(tag, cam, world, dir))
                         {
                             visible = true;
-                            NeonUI.SetText(tag, game.DisplayName(np.Owner));
+                            NeonUI.SetText(tag, PlayerLevel.WithLevel(game.DisplayName(np.Owner), np.Level));
                             NeonUI.SetColor(tag, isMe ? NeonUI.Cyan : np.PlayerColor);
                         }
                     }

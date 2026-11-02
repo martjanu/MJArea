@@ -35,6 +35,7 @@ namespace MJArena.UI
             StatRow(records, 3, "Finish lines", p => p.finishes.ToString());
             StatRow(records, 4, "Crashes", p => p.crashes.ToString());
             StatRow(records, 5, "Play time", p => PlayerStats.FormatPlayTime(p.playSeconds));
+            StatRow(records, 6, "Level  (total XP)", p => PlayerLevel.LevelOf(p.xpQuarters) + "  (" + PlayerLevel.Format(p.xpQuarters / 4f) + ")", NeonUI.Lime);
 
             var boxes = StatCard(s, "BOXES", NeonUI.Magenta, StatCardW + 10f);
             StatRow(boxes, 0, "Boxes opened", p => p.boxesOpened.ToString());

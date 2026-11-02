@@ -46,6 +46,12 @@ namespace MJArena.UI
             var ms = game.Status == MultiplayerGame.State.InRoom ? MatchState.Instance : null;
             var bm = game.Status == MultiplayerGame.State.BotMatch ? game.Bots : null;
             bool inGame = practice || (ms != null && ms.Phase != MatchPhase.Waiting) || bm != null;
+            // your runner stands on the track behind the menus: show it only once a game is on
+            if (game.runner != null)
+            {
+                var vis = game.runner.GetComponentInChildren<StickmanVisual>();
+                if (vis != null) vis.Hidden = !inGame;
+            }
             var set = RoomMusicSet(ms);
             AudioManager.RoomSet = HostSet(ms);   // only a host's set is shared; your own set's sounds come from your look
             var r = game.runner;

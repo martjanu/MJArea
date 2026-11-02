@@ -12,7 +12,7 @@
 - **Match win:** +10 XP (online; bot match +5).
 - **First won match of the day:** that match's XP ×2 (local calendar day).
 - **Leaving mid-match:** you keep the XP of the runs already finished; no match-win or daily bonus.
-- Assumption to confirm with the developer: a bot match uses the same formula with no extra ×0.5 (its bots already
+- Confirmed by the developer (2026-11-02): a bot match uses the same formula with no extra ×0.5 (its bots already
   count only 0.25 each, so a 1 + 7-bot win gives 2.75 XP).
 - XP has quarters: store it ×4 as an int (or a float) so nothing is lost; show it with at most one decimal.
 

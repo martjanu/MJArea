@@ -155,6 +155,14 @@ namespace MJArena
         }
 
         /// <summary>Puts the runner back at the start, alive and standing (used between runs).</summary>
+        /// <summary>Back at the start, standing at `position`, with its distance measured from `trackStartX`
+        /// (a place in the start line further ahead counts as metres already run).</summary>
+        public void ResetAt(Vector3 position, float trackStartX)
+        {
+            ResetAt(position);
+            startX = trackStartX;
+        }
+
         public void ResetAt(Vector3 position)
         {
             IsDead = false;

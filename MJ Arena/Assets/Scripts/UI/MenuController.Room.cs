@@ -169,7 +169,8 @@ namespace MJArena.UI
                 bool isHost = ms != null && np.Owner == ms.Host;
                 slot.player = np.Owner;
                 NeonUI.SetText(slot.name, isMe ? game.DisplayName(np.Owner) + " (you)" : game.DisplayName(np.Owner));
-                NeonUI.SetText(slot.status, isHost ? "HOST" : (np.IsBot ? "BOT" : (np.Ready ? "READY" : "NOT READY")));
+                string state = isHost ? "HOST" : (np.IsBot ? "BOT" : (np.Ready ? "READY" : "NOT READY"));
+                NeonUI.SetText(slot.status, np.Level > 0 ? "LV " + np.Level + "  ·  " + state : state);   // bots have no level
                 NeonUI.SetColor(slot.status, isHost ? NeonUI.Yellow : (np.IsBot ? NeonUI.Magenta : (np.Ready ? NeonUI.Cyan : NeonUI.Muted)));
                 slot.avatar.Set(isMe ? NeonUI.Cyan : np.PlayerColor, isMe ? Cosmetics.Mine : np.Look);
                 slot.avatar.Ready = np.Ready && !isHost;   // dances once ready

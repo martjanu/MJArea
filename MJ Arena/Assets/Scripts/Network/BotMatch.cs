@@ -34,7 +34,7 @@ namespace MJArena.Net
         /// <summary>The runner the camera follows while you spectate (the leader), or null.</summary>
         public Participant Watched { get; private set; }
         public bool FastForward { get { return Time.timeScale > 1.01f && Spectating && !SimRunUntilAllDead; } }
-        const float StartGap = 0.22f, StartSpread = 0.04f;   // seconds: bots set off just after you
+
         /// <summary>Tests only: a run lasts until every runner crashed (to measure how far bots get).</summary>
         public static bool SimRunUntilAllDead;
         public const string BotsKey = "MJArena.BotCount", RunsKey = "MJArena.BotRuns", DiffKey = "MJArena.BotDifficulty", SprintKey = "MJArena.BotSprint";
@@ -153,14 +153,18 @@ namespace MJArena.Net
         {
             RunNumber++;
             int seed = Random.Range(1, int.MaxValue);
-            bool together = RunKind == LevelGenerator.TrackKind.Sprint;   // a straight race: everyone off at the same moment
+            // the start line: a sprint all on one spot; the full track 1 m apart, the most points at the back,
+            // equal points in a random order (as online, `MultiplayerGame.StartSpot`)
+            bool sprint = RunKind == LevelGenerator.TrackKind.Sprint;
+            var line = new List<Participant>(Players);
+            line.Sort((a, b) => a.Total != b.Total ? b.Total.CompareTo(a.Total)
+                : MultiplayerGame.TieKey(seed, Players.IndexOf(a)).CompareTo(MultiplayerGame.TieKey(seed, Players.IndexOf(b))));
             for (int i = 0; i < Players.Count; i++)
             {
                 var p = Players[i];
-                p.Runner.ResetAt(game.SpawnPoint);
-                // You get a head start and the bots set off one after another, so your own runner is
-                // never buried in the pack. Distance is measured from each runner's own start.
-                p.StartDelay = p.IsBot && !together ? StartGap + (i - 1) * StartSpread : 0f;
+                float ahead = sprint ? 0f : line.IndexOf(p) * MultiplayerGame.StartLineGap;
+                p.Runner.ResetAt(game.SpawnPoint + new Vector3(ahead, 0f, 0f), game.SpawnPoint.x);
+                p.StartDelay = 0f;   // everyone sets off together
                 p.Started = false;
                 p.Runner.SetHidden(false);
                 p.Dead = false;

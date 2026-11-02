@@ -65,7 +65,8 @@ namespace MJArena
         public int AirJumps { get; private set; }
         public int Revives { get; private set; }
         float loserFactor = 1f;
-        bool loserActive;   // were 75% of the rivals ahead when the box was opened?
+        bool loserActive;   // did the runner qualify when the box was opened?
+        float loserStep;    // +200% / rivals at opening, kept for the whole boost
         /// <summary>LOSER BOOST: how much faster right now (percent).</summary>
         public int LoserBonusPercent { get { return Mathf.RoundToInt((loserFactor - 1f) * 100f); } }
 
@@ -111,15 +112,27 @@ namespace MJArena
             return 1f;
         }
 
-        /// <summary>LOSER BOOST: +20% for every runner ahead of you, counted all the time, so each one you pass
-        /// takes 20% off (down to +0% once you lead). It only switches on for real losers: at least 75% of the
-        /// rivals still in the race must be ahead when the box is opened - after that it lasts the full time.</summary>
+        /// <summary>LOSER BOOST: one step (+200% / the rivals at opening) for every runner ahead, counted all the time,
+        /// so each one you pass takes a step off (down to +0% once you lead); the last place gets exactly +200%.
+        /// It only switches on for real losers (`BoxEffects.LoserQualifies`) - after that it lasts the full time.</summary>
         void UpdateLoserFactor(bool opening = false)
         {
             int rivals = 0;
             int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals) : 0;
-            if (opening) loserActive = rivals > 0 && ahead >= BoxEffects.LoserShare * rivals - 0.001f;
-            loserFactor = loserActive ? 1f + BoxEffects.LoserStep * ahead : 1f;
+            if (opening)
+            {
+                loserActive = BoxEffects.LoserQualifies(ahead, rivals);
+                loserStep = rivals > 0 ? BoxEffects.LoserMax / rivals : 0f;
+            }
+            loserFactor = loserActive ? 1f + loserStep * ahead : 1f;
+        }
+
+        /// <summary>Far enough behind for LOSER BOOST right now (`BoxEffects.LoserQualifies`).</summary>
+        bool FarBehind()
+        {
+            int rivals = 0;
+            int ahead = RunnersAheadOf != null ? RunnersAheadOf(this, out rivals) : 0;
+            return BoxEffects.LoserQualifies(ahead, rivals);
         }
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
@@ -149,6 +162,9 @@ namespace MJArena
                 if (BoxTaken != null) BoxTaken(e);
                 return;
             }
+            // SPEED BOOST and LOSER BOOST are one box: on the straight, a runner far behind (75% of the rivals ahead,
+            // or the last place with 4 runners or fewer) gets the LOSER BOOST instead
+            if (e == BoxEffect.SpeedBoost && Sprint && FarBehind()) e = BoxEffect.LoserBoost;
             Effect = BoxEffect.None;
             effectUntil = 0f;
             effectTotal = BoxEffects.Seconds(e, Sprint);
@@ -161,7 +177,7 @@ namespace MJArena
                 case BoxEffect.SpeedBoost: Effect = e; effectUntil = Time.time + effectTotal; break;
                 case BoxEffect.Freeze: Effect = e; effectUntil = Time.time + effectTotal; break;   // starts counting when you land
                 case BoxEffect.LoserBoost:
-                    // only if 75% of the rivals are ahead right now; then +20% per runner ahead (no cap), recounted while it lasts
+                    // (only reached by a SPEED BOOST of a runner far behind) a step per runner ahead, recounted while it lasts
                     UpdateLoserFactor(true);
                     Effect = e; effectUntil = Time.time + BoxEffects.LoserSeconds;
                     break;

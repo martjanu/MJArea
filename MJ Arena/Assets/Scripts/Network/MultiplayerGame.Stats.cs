@@ -82,6 +82,7 @@ namespace MJArena.Net
                 statsBoxes = runner.BoxesTaken;
                 statsCrashed = false;
                 PlayerStats.LastRunNote = "";
+                XpAward.Clear();
             }
             if (statsRunOn)
             {
@@ -136,8 +137,16 @@ namespace MJArena.Net
                 var phase = Bots.CurrentPhase;
                 if (phase != statsBotPhase)
                 {
-                    if (phase == BotMatch.Phase.RunResults && Bots.Players.Count >= 2) CountPlace(Bots.Me.RunPlace, Bots.Me.RunPoints);
-                    if (phase == BotMatch.Phase.MatchOver) CountMatch(false, Bots.Winner == Bots.Me);
+                    if (phase == BotMatch.Phase.RunResults && Bots.Players.Count >= 2)
+                    {
+                        CountPlace(Bots.Me.RunPlace, Bots.Me.RunPoints);
+                        BotRunXp(Bots);
+                    }
+                    if (phase == BotMatch.Phase.MatchOver)
+                    {
+                        CountMatch(false, Bots.Winner == Bots.Me);
+                        MatchXp(false, Bots.Winner == Bots.Me);
+                    }
                     statsBotPhase = phase;
                 }
                 return;
@@ -151,8 +160,15 @@ namespace MJArena.Net
             {
                 int place, points;
                 if (p == MatchPhase.RunResults && ms.RunPlaces.Count >= 2 && ms.RunPlaces.TryGet(net.LocalPlayer, out place) && place > 0)
+                {
                     CountPlace(place, ms.RunPoints.TryGet(net.LocalPlayer, out points) ? points : 0);
-                if (p == MatchPhase.MatchOver && ms.IsParticipant(net.LocalPlayer)) CountMatch(true, ms.Winner == net.LocalPlayer);
+                    OnlineRunXp(ms, points);
+                }
+                if (p == MatchPhase.MatchOver && ms.IsParticipant(net.LocalPlayer))
+                {
+                    CountMatch(true, ms.Winner == net.LocalPlayer);
+                    MatchXp(true, ms.Winner == net.LocalPlayer);
+                }
                 statsNetPhase = p;
             }
         }

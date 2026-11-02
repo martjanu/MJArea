@@ -90,7 +90,7 @@ namespace MJArena.UI
             var cam = Camera.main;
             bool tagOn = !crashed && cam != null && runner != null && !runner.IsDead
                          && NeonUI.PlaceAbove(practiceNameTag, cam, runner.transform.position, runner.GravityDir);
-            if (tagOn) NeonUI.SetText(practiceNameTag, MultiplayerGame.LocalNick);
+            if (tagOn) NeonUI.SetText(practiceNameTag, PlayerLevel.WithLevel(MultiplayerGame.LocalNick, PlayerLevel.Mine));
             NeonUI.SetShown(practiceNameTag, tagOn);
 
             NeonUI.SetShown(crashCard, crashed);

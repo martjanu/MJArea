@@ -56,6 +56,8 @@ namespace MJArena.Net
         /// <summary>Counters of double jumps and second lives: a change makes the ghost play that effect in their style.</summary>
         [Networked] public byte AirJumpId { get; set; }
         [Networked] public byte ReviveId { get; set; }
+        /// <summary>The player's level (XP_PLAN.md) for room cards and name tags; 0 for bots (they show none).</summary>
+        [Networked] public int Level { get; set; }
         byte seenAirJump, seenRevive;
         bool seenInit;
         public Look Look { get { return new Look(LookCode, LookCode2); } }
@@ -192,6 +194,7 @@ namespace MJArena.Net
                 Nick = MultiplayerGame.LocalNick;
                 LookCode = Cosmetics.Mine.code;
                 LookCode2 = Cosmetics.Mine.code2;
+                Level = PlayerLevel.Mine;
                 // your own runner (FindFirstObjectByType could return a bot's clone of it)
                 localRunner = MultiplayerGame.Instance != null ? MultiplayerGame.Instance.runner : FindFirstObjectByType<RunnerController>();
                 if (ghost != null) ghost.gameObject.SetActive(false);
@@ -251,12 +254,12 @@ namespace MJArena.Net
         }
 
         /// <summary>Host: a new run - put the bot at the start of the (already rebuilt) track.</summary>
-        public void PrepareBotRun(int runId, Vector3 spawn, float startDelay)
+        public void PrepareBotRun(int runId, Vector3 spawn, float trackStartX, float startDelay)
         {
             if (!HasStateAuthority || !IsBot) return;
             if (localRunner == null) MakeBotRunner();
             if (localRunner == null) return;
-            localRunner.ResetAt(spawn);
+            localRunner.ResetAt(spawn, trackStartX);
             localRunner.SetHidden(false);
             if (botBrain != null) botBrain.ResetForRun();
             ResetForRun(runId, false);
@@ -309,6 +312,7 @@ namespace MJArena.Net
             if (!HasStateAuthority) return;
             if (!IsBot && LookCode != Cosmetics.Mine.code) LookCode = Cosmetics.Mine.code;
             if (!IsBot && LookCode2 != Cosmetics.Mine.code2) LookCode2 = Cosmetics.Mine.code2;
+            if (!IsBot && Level != PlayerLevel.Mine) Level = PlayerLevel.Mine;   // levels up mid-match
             if (IsBot && localRunner == null) MakeBotRunner();   // host changed: the new host takes the bot over
             if (localRunner == null) return;
             if (IsBot)
@@ -363,11 +367,9 @@ namespace MJArena.Net
             if (trail.Count > 0 && Mathf.Abs(real.x - trail[trail.Count - 1].pos.x) > 6f) trail.Clear();   // new run / sent back: no sliding across
             if (trail.Count == 0 || real.x > trail[trail.Count - 1].pos.x + 0.01f || Mathf.Abs(real.y - trail[trail.Count - 1].pos.y) > 0.01f)
                 trail.Add(new Sample { t = now, pos = real, grounded = Grounded, flipped = Flipped });
-            // Drawn a few metres behind their path - except when they stop (crashed, frozen in ice, finished)
-            // or you watch them: then the ghost runs the remaining way to where they really are. Before,
-            // a stopped ghost stayed 3 m back on the path - often in mid-jump, hanging in the air.
-            bool stopped = Dead || Finished || (Running && Speed < 0.1f);
-            float wantBehind = stopped || watched ? 0f : TrailBase + TrailStep * TrailSlot();
+            // Drawn where they really are, so a lightning bolt or an ice block lands right on them
+            // (they used to be drawn a few metres behind their path).
+            float wantBehind = 0f;
             if (trailBehind < 0f) trailBehind = wantBehind;
             float catchUp = Mathf.Max(Speed, 4f) * Time.deltaTime;   // shrinking: at running speed
             float fallBack = Mathf.Max(Speed, 2f) * 0.5f * Time.deltaTime;   // growing again: slower than they run, so it never goes backwards

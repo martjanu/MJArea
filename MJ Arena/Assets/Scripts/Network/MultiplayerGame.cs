@@ -196,16 +196,11 @@ namespace MJArena.Net
             if ((phase == MatchPhase.Countdown || phase == MatchPhase.Running) && localRunId != ms.RunNumber)
             {
                 PrepareRun(ms.RunNumber, ms.Seed, ms.RunKind, !participant, me);
-                // host: the bots line up at the start too (on the full track they set off a moment after
-                // the humans; a sprint is a straight race, so everyone goes at the same moment)
+                // host: the bots take their places in the start line too and set off with everyone
                 if (ms.HasStateAuthority)
-                {
-                    bool together = ms.RunKind == LevelGenerator.TrackKind.Sprint;
-                    int k = 0;
                     foreach (var np in NetPlayer.All)
                         if (np != null && np.IsBot && np.HasStateAuthority && ms.IsParticipant(np.Owner))
-                            np.PrepareBotRun(ms.RunNumber, SpawnPoint, together ? 0f : BotStartGap + (k++) * BotStartSpread);
-                }
+                            np.PrepareBotRun(ms.RunNumber, StartSpot(ms, np.Owner), SpawnPoint.x, 0f);
             }
             if (ms.HasStateAuthority && (phase == MatchPhase.Running || (phase == MatchPhase.Countdown && ms.Timer.Expired(net))))
                 foreach (var np in NetPlayer.All) if (np != null && np.IsBot && np.HasStateAuthority) np.BotGo();

@@ -144,9 +144,21 @@ namespace MJArena
         readonly Vector3[] sparkPts = new Vector3[9];
         static readonly Color SparkColor = new Color(1f, 0.95f, 0.45f);
 
+        /// <summary>Not drawn at all (your runner waiting behind the menus before a game starts).</summary>
+        public bool Hidden { get; set; }
+        bool hiddenNow;
+
         void LateUpdate()
         {
             if (shattered) return;
+            if (Hidden != hiddenNow)
+            {
+                hiddenNow = Hidden;
+                foreach (var lr in new[] { head, torso, armL, armR }) lr.enabled = !Hidden;
+                legL.enabled = legR.enabled = !Hidden && !HideLegs;
+                if (sparks != null) sparks.enabled = false;
+            }
+            if (Hidden) return;
             if (torso.enabled && legL.enabled == HideLegs) { legL.enabled = !HideLegs; legR.enabled = !HideLegs; }
             UpdatePose(Time.deltaTime);
         }

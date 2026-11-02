@@ -2,10 +2,10 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 1 Sync, 2 XP, 3 Skin unlock, 4 Skin rarity, 6 Public server.
-**Done:** 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage (to test in Unity), 9 room animation, 10 style options; both bugs (host double sound, second life + orb).
+**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server.
+**Done:** 1 Sync, 2 XP, 11 Leaderboard, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage (to test in Unity), 9 room animation, 10 style options; both bugs (host double sound, second life + orb).
 
-## 1. Sync (optional account + cloud save) – itch.io only (decided 2026-11-02)
+## 1. Sync (optional account + cloud save) – itch.io only (decided 2026-11-02) - DONE 2026-11-02
 The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Google Play / Apple accounts.
 - **Play without an account (guest):** everything works; progress is saved only locally (PlayerPrefs / the browser)
   and can be lost (cleared browser data, another device). Say so once, gently (e.g. on the Settings screen).
@@ -20,12 +20,30 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
 - Setup outside the code: Unity Dashboard project (Authentication with username/password + Cloud Save), a short
   privacy policy (can live on the itch.io page).
 - Cost: Authentication free; Cloud Save free up to 1M writes + 1M reads + 5 GiB a month.
-- Not now: itch.io-account login (possible but much more work); Google/Apple sign-in only if the game ever goes to stores.
+- Not now: itch.io-account login (possible but much more work); Apple sign-in only if the game ever goes to stores.
+- Done: `CloudSync.cs` (UGS Authentication 3.8.1 + Cloud Save 3.4.2; one Cloud Save key "save" = `CloudSync.SaveData` JSON:
+  nickname, Look codes, Dark Mage / Spartan unlocks, practice bests, the whole `PlayerStats` incl. XP). PlayerPrefs stay the
+  working copy: a change is noticed within 3 s (stamped `MJArena.SaveTime`) and uploaded ~15 s later while logged in; a
+  cached session signs back in at start and the newer copy wins; a new account gets the device's progress; logging into an
+  account with less progress than the device asks "KEEP THIS DEVICE'S / LOAD ACCOUNT'S". Settings: ACCOUNT card (guest note /
+  LOGGED IN AS / LOG OUT) and the ACCOUNT screen (`UI/MenuController.Account.cs`: username + password, SIGN UP / LOG IN,
+  SIGN IN WITH GOOGLE). Google (added at the developer's request): `GoogleSignIn.cs` + `Plugins/WebGL/GoogleSignIn.jslib`,
+  one "Web application" OAuth client (`GoogleSignIn.ClientId`); Windows/editor via the browser + `http://localhost:53682/`,
+  WebGL via the Google Identity Services button over the game (JavaScript origins incl. https://html-classic.itch.zone).
+  Tested in the editor: sign up, cached re-login, auto upload, apply, Google sign-in. WebGL build with UGS succeeds; Google
+  in the itch.io build still to try there. Still open: a short privacy policy on the itch.io page; publish the Google app
+  (Audience) so not only test users can sign in.
 
-## 2. XP system
+## 2. XP system - DONE 2026-11-02
 - XP for runs (distance, place, wins), bot matches and online matches; levels with an XP bar.
 - Decide: how much XP per action, level curve, what a level-up gives (skins, see 3).
 - Show: results card (+XP), level on the main menu and the room's player cards.
+- Done as decided in `XP_PLAN.md`: XP only from online rooms and bot matches (W = humans + bots × 0.25, XP = W × your run
+  points / the winner's, match win +10 online / +5 bot match, first won match of the day ×2), levels with no cap.
+  Kept in `PlayerStats.xpQuarters` (quarters, part of the Stats blob); maths in `PlayerLevel.cs`, awards in
+  `Network/MultiplayerGame.Xp.cs`, screens in `UI/MenuController.Xp.cs` (results card "+X XP" + bar + LEVEL UP in its
+  bottom-left corner, main-menu LEVEL badge + bar), level on room cards and name tags (`NetPlayer.Level`, new networked
+  field - new builds), STATS shows level + total XP. Level-ups give nothing yet (skins: item 3).
 
 ## 3. Skin unlock
 - Today every style is free. Lock some behind levels / achievements (e.g. "win 10 online runs").
@@ -63,7 +81,7 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
 - **Obstacle styles:** themes for spikes, saws, platforms...
 - Decide: a player choice (Customize) or a track theme everyone sees the same.
 
-## 11. Leaderboard (levels of all accounts)
+## 11. Leaderboard (levels of all accounts) - DONE 2026-11-02
 Needs 1 (Sync / accounts) and 2 (XP) first. Plan: XP_PLAN.md for the XP itself.
 - Unity Gaming Services **Leaderboards** (works with the Authentication + Cloud Save from item 1): submit the
   player's total XP whenever it changes; the server ranks everyone.
@@ -72,6 +90,12 @@ Needs 1 (Sync / accounts) and 2 (XP) first. Plan: XP_PLAN.md for the XP itself.
   a reason to make an account); all-time total XP; no server-side anti-cheat at first (add Cloud Code validation,
   e.g. a cap on XP per match, if cheaters show up).
 - Check the Leaderboards free tier on Unity's pricing page before building.
+- Done: pricing page (2026-11-02): Leaderboards "Free for a limited time". `Leaderboard.cs` (com.unity.services.leaderboards
+  2.3.4, board `total_xp` created in the Dashboard: highest to lowest, keep best, no buckets/tiers/reset): logged-in players
+  with XP > 0 send their total XP (+ nickname as metadata) after each cloud sync / login; guests can look (signed in
+  anonymously, never listed). TOP 100 button on the main menu → `UI/MenuController.Leaderboard.cs` (place, player, level,
+  total XP, top 3 yellow, you cyan; "YOU #1 of 1 · LV 1 · 0.8 XP" under the list, guests get a LOG IN button). Tested in
+  the editor with the developer's Google account.
 
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).

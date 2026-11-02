@@ -25,7 +25,7 @@ namespace MJArena
         public static readonly BoxEffect[] Sprint =
         {
             BoxEffect.Shield, BoxEffect.Teleport, BoxEffect.SpeedBoost, BoxEffect.Freeze,
-            BoxEffect.Lightning, BoxEffect.LoserBoost, BoxEffect.Soap
+            BoxEffect.Lightning, BoxEffect.Soap   // no LOSER BOOST box: a SPEED BOOST turns into it for a runner far behind
         };
 
         /// <summary>Every effect lasts this long (or until it's used up / the next box).</summary>
@@ -46,9 +46,20 @@ namespace MJArena
         /// or more the last one is always safe, but a lone rival can still be struck.</summary>
         public static int LightningPool(int running) { return Mathf.Min(running, Mathf.Max(1, Mathf.FloorToInt(running * LightningShare + 0.001f))); }
         public const float StunSeconds = 1f, SplashMeters = 4f, SplashSlowStep = 0.2f;
-        /// <summary>LOSER BOOST: switches on only if at least LoserShare of the rivals still in the race are ahead
-        /// when you open it; then +LoserStep speed for every runner ahead (recounted), for LoserSeconds.</summary>
-        public const float LoserStep = 0.2f, LoserShare = 0.75f, LoserSeconds = 20f;
+        /// <summary>LOSER BOOST: with 5+ runners it switches on if at least LoserShare of the rivals still in the race
+        /// are ahead when you open it (4 or fewer: only for the last place); then +LoserMax / rivals for every runner
+        /// ahead (the step fixed at opening, the count live), for LoserSeconds - the last place always gets +200%.</summary>
+        public const float LoserMax = 2f, LoserShare = 0.75f, LoserSeconds = 20f;
+        /// <summary>Below this many rivals (4 runners or fewer) LOSER BOOST is for the last place only.</summary>
+        public const int LoserMinRivals = 4;
+
+        /// <summary>Does a runner with `ahead` of `rivals` in front qualify for LOSER BOOST?</summary>
+        public static bool LoserQualifies(int ahead, int rivals)
+        {
+            if (rivals <= 0) return false;
+            if (rivals < LoserMinRivals) return ahead >= rivals;
+            return ahead >= LoserShare * rivals - 0.001f;
+        }
         /// <summary>PINK SOAP: thrown somewhere this far ahead of the runner who opened the box.</summary>
         public const float SoapMinAhead = 40f, SoapMaxAhead = 80f;
 
@@ -111,7 +122,7 @@ namespace MJArena
                 case BoxEffect.SpeedBoost: return sprint ? "60% faster for 15 seconds" : "20% faster for 30 seconds";
                 case BoxEffect.Freeze: if (sprint) return "Stuck in ice for 3 seconds"; break;
                 case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun";
-                case BoxEffect.LoserBoost: return "If 75% of rivals are ahead: +20% speed for each - 20 seconds";
+                case BoxEffect.LoserBoost: return "Far behind: up to +200% speed, less for each runner you pass - 20 seconds";
                 case BoxEffect.Soap: return "Thrown 40-80 m ahead - the first rival to step on it slips";
             }
             switch (e)

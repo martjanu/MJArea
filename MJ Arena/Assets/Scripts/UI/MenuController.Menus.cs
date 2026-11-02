@@ -94,6 +94,7 @@ namespace MJArena.UI
             var person = NeonUI.Img(mainNickChip.transform, "Person", NeonUI.CircleRing, NeonUI.Cyan, false);
             NeonUI.Place(person.rectTransform, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(14, 0), new Vector2(16, 16));
             mainNickChip.onClick.AddListener(() => Show(ScreenId.Settings));
+            BuildMenuLevel(s);
 
             var gear = NeonUI.IconButton(s, "Settings", NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -20));
             NeonUI.IconGear(gear.transform, NeonUI.TextColor);
@@ -101,6 +102,9 @@ namespace MJArena.UI
             var stats = NeonUI.Button(s, "STATS", ButtonStyle.Ghost, 16,
                 NeonUI.TopRight, NeonUI.TopRight, new Vector2(-84, -20), new Vector2(104, 48));
             stats.onClick.AddListener(() => Show(ScreenId.Stats));
+            var top = NeonUI.Button(s, "TOP 100", ButtonStyle.Ghost, 16,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-198, -20), new Vector2(118, 48));
+            top.onClick.AddListener(() => Show(ScreenId.Leaderboard));
 
             NeonUI.Logo(s, new Vector2(64, 10), 1f);
             var customize = NeonUI.Button(s, "CUSTOMIZE", ButtonStyle.Ghost, 18,
@@ -127,7 +131,7 @@ namespace MJArena.UI
             NeonUI.BackHeader(s, "SETTINGS", () => Show(ScreenId.Main));
 
             var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
-            NeonUI.Place(card, NeonUI.Center, NeonUI.Center, new Vector2(-156, -16), new Vector2(370, 150));
+            NeonUI.Place(card, NeonUI.Center, NeonUI.Center, new Vector2(-156, 30), new Vector2(370, 150));
             NeonUI.Label(card, "NICKNAME", NeonUI.Display, 16, NeonUI.Cyan, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -20), new Vector2(200, 22));
             settingsSaved = NeonUI.Label(card, "SAVED", NeonUI.Display, 14, NeonUI.Cyan, TextAnchor.MiddleRight,
@@ -148,7 +152,7 @@ namespace MJArena.UI
 
             // sound card (right)
             var sound = NeonUI.Box(s, "SoundCard", NeonUI.Surface, NeonUI.Border);
-            NeonUI.Place(sound, NeonUI.Center, NeonUI.Center, new Vector2(191, -16), new Vector2(300, 150));
+            NeonUI.Place(sound, NeonUI.Center, NeonUI.Center, new Vector2(191, 30), new Vector2(300, 150));
             NeonUI.Label(sound, "SOUND", NeonUI.Display, 16, NeonUI.Cyan, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -20), new Vector2(200, 22));
             musicValue = NeonUI.Stepper(sound, new Vector2(24, -44), 252, d => SetMusicVolume(AudioManager.MusicVolume + d * 0.1f));
@@ -158,6 +162,8 @@ namespace MJArena.UI
             SetSfxVolume(AudioManager.SfxVolume);
             settingsCounter = NeonUI.Label(card, "0/10", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleRight,
                 NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -112), new Vector2(60, 18));
+
+            BuildAccountCard(s);
         }
 
         void BuildCreate()

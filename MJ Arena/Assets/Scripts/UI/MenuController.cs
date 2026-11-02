@@ -18,7 +18,7 @@ namespace MJArena.UI
     {
         public MultiplayerGame game;
 
-        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup, PracticeSetup, Customize, Stats }
+        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup, PracticeSetup, Customize, Stats, Account, Leaderboard }
 
         ScreenId current = ScreenId.Main;
         readonly Dictionary<ScreenId, RectTransform> screens = new Dictionary<ScreenId, RectTransform>();
@@ -56,6 +56,8 @@ namespace MJArena.UI
             BuildPracticeSetup();
             BuildCustomize();
             BuildStats();
+            BuildAccount();
+            BuildLeaderboard();
             BuildOverlays();
 
             game.Notice += ShowPopup;
@@ -72,6 +74,8 @@ namespace MJArena.UI
                 game.Notice -= ShowPopup;
                 game.RoomsChanged -= OnRoomsChanged;
             }
+            CloudSync.Synced -= OnCloudSynced;
+            if (CloudSync.AskWhichToKeep == (System.Action<System.Action<bool>>)AskWhichToKeep) CloudSync.AskWhichToKeep = null;
             WatchRunner(null);   // the box HUD's runner events
         }
 
@@ -128,6 +132,7 @@ namespace MJArena.UI
             {
                 case ScreenId.Main:
                     NeonUI.SetText(mainNickChip, MultiplayerGame.LocalNick);
+                    RefreshMenuLevel();
                     break;
                 case ScreenId.Settings:
                     settingsNick.text = MultiplayerGame.LocalNick;
@@ -151,6 +156,9 @@ namespace MJArena.UI
                     break;
                 case ScreenId.Stats:
                     RefreshStats();
+                    break;
+                case ScreenId.Leaderboard:
+                    RefreshLeaderboard();
                     break;
                 case ScreenId.Join:
                     codeInput.text = "";
@@ -241,6 +249,10 @@ namespace MJArena.UI
                 case ScreenId.Settings:
                     NeonUI.SetEnabled(settingsSave, NickCounter(settingsNick, settingsCounter) > 0);
                     settingsSaved.enabled = Time.time < savedUntil;
+                    UpdateAccountCard();
+                    break;
+                case ScreenId.Account:
+                    UpdateAccount();
                     break;
                 case ScreenId.Create:
                     NeonUI.SetEnabled(createBtn, game.Status == MultiplayerGame.State.Offline);
@@ -292,11 +304,16 @@ namespace MJArena.UI
                 case ScreenId.BotSetup:
                 case ScreenId.PracticeSetup:
                 case ScreenId.Customize:
+                case ScreenId.Stats:
+                case ScreenId.Leaderboard:
                     Show(ScreenId.Main);
                     break;
                 case ScreenId.Create:
                 case ScreenId.Join:
                     Show(ScreenId.Online);
+                    break;
+                case ScreenId.Account:
+                    Show(ScreenId.Settings);
                     break;
                 case ScreenId.Room:
                 case ScreenId.Practice:
