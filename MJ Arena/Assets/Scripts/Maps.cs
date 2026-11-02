@@ -31,6 +31,9 @@ namespace MJArena
             set { PlayerPrefs.SetInt(SprintChoiceKey, Mathf.Clamp(value, 0, SprintNames.Length - 1)); PlayerPrefs.Save(); }
         }
 
+        /// <summary>A sprint map was ever picked (until then the menus say CHOOSE MAP; NEON DASH is used).</summary>
+        public static bool SprintChosen { get { return PlayerPrefs.HasKey(SprintChoiceKey); } }
+
         /// <summary>The map of the track being run right now (set by LevelGenerator.ResetTrack).</summary>
         public static int Active { get; set; }
         public static bool ActiveSprint { get; set; }
