@@ -395,25 +395,40 @@ namespace MJArena.UI
             var root = Node("Stickman", parent);
             Place(root, Center, Center, Vector2.zero, new Vector2(height * 0.8f, height));
             float s = height / 70f, t = Mathf.Max(2f, 4.5f * s);
-            System.Action<Vector2, Vector2> line = (a, b) =>
+            System.Action<Vector2, Vector2, float, Color> bar = (a, b, th, c) =>
             {
                 Vector2 pa = new Vector2(a.x - 30, 35 - a.y) * s, pb = new Vector2(b.x - 30, 35 - b.y) * s;
                 Vector2 d = pb - pa;
-                Bar(root, (pa + pb) * 0.5f, d.magnitude + t, t, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, color);
+                Bar(root, (pa + pb) * 0.5f, d.magnitude + th, th, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, c);
             };
-            var head = Img(root, "Head", CircleRing, color, false);
+            System.Action<Vector2, Vector2> line = (a, b) => bar(a, b, t, color);
+            // the head: a ring of short bars as thick as the limbs (a thin ring sprite looked weak next to them)
+            System.Action<Vector2, float> head = (c, r) =>
+            {
+                const int n = 14;
+                for (int i = 0; i < n; i++)
+                {
+                    float a0 = i * Mathf.PI * 2f / n, a1 = (i + 1) * Mathf.PI * 2f / n;
+                    bar(c + new Vector2(Mathf.Cos(a0), Mathf.Sin(a0)) * r, c + new Vector2(Mathf.Cos(a1), Mathf.Sin(a1)) * r, t * 0.9f, color);
+                }
+            };
             if (running)
             {
-                Place(head.rectTransform, Center, Center, new Vector2(4, 25) * s, new Vector2(15, 15) * s);
-                line(new Vector2(32, 18), new Vector2(26, 40));
-                line(new Vector2(30, 24), new Vector2(42, 30)); line(new Vector2(42, 30), new Vector2(50, 24));
-                line(new Vector2(30, 24), new Vector2(18, 28)); line(new Vector2(18, 28), new Vector2(12, 22));
-                line(new Vector2(26, 40), new Vector2(36, 50)); line(new Vector2(36, 50), new Vector2(32, 64));
-                line(new Vector2(26, 40), new Vector2(16, 52)); line(new Vector2(16, 52), new Vector2(6, 50));
+                // leaning into the run: front arm thrown up-forward, back arm back, front leg stepping down, back leg kicked up
+                head(new Vector2(41, 12), 6.5f);
+                line(new Vector2(37, 21), new Vector2(26, 40));
+                line(new Vector2(34, 26), new Vector2(44, 23)); line(new Vector2(44, 23), new Vector2(52, 13));
+                line(new Vector2(34, 26), new Vector2(22, 31)); line(new Vector2(22, 31), new Vector2(14, 26));
+                line(new Vector2(26, 40), new Vector2(38, 47)); line(new Vector2(38, 47), new Vector2(40, 63));
+                line(new Vector2(26, 40), new Vector2(16, 51)); line(new Vector2(16, 51), new Vector2(4, 46));
+                // three magenta speed lines behind, thinner than the limbs
+                bar(new Vector2(-6, 24), new Vector2(6, 24), t * 0.55f, Magenta);
+                bar(new Vector2(-10, 32), new Vector2(8, 32), t * 0.55f, Magenta);
+                bar(new Vector2(-6, 40), new Vector2(10, 40), t * 0.55f, Magenta);
             }
             else
             {
-                Place(head.rectTransform, Center, Center, new Vector2(0, 23) * s, new Vector2(16, 16) * s);
+                head(new Vector2(30, 12), 7f);
                 line(new Vector2(30, 20), new Vector2(30, 44));
                 line(new Vector2(30, 28), new Vector2(16, 38)); line(new Vector2(30, 28), new Vector2(44, 38));
                 line(new Vector2(30, 44), new Vector2(20, 64)); line(new Vector2(30, 44), new Vector2(40, 64));

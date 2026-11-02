@@ -53,6 +53,8 @@ namespace MJArena.UI
                 if (vis != null) vis.Hidden = !inGame;
             }
             var set = RoomMusicSet(ms);
+            // DARK MAGE CASTLE: its music for everyone, unless a host in a full unique set brings theirs
+            if (inGame && Maps.CastleActive && HostSet(ms) == MusicSet.Normal) set = MusicSet.DarkMage;
             // only a host's set is shared; your own set's sounds come from your look. A bot match is your own room:
             // your full set is the host's, so the bots crossing the line sound like it too
             AudioManager.RoomSet = bm != null ? SetOf(Cosmetics.Mine) : HostSet(ms);

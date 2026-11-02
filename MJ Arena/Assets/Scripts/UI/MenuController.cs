@@ -198,6 +198,7 @@ namespace MJArena.UI
             popup.gameObject.SetActive(false);
             BuildGameMenu();
             BuildGoFlash();
+            BuildMapPicker();
         }
 
         void ShowPopup(string message)

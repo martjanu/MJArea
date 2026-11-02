@@ -41,6 +41,11 @@ namespace MJArena.Net
         [Networked] public int Seed { get; set; }
         /// <summary>Track of the room, chosen when it was created: 0 = not set yet, 1 = full track, 2 = 1 km sprint.</summary>
         [Networked] public int TrackMode { get; set; }
+        /// <summary>The room's sprint map (Maps; picked by whoever created the room). A full-track room's
+        /// tie-break sprint runs on NEON DASH.</summary>
+        [Networked] public int MapId { get; set; }
+        /// <summary>The map of a run of this kind.</summary>
+        public int MapFor(LevelGenerator.TrackKind kind) { return kind == LevelGenerator.TrackKind.Sprint && Sprint ? MapId : 0; }
         public bool Sprint { get { return TrackMode == 2; } }
         /// <summary>The track of the current run: a sprint room always sprints, and so does a match's tie-break
         /// (final) run - a plain race to the line on the straight, everyone from the same start.</summary>
@@ -79,6 +84,7 @@ namespace MJArena.Net
             {
                 var game = MultiplayerGame.Instance;
                 TrackMode = game != null && game.RoomSprint ? 2 : 1;
+                MapId = game != null && game.RoomSprint ? game.RoomMap : 0;
             }
         }
 

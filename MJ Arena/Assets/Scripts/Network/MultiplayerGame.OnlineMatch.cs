@@ -10,7 +10,7 @@ namespace MJArena.Net
     public partial class MultiplayerGame
     {
         /// <summary>Metres between places in the start line of a full-track run.</summary>
-        public const float StartLineGap = 1f;
+        public const float StartLineGap = 3f;
 
         /// <summary>Host: fill the empty slots of the room with bots (Normal difficulty).</summary>
         public void AddBots()
@@ -78,6 +78,7 @@ namespace MJArena.Net
                         { "host", LocalNick },
                         { "runs", ms.RunsPerMatch },
                         { "mode", ms.Sprint ? 1 : 0 },
+                        { "map", ms.MapId },
                     });
                 }
             }
@@ -90,7 +91,7 @@ namespace MJArena.Net
             var ms = MatchState.Instance;
             runner.ResetAt(ms != null ? StartSpot(ms, net.LocalPlayer) : SpawnPoint, SpawnPoint.x);
             level.ClearInterestRange();
-            level.ResetTrack(seed, kind);
+            level.ResetTrack(seed, kind, ms != null ? ms.MapFor(kind) : 0);
             runner.SetHidden(spectator);
             me.ResetForRun(runId, spectator);
             cameraFollow.target = runner.transform;

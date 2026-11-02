@@ -59,6 +59,8 @@ namespace MJArena.Net
         public int RoomRuns { get; private set; }
         /// <summary>The current room races the 1 km straight instead of the full track (set when it was created).</summary>
         public bool RoomSprint { get; private set; }
+        /// <summary>The current room's sprint map (Maps).</summary>
+        public int RoomMap { get; private set; }
 
         const string MaxPlayersKey = "MJArena.CreateMaxPlayers";
         const string RunsKey = "MJArena.CreateRuns", SprintKey = "MJArena.CreateSprint";

@@ -176,7 +176,7 @@ namespace MJArena.Net
             }
             finishers = 0;
             game.level.ClearInterestRange();
-            game.level.ResetTrack(seed, RunKind);
+            game.level.ResetTrack(seed, RunKind, Sprint ? Maps.SprintChoice : 0);   // a full-track match's tie-break: NEON DASH
             game.cameraFollow.target = game.runner.transform;
             game.cameraFollow.Snap();
             CurrentPhase = Phase.Countdown;

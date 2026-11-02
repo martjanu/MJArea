@@ -58,14 +58,14 @@ namespace MJArena.Net
             PlayerPrefs.SetInt(RunsKey, runs);
             PlayerPrefs.SetInt(SprintKey, sprint ? 1 : 0);
             PlayerPrefs.Save();
-            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint);
+            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, sprint ? Maps.SprintChoice : 0);
         }
 
         public void JoinRoom(string code)
         {
             code = (code ?? "").Trim().ToUpperInvariant();
             if (code.Length == 0) return;
-            StartSession(code, null, false, false, MatchState.MaxPlayers, 0, false);
+            StartSession(code, null, false, false, MatchState.MaxPlayers, 0, false, 0);
         }
 
         static string NewCode()
@@ -75,7 +75,7 @@ namespace MJArena.Net
             return new string(chars);
         }
 
-        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint)
+        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint, int map)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
@@ -107,6 +107,7 @@ namespace MJArena.Net
                     { "host", LocalNick },
                     { "runs", runs },
                     { "mode", sprint ? 1 : 0 },
+                    { "map", map },
                 };
             }
 
@@ -125,6 +126,7 @@ namespace MJArena.Net
                 RoomMaxPlayers = Mathf.Clamp(r.SessionInfo.MaxPlayers > 0 ? r.SessionInfo.MaxPlayers : maxPlayers, 1, MatchState.MaxPlayers);
                 RoomRuns = Mathf.Clamp(ReadIntProperty(r.SessionInfo.Properties, "runs", create ? runs : 3), 1, MatchState.MaxRuns);
                 RoomSprint = ReadIntProperty(r.SessionInfo.Properties, "mode", create && sprint ? 1 : 0) == 1;
+                RoomMap = ReadIntProperty(r.SessionInfo.Properties, "map", create ? map : 0);
                 connectedTime = Time.time;
                 matchSpawnTime = -10f;
                 localRunId = -1;

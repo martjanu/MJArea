@@ -2,7 +2,7 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server.
+**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends.
 **Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard; both bugs (host double sound, second life + orb).
 **Left to do outside the code:** a short privacy policy on the itch.io page; publish the Google sign-in app (Audience) so everyone can use it; try Google sign-in in the itch.io WebGL build.
 
@@ -97,6 +97,20 @@ Needs 1 (Sync / accounts) and 2 (XP) first. Plan: XP_PLAN.md for the XP itself.
   anonymously, never listed). TOP 100 button on the main menu → `UI/MenuController.Leaderboard.cs` (place, player, level,
   total XP, top 3 yellow, you cyan; "YOU #1 of 1 · LV 1 · 0.8 XP" under the list, guests get a LOG IN button). Tested in
   the editor with the developer's Google account.
+
+## 12. Friends (list, online status, invite)
+Needs accounts from item 1 (logged-in players only; guests are asked to log in).
+- **Friends list** screen (from the main menu): your friends with their nickname, level and whether they are **online**
+  (and, when known, what they are doing: in the menu / in a room / racing).
+- **Friend requests:** after a run, on the final results table, a small "add friend" icon next to every other human
+  player (not bots, not players already your friends, not you). Incoming requests show on the friends screen
+  (ACCEPT / DECLINE); remove a friend from the list.
+- **Invite a friend:** from the friends list, invite an online friend into your room; they get a popup
+  ("X invites you to a room" JOIN / NO) that joins with the room code.
+- Likely tech: Unity Gaming Services **Friends** (com.unity.services.friends: requests, friend list, presence,
+  messages for the invite) on top of the Authentication from item 1; online players need to know each other's UGS
+  player id (e.g. a new networked field on `NetPlayer`, so the results table can send the request: new builds).
+- Check the Friends free tier / pricing on Unity's pricing page before building.
 
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).

@@ -63,6 +63,8 @@ namespace MJArena
         public bool IsGrounded { get; private set; }
         public float CurrentSpeed { get; private set; }
         public float Distance { get { return transform.position.x - startX; } }
+        /// <summary>Where the track starts for this runner (the start line's back, not its own place in the line).</summary>
+        public float TrackStartX { get { return startX; } }
         /// <summary>1 = normal, -1 = upside down (running on the ceiling).</summary>
         public float GravityDir { get; private set; } = 1f;
         public bool Boosted { get { return Time.time < boostUntil + 0.3f; } }

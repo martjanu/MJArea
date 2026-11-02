@@ -62,7 +62,8 @@ namespace MJArena.Net
             if (Status != State.Practice) return;
             runner.ResetAt(SpawnPoint);
             runner.SetHidden(false);
-            level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), PracticeIsSprint ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal);
+            level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), PracticeIsSprint ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal,
+                PracticeIsSprint ? Maps.SprintChoice : 0);
             practiceRunStart = -1f;
             practiceFinishTime = -1f;
             cameraFollow.target = runner.transform;

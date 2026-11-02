@@ -209,7 +209,9 @@ namespace MJArena.UI
             sprintBtn = NeonUI.Button(s, TrackName(true), ButtonStyle.Ghost, 15,
                 NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(262, 16), new Vector2(160, 44));
             fullTrackBtn.onClick.AddListener(() => SetCreateSprint(false));
-            sprintBtn.onClick.AddListener(() => SetCreateSprint(true));
+            sprintBtn.onClick.AddListener(() => { if (createSprint) OpenMapPicker(); SetCreateSprint(true); });   // tapped again: pick its map
+            createMapBtn = MapButton(s, NeonUI.BottomLeft, new Vector2(430, 16), new Vector2(200, 44));
+            NeonUI.SetShown(createMapBtn, createSprint);
 
             createBtn = NeonUI.Button(s, "CREATE", ButtonStyle.Primary, 20,
                 NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 14), new Vector2(180, 48));
@@ -217,6 +219,8 @@ namespace MJArena.UI
         }
 
         /// <summary>How a track is named in the menus.</summary>
+        Button createMapBtn, botMapBtn;
+
         static string TrackName(bool sprint) { return sprint ? "SPRINT 1 KM" : "FULL 2.5 KM"; }
 
         void SetCreateSprint(bool sprint)
@@ -224,6 +228,7 @@ namespace MJArena.UI
             createSprint = sprint;
             NeonUI.SetToggle(fullTrackBtn, !sprint);
             NeonUI.SetToggle(sprintBtn, sprint);
+            if (createMapBtn != null) NeonUI.SetShown(createMapBtn, sprint);   // only the sprint has maps to pick from (for now)
         }
 
         Text musicValue, sfxValue;
@@ -311,6 +316,7 @@ namespace MJArena.UI
             var sprint = NeonUI.Button(s, "SPRINT  ·  1 KM", ButtonStyle.Secondary, 20,
                 NeonUI.Center, NeonUI.Center, new Vector2(0, -40), new Vector2(340, 64));
             sprint.onClick.AddListener(() => game.StartPractice(true));
+            MapButton(s, NeonUI.Center, new Vector2(0, -100), new Vector2(300, 38));   // which map the sprint runs on
             NeonUI.Label(s, "Full track: get as far as you can.  ·  Sprint: the flat straight - your best time counts.", NeonUI.Body, 13, NeonUI.Muted,
                 TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(760, 20));
         }
@@ -356,6 +362,8 @@ namespace MJArena.UI
             var start = NeonUI.Button(s, "START", ButtonStyle.Primary, 20,
                 NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 14), new Vector2(180, 48));
             start.onClick.AddListener(() => game.StartBotMatch(botCount, botRuns, (BotDifficulty)botDiff, botSprint));
+            botMapBtn = MapButton(s, NeonUI.TopRight, new Vector2(-24, -78), new Vector2(240, 44));
+            NeonUI.SetShown(botMapBtn, botSprint);
         }
 
         void SetBotCount(int n)
@@ -374,6 +382,7 @@ namespace MJArena.UI
         {
             botSprint = sprint;
             botTrackValue.text = TrackName(sprint);
+            if (botMapBtn != null) NeonUI.SetShown(botMapBtn, sprint);
             // a sprint has no difficulty: every bot plays by the same rules (BotMatch)
             botDiffRow.interactable = !sprint;
             botDiffRow.alpha = sprint ? 0.4f : 1f;

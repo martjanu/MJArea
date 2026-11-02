@@ -154,9 +154,13 @@ namespace MJArena
         }
 
         /// <summary>Removes the old track and builds a new one from this seed (0 = random).</summary>
-        public void ResetTrack(int newSeed, TrackKind kind = TrackKind.Normal)
+        public void ResetTrack(int newSeed, TrackKind kind = TrackKind.Normal, int map = 0)
         {
             Kind = kind;
+            // the map only changes the look (Maps): the castle hall around a DARK MAGE CASTLE sprint
+            Maps.ActiveSprint = kind == TrackKind.Sprint;
+            Maps.Active = map;
+            CastleDecor.For(this).Set(Maps.CastleActive);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
@@ -173,10 +177,14 @@ namespace MJArena
 
             CurrentSeed = newSeed != 0 ? newSeed : Random.Range(1, int.MaxValue);
             rng = new System.Random(CurrentSeed);
-            startX = runner != null ? runner.transform.position.x : 0f;
+            // from the start of the track, not the runner's own place in the start line - so every machine
+            // builds the track at the same x
+            startX = runner != null ? runner.TrackStartX : 0f;
             cursorX = startX - 15f;
             level = 0f;
-            BuildRun(safeStartLength + 15f, false);
+            // flat ground for the whole start line too (up to 15 runners, StartLineGap apart), then the safe start
+            float line = kind == TrackKind.Normal ? (Net.MatchState.MaxPlayers - 1) * Net.MultiplayerGame.StartLineGap : 0f;
+            BuildRun(safeStartLength + 15f + line, false);
             built = true;
         }
 
