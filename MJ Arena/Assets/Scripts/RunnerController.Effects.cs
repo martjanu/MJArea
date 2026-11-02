@@ -257,13 +257,17 @@ namespace MJArena
         /// Struck by LIGHTNING: 1 s stun (the effect we have stays). A SHIELD takes the hit instead (and is gone).
         /// In ice, the strike shatters the ice: free at once, no stun.
         /// </summary>
-        public void Zap()
+        public void Zap(int lightningStyle = 0)
         {
             if (!CanBeHit || hardStun == StunKind.Zapped) return;   // already struck: a second strike doesn't start it over
             if (HasShield) { BreakShield(); return; }
             if (Effect == BoxEffect.Freeze) { Thaw(); return; }
+            ShockStyle = lightningStyle;
             StartStun(StunKind.Zapped);
         }
+
+        /// <summary>The LIGHTNING style of the strike that shocked us (the sparks / stars / flames take its look).</summary>
+        public int ShockStyle { get; private set; }
 
         /// <summary>Stepped on SOAP: 1 s on the ground (the effect we have stays). A SHIELD takes it instead.
         /// A unique set's soap has its own fall (cursed by the DARK MAGE book, surfing the SPARTAN shield).</summary>
@@ -283,9 +287,10 @@ namespace MJArena
 
         /// <summary>A lightning strike just next to us: 20% slower for a second. Several add up (-20% each, each
         /// for its own second). A SHIELD doesn't keep it off - and isn't used up by it.</summary>
-        public void Jolt()
+        public void Jolt(int lightningStyle = 0)
         {
             if (!CanBeHit) return;
+            if (hardStun != StunKind.Zapped) ShockStyle = lightningStyle;
             jolts.Add(Time.time + BoxEffects.StunSeconds);
             Sound(Sfx.FxCrack);
             if (Stunned != null) Stunned(StunKind.Jolted);

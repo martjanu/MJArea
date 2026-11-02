@@ -53,7 +53,9 @@ namespace MJArena.UI
                 if (vis != null) vis.Hidden = !inGame;
             }
             var set = RoomMusicSet(ms);
-            AudioManager.RoomSet = HostSet(ms);   // only a host's set is shared; your own set's sounds come from your look
+            // only a host's set is shared; your own set's sounds come from your look. A bot match is your own room:
+            // your full set is the host's, so the bots crossing the line sound like it too
+            AudioManager.RoomSet = bm != null ? SetOf(Cosmetics.Mine) : HostSet(ms);
             var r = game.runner;
             bool sprint = inGame && r != null && r.IsRunning && game.level != null && game.level.OnStraight(r.Distance);
             AudioManager.SetMusic(!inGame ? (current == ScreenId.Customize ? Music.Customize : Music.Menu) : (sprint ? Music.Sprint : Music.Game), set);

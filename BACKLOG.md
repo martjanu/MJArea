@@ -3,7 +3,8 @@
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
 **Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server.
-**Done:** 1 Sync, 2 XP, 11 Leaderboard, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage (to test in Unity), 9 room animation, 10 style options; both bugs (host double sound, second life + orb).
+**Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard; both bugs (host double sound, second life + orb).
+**Left to do outside the code:** a short privacy policy on the itch.io page; publish the Google sign-in app (Audience) so everyone can use it; try Google sign-in in the itch.io WebGL build.
 
 ## 1. Sync (optional account + cloud save) – itch.io only (decided 2026-11-02) - DONE 2026-11-02
 The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Google Play / Apple accounts.
@@ -57,7 +58,7 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
 ## 5. Statistics tracking - DONE 2026-11-02
 - Per player: runs, wins, podiums, best distance, best sprint time, km run, boxes opened, lightning hits, soap slips...
 - A STATS screen; feeds XP and unlock goals; saved with Sync.
-- Done: `PlayerStats` (one JSON blob in PlayerPrefs `MJArena.Stats`, ready for Cloud Save), counted in `Network/MultiplayerGame.Stats.cs` (local runner only) + soap hits in `Soap.cs`; STATS button top-right of the main menu (`UI/MenuController.Stats.cs`: RACES / RECORDS / BOXES); "+1 WIN" / "NEW BEST ..." line on the results card. Still open: send the blob with Sync (item 1), XP / unlocks read it (items 2-3).
+- Done: `PlayerStats` (one JSON blob in PlayerPrefs `MJArena.Stats`, ready for Cloud Save), counted in `Network/MultiplayerGame.Stats.cs` (local runner only) + soap hits in `Soap.cs`; STATS button top-right of the main menu (`UI/MenuController.Stats.cs`: RACES / RECORDS / BOXES); "+1 WIN" / "NEW BEST ..." line on the results card. The blob is synced by item 1 and holds the XP of item 2; skin unlocks (item 3) can read it later.
 
 ## 6. Public server
 - To be defined: quick play into public rooms (join a game without a code), always-on public rooms, and/or our own dedicated server.
@@ -70,7 +71,7 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
 ## 8. New outfits: Spartan and Dark Mage - DONE 2026-11-02 (as secret sets)
 - Two full themed outfits across the CHARACTER slots (helmet with crest, chest armour, sandals, shield-arm look / dark hood, robe, glowing hands, purple trail...).
 - Decided: secret sets unlocked by a code in the nickname field (Dark Mage `XS777`, Spartan `aemilius_termopilis`), a one-click SET button, a style in every slot, own music / sounds when the full set is worn (`DARK_MAGE_PLAN.md`, `SPARTAN_PLAN.md`, `UNIQUE_SETS_PLAN.md`).
-- Still to check: the latest unique-set work (Spartan spec v2, host GO priority) was written with the editor closed - compile and test it in Unity. Further polish: `FEEDBACK_2026-11-02.md`.
+- The latest unique-set work (Spartan spec v2, host GO priority) has since been compiled and tested; the polish from `FEEDBACK_2026-11-02.md` is built too.
 
 ## 9. Room: waiting animation - DONE 2026-11-02
 - The stickmen on the room's player cards move while waiting (idle bob, wave, stretch, dance when READY).

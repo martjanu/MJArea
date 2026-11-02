@@ -414,13 +414,47 @@ namespace MJArena
             armL.SetPosition(0, p.shoulder); armL.SetPosition(1, p.elbowB); armL.SetPosition(2, p.handB);
         }
 
-        /// <summary>Little yellow arcs crackling around the body: lots when struck, a few when jolted.</summary>
+        /// <summary>The LIGHTNING style of the strike that shocked it: the shock takes that look.</summary>
+        public int ShockStyle { get; set; }
+        Color shockColor = SparkColor;
+        const float ShockGlow = 2f;   // bright, but not so much the bloom swallows the stickman
+        int shockColorFor = -1;
+        StunKind shockColorStun;
+        readonly LineRenderer[] stars = new LineRenderer[3];
+        ParticleSystem shockFlames;
+
+        /// <summary>The spark colour for a lightning style (RAINBOW: a new colour for every strike).</summary>
+        void PickShockColor()
+        {
+            if (shockColorFor == ShockStyle && shockColorStun == stun) return;
+            shockColorFor = ShockStyle;
+            shockColorStun = stun;
+            if (Cosmetics.IsSpartan(CosmeticSlot.Lightning, ShockStyle)) shockColor = Cosmetics.HotGold;
+            else if (ShockStyle == 0) shockColor = SparkColor;
+            else if (ShockStyle == 6) shockColor = Color.HSVToRGB(Random.value, 0.8f, 1f);   // RAINBOW
+            else if (ShockStyle == 9) shockColor = Color.white;                             // MEGA BOLT
+            else shockColor = Cosmetics.ColorOf(CosmeticSlot.Lightning, ShockStyle);
+            if (sparks != null) sparks.sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(shockColor, ShockGlow));
+        }
+
+        /// <summary>
+        /// The shock in the caster's LIGHTNING style: crackling arcs in its colour (lots when struck, a few when
+        /// jolted), stars circling the head for HAMMER / ANVIL (and SPARTAN, after the spear), small blue flames
+        /// licking round the body for DARK MAGE.
+        /// </summary>
         void UpdateSparks()
         {
-            bool on = stun == StunKind.Zapped || (stun == StunKind.Jolted && Mathf.Repeat(stunAge * 7f, 1f) < 0.5f);
+            bool struck = stun == StunKind.Zapped, jolted = stun == StunKind.Jolted;
+            if (struck || jolted) PickShockColor();
+            bool dark = Cosmetics.IsDarkMage(CosmeticSlot.Lightning, ShockStyle);
+            bool hammer = ShockStyle == 7 || ShockStyle == 8;
+            bool sparta = Cosmetics.IsSpartan(CosmeticSlot.Lightning, ShockStyle);
+            UpdateStars((struck || jolted) && (hammer || sparta), struck);
+            UpdateShockFlames((struck || jolted) && dark, struck);
+            bool on = !dark && !hammer && (struck || (jolted && Mathf.Repeat(stunAge * 7f, 1f) < 0.5f));
             if (on && sparks == null)
             {
-                sparks = NeonDraw.Line(transform, "Sparks", NeonDraw.Hdr(SparkColor, 3f), 0.045f, false, sparkPts, 24);
+                sparks = NeonDraw.Line(transform, "Sparks", NeonDraw.Hdr(shockColor, ShockGlow), 0.04f, false, sparkPts, 24);
                 sparks.useWorldSpace = false;
             }
             if (sparks == null) return;
@@ -434,8 +468,50 @@ namespace MJArena
                 float rad = Random.Range(0.35f, stun == StunKind.Zapped ? 0.75f : 0.55f);
                 sparkPts[i] = new Vector3(Mathf.Cos(a) * rad * 0.8f, 0.2f + Mathf.Sin(a) * rad, 0f);
             }
-            sparks.widthMultiplier = stun == StunKind.Zapped ? 1f : 0.6f;
+            sparks.widthMultiplier = stun == StunKind.Zapped ? 0.045f : 0.03f;   // thin arcs (a width of 1 drew a metre-wide glowing blob)
             sparks.SetPositions(sparkPts);
+        }
+
+        /// <summary>Little stars circling the head, as if hit on it (three when struck, two smaller when jolted).</summary>
+        void UpdateStars(bool on, bool big)
+        {
+            for (int i = 0; i < stars.Length; i++)
+            {
+                bool show = on && (big || i < 2);
+                if (show && stars[i] == null)
+                {
+                    stars[i] = NeonDraw.Line(transform, "Star", NeonDraw.Hdr(Color.white, 2.6f), 0.05f, true, new Vector3[8], 25);
+                    stars[i].useWorldSpace = false;
+                }
+                if (stars[i] == null) continue;
+                if (stars[i].enabled != show) stars[i].enabled = show;
+                if (!show) continue;
+                stars[i].sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(shockColor, 2.6f));
+                float a = stunAge * 6f + i * Mathf.PI * 2f / 3f;
+                Vector2 c = pose.head + new Vector2(Mathf.Cos(a) * 0.38f, 0.3f + Mathf.Sin(a) * 0.1f);
+                float r = big ? 0.15f : 0.1f;
+                for (int k = 0; k < 8; k++)
+                {
+                    float ang = k * Mathf.PI / 4f + stunAge * 4f;
+                    float rr = k % 2 == 0 ? r : r * 0.4f;   // a little four-pointed star
+                    stars[i].SetPosition(k, new Vector3(c.x + Mathf.Cos(ang) * rr, c.y + Mathf.Sin(ang) * rr, 0f));
+                }
+            }
+        }
+
+        /// <summary>DARK MAGE lightning: small blue flames licking round the body (fewer when only jolted).</summary>
+        void UpdateShockFlames(bool on, bool big)
+        {
+            if (on && shockFlames == null)
+            {
+                shockFlames = Particles.DarkFlames(transform, new Vector3(0f, -0.1f, 0f), 40f, new Vector3(0.6f, 1.6f, 0.01f), 1.4f, 0.6f, 22);
+                var main = shockFlames.main;
+                main.startColor = new ParticleSystem.MinMaxGradient(Cosmetics.DarkLight, new Color(0.7f, 0.85f, 1f));   // light edges, so they read
+            }
+            if (shockFlames == null) return;
+            var em = shockFlames.emission;
+            em.enabled = on;
+            if (on) em.rateOverTime = (big ? 80f : 30f) * Particles.Density;
         }
 
         // Angles are measured from straight down; positive = forward (+x).

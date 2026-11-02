@@ -31,10 +31,11 @@ Prefabs: `NetPlayer`, `MatchState`. Builds go to `MJ Arena/Builds/` (git-ignored
 - Keep new code in `Assets/Scripts`, in the `MJArena` namespace.
 
 ## Backlog
-Planned work and known bugs live in `BACKLOG.md` (open: sync, XP, skin unlocks, rarity, public server; done items are marked there).
+Planned work and known bugs live in `BACKLOG.md` (open: skin unlocks, rarity, public server; done items are marked there).
 
 ## Notes / status
 Add short dated notes here when something important is decided or finished, so the next session knows.
+- 2026-11-02: The lightning shock takes the caster's LIGHTNING style (new networked `NetPlayer.ShockId`: new builds); also fixed the shock arcs being drawn a metre wide (a glowing blob).
 - 2026-11-02: Online/bot match: ghosts drawn where players really are (no 3 m offset); start line by points (sprint: one spot; full track 1 m apart, most points at the back, ties seed-random), bots set off with everyone. SPEED BOOST and LOSER BOOST are one box (LOSER BOOST: 5+ runners 75 % of rivals ahead, 4 or fewer only the last; +200 % / rivals per runner ahead). Main-menu runner hidden until a game starts. TestSuite 28/28 (before the LOSER BOOST change).
 - 2026-11-02: Leaderboard (backlog 11) done: `Leaderboard.cs` + TOP 100 screen (`UI/MenuController.Leaderboard.cs`), UGS board id `total_xp` (Dashboard), package com.unity.services.leaderboards 2.3.4; only logged-in players with XP are listed, no anti-cheat yet. Test entries in the board can be wiped with Dashboard → Leaderboards → Total XP → Reset Leaderboard.
 - 2026-11-02: Sync (backlog 1) done: `CloudSync` (self-booting, UGS project b1d973c8… linked; guests never call the network), save = `CloudSync.SaveData` under Cloud Save key "save"; add new synced progress to `SaveData`/`Snapshot`/`Apply`. Optional username/password or Google (`GoogleSignIn`, Web OAuth client, Windows redirect `http://localhost:53682/`, WebGL jslib). Packages: com.unity.services.authentication 3.8.1, cloudsave 3.4.2. Claude can't create accounts or type passwords: the developer tests sign-in themselves.

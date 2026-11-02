@@ -47,6 +47,8 @@ namespace MJArena.Net
         [Networked] public float EffectLeft { get; set; }
         /// <summary>Struck / slipped / jolted right now (a StunKind), so everyone sees the animation.</summary>
         [Networked] public byte StunId { get; set; }
+        /// <summary>The LIGHTNING style of the strike that shocked them, so the shock looks the same on every screen.</summary>
+        [Networked] public byte ShockId { get; set; }
         /// <summary>How many SHIELDs are stacked (0-3; a layer of its own, next to whatever effect EffectId shows).</summary>
         [Networked] public byte ShieldLayers { get; set; }
         /// <summary>The player's outfit and effect styles (a packed Look): everyone draws them the same.</summary>
@@ -340,6 +342,7 @@ namespace MJArena.Net
             }
             EffectLeft = localRunner.BadgeFraction;
             StunId = (byte)localRunner.Stun;
+            ShockId = (byte)localRunner.ShockStyle;
             AirJumpId = (byte)localRunner.AirJumps;
             ReviveId = (byte)localRunner.Revives;
         }
@@ -395,6 +398,7 @@ namespace MJArena.Net
             if (ghost.gameObject.activeSelf != show) ghost.gameObject.SetActive(show);
             ghost.SetState(shown.grounded, Speed, Running || (Dead && !wreckReached));
             ghost.Dancing = Finished && !Running && !Dead;
+            ghost.ShockStyle = ShockId;
             ghost.Stun = Dead ? StunKind.None : (StunKind)StunId;
             if (!seenInit) { seenInit = true; seenAirJump = AirJumpId; seenRevive = ReviveId; }
             if (AirJumpId != seenAirJump)

@@ -71,20 +71,21 @@ namespace MJArena.Net
             if (target == null) return;
             var struck = target.OwnRunner;
             Vector3 at = struck != null ? struck.transform.position : target.DisplayPosition;
-            var caster = NetPlayer.Find(by);   // the bolt in the caster's LIGHTNING style
-            LightningFx.Strike(at, caster != null ? caster.Look[CosmeticSlot.Lightning] : 0);
-            if (struck != null) struck.Zap();
+            var caster = NetPlayer.Find(by);   // the bolt - and the shock - in the caster's LIGHTNING style
+            int style = caster != null ? caster.Look[CosmeticSlot.Lightning] : 0;
+            LightningFx.Strike(at, style);
+            if (struck != null) struck.Zap(style);
 
             float realX = struck != null ? struck.transform.position.x : target.RealPosition.x;
-            if (NetPlayer.Local == null || NetPlayer.Local.Owner != by) JoltNear(runner, struck, realX);
+            if (NetPlayer.Local == null || NetPlayer.Local.Owner != by) JoltNear(runner, struck, realX, style);
             foreach (var np in NetPlayer.All)
-                if (np != null && np.IsBot && np.OwnRunner != null && np.Owner != by) JoltNear(np.OwnRunner, struck, realX);
+                if (np != null && np.IsBot && np.OwnRunner != null && np.Owner != by) JoltNear(np.OwnRunner, struck, realX, style);
         }
 
-        static void JoltNear(RunnerController r, RunnerController struck, float strikeX)
+        static void JoltNear(RunnerController r, RunnerController struck, float strikeX, int style)
         {
             if (r == null || r == struck) return;
-            if (Mathf.Abs(r.transform.position.x - strikeX) <= BoxEffects.SplashMeters) r.Jolt();
+            if (Mathf.Abs(r.transform.position.x - strikeX) <= BoxEffects.SplashMeters) r.Jolt(style);
         }
 
         // ---------- PINK SOAP ----------

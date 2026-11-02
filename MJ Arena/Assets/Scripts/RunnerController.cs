@@ -234,7 +234,7 @@ namespace MJArena
                     lastJumpPressedTime = Time.time;
             }
 
-            if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning); visual.Stun = Stun; }
+            if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning); visual.ShockStyle = ShockStyle; visual.Stun = Stun; }
 
             if (level != null && (transform.position.y < level.KillY || transform.position.y > level.KillTopY)) Die("fell");
 

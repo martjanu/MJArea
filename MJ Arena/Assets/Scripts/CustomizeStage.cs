@@ -44,6 +44,7 @@ namespace MJArena
         float soapAge = -1f;
         bool teleportedOut;
         float fogStart = -10f;
+        float shockUntil = -1f;
         const float DemoEvery = 3.2f, FreezeSeconds = 2.4f, SoapFlight = 0.75f, TeleportGap = 3f;
 
         CameraFollow follow;
@@ -187,6 +188,8 @@ namespace MJArena
             {
                 case CosmeticSlot.Lightning:
                     LightningFx.Strike(man.position, style);   // the camera is pulled back: the whole bolt, sky to ground
+                    shockUntil = Time.time + BoxEffects.StunSeconds;   // and the shock in that style, as a struck rival gets it
+                    visual.ShockStyle = style;
                     break;
                 case CosmeticSlot.Soap:
                 {
@@ -535,6 +538,7 @@ namespace MJArena
                 ticks[i].SetPosition(1, new Vector3(tx - 0.35f, y - 0.45f, 0f));
             }
 
+            visual.Stun = Time.time < shockUntil ? StunKind.Zapped : StunKind.None;
             RunnerController.ShowShieldRings(man, rings, ShowShield ? 1 : 0, Cosmetics.Mine[CosmeticSlot.Shield]);
         }
     }

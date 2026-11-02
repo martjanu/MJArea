@@ -391,11 +391,12 @@ namespace MJArena.Net
                 int k = Random.Range(0, zapPick.Count);
                 var hit = zapPick[k].Runner;
                 zapPick.RemoveAt(k);
-                LightningFx.Strike(hit.transform.position, caster != null && caster.Outfit != null ? caster.Outfit.look[CosmeticSlot.Lightning] : 0);
-                hit.Zap();
+                int style = caster != null && caster.Outfit != null ? caster.Outfit.look[CosmeticSlot.Lightning] : 0;
+                LightningFx.Strike(hit.transform.position, style);
+                hit.Zap(style);   // the shock in the caster's style too
                 foreach (var p in Players)
                     if (p.Runner != hit && p.Runner != caster && Mathf.Abs(p.Runner.transform.position.x - hit.transform.position.x) <= BoxEffects.SplashMeters)
-                        p.Runner.Jolt();
+                        p.Runner.Jolt(style);
             }
         }
 
