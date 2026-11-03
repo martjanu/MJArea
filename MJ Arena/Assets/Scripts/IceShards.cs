@@ -46,7 +46,7 @@ namespace MJArena
             var edge = NeonDraw.Hdr(c, 2f, 0.9f);
             var fill = new Color(c.r, c.g, c.b, 0.25f);
             shards = new Shard[Count];
-            float floor = level != null ? level.GroundTopAt(at.x) : at.y - 0.9f;
+            float floor = level != null ? (level.IsCastle ? level.GhostFloorAt(at.x, at.y - 0.9f) : level.GroundTopAt(at.x)) : at.y - 0.9f;
             if (float.IsNaN(floor)) floor = at.y - 0.9f;
             for (int i = 0; i < Count; i++)
             {

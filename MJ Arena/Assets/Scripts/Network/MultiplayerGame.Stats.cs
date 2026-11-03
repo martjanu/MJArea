@@ -59,6 +59,7 @@ namespace MJArena.Net
             if (!statsRunOn || !StatsCount) return;
             var s = PlayerStats.Mine;
             if (k == StunKind.Zapped) s.lightningTaken++;
+            else if (k == StunKind.Cursed && runner.CursedByBook) return;   // a castle magic book, not a rival's soap
             else if (k == StunKind.Slipped || k == StunKind.Cursed || k == StunKind.Surfed) s.soapSlips++;
             else return;   // a jolt from a strike nearby isn't a hit
             PlayerStats.Changed();

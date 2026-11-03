@@ -2,8 +2,8 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends, 13 DARK MAGE CASTLE 2.5 km (started).
-**Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard; both bugs (host double sound, second life + orb).
+**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends.
+**Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard, 13 DARK MAGE CASTLE 2.5 km; both bugs (host double sound, second life + orb).
 **Outside the code - DONE 2026-11-02 (developer):** privacy policy on the itch.io page; Google sign-in app published (Audience); Google sign-in tried in the itch.io WebGL build.
 
 ## 1. Sync (optional account + cloud save) – itch.io only (decided 2026-11-02) - DONE 2026-11-02
@@ -112,38 +112,37 @@ Needs accounts from item 1 (logged-in players only; guests are asked to log in).
   player id (e.g. a new networked field on `NetPlayer`, so the results table can send the request: new builds).
 - Check the Friends free tier / pricing on Unity's pricing page before building.
 
-## 13. DARK MAGE CASTLE 2.5 km map - STARTED 2026-11-02, to finish 2026-11-03
+## 13. DARK MAGE CASTLE 2.5 km map - DONE 2026-11-03
 The full spec is `CASTLE_2500_PLAN.md` (repo root, incl. "Rules decided"). Floors / branching paths are for this map
-only: keep that code in its own file (planned `LevelGenerator.Castle.cs`), not a LevelGenerator default.
-- **Done so far:** `Maps.CastleFull` (= 1, the same id as the castle sprint, so a castle match's tie-break sprint runs
-  in the castle), `Maps.FullChoice` (PlayerPrefs `MJArena.FullMap`), `Maps.Choice(sprint)` / `SetChoice`,
-  `CastleSprintActive` / `CastleFullActive`; rooms, bot match and practice pass `Maps.Choice(sprint)`;
-  `MatchState.MapFor` returns `MapId` for every run kind and full-track rooms now carry their map too (new builds).
-  Picker: `UIMapIcon.CastleTall` id reserved (icon not drawn yet).
-- **Hidden until built:** the full castle is not yet in `Maps.FullNames` or the picker's `EntrySprint` / `EntryMap`
-  (comments mark where to add it back).
-- **To build (design worked out, not written yet):**
-  - Castle track in `LevelGenerator.Castle.cs` when `Maps.CastleFullActive`: flat castle floors (level fixed), lanes
-    7 m apart (lower lane = "Ground" pieces, upper lanes = "Floor" slabs so GroundTopAt / teleport / second life keep
-    using the lower path), 3-4 branches over 0-2000 m (sometimes 3 lanes), paths merge by the upper slab ending
-    (clear landing run below), then the normal flat straight 2000-2500 m with a castle finish gate.
-  - Chandelier on a rope (new gadget + runner "hanging" state): a jump grabs it, a tap releases. "Up" launch
-    (~20 m/s, lands on the floor above; the upper slab must start ~0.35 v + 0.6 m after the grab) or "across"
-    (a normal jump, over spike chasms). No tap within ~1.5 s: you drop.
-  - Obstacles: magic book (frog stun 1.5 s, `StunKind.Cursed`, new `StartStun` duration), crumbling stone bridge
-    (CrumblePlatform stones over a chasm), bats (hazard at head height: run under), bookshelf door + torch lever
-    (TrackSwitch: hit the lever to pass through, else jump onto the shelf), blue mirror (other lane, via `PlaceAt`),
-    rolling barrels / cannonballs (RunClock-driven, bots hop them like soap). Traps: shimmering illusion walls,
-    two doors with a torch over the easier path, mirror lottery (green +20 m / red -10 m, once per runner).
-    Spike chasms only from ~500 m; difficulty ramps like NEON GAUNTLET. Boxes on every lane at the same x.
-  - Bots: `BotHint` gets a y band (only pressed on that floor), a "choice" flag for optional climbs
-    (bot picks a path), release-tap hints for chandeliers.
-  - Look: a tall castle decor (back wall, torches, windows per floor, brick slabs); camera already follows y.
-  - Tests: compile, TestSuite (28/28), perfect-bot runs over the whole castle, BotSim on the castle
-    (`Maps.FullChoice = CastleFull` first) with the same distance targets as NEON GAUNTLET
-    (Normal mean ~700-800 m, Easy winner ~620-650 m).
-- Also done the same day (not castle): online room bots are EASY on a full-track room (same logic as a bot-match
-  EASY), all alike on a sprint room (`NetPlayer.MakeBotRunner`).
+only: the code lives in its own files, not as LevelGenerator defaults.
+- Wiring (2026-11-02): `Maps.CastleFull` (= 1, the same id as the castle sprint, so a castle match's tie-break sprint runs
+  in the castle), `Maps.FullChoice` (PlayerPrefs `MJArena.FullMap`), `Maps.Choice(sprint)`; `MatchState.MapFor` returns
+  `MapId` for every run kind (new builds). Now in `Maps.FullNames` and the picker (`EntrySprint` / `EntryMap`, icon
+  `UIMapIcon.CastleTall`: three floors and a swinging chandelier).
+- Track (`LevelGenerator.Castle.cs`, used only when `Maps.CastleFullActive`): floors 7 m apart (`CastleLaneGap`; floor 0 =
+  "Ground" pieces, so teleport / second life / boxes' safe spots use it; floors 1-2 = "CastleFloor" stone slabs with a
+  `CastleSlab` marker - bumping a slab's side is not a crash, you drop). Shared stretches of 80-120 m and 3-4 branches
+  (130-190 m, sometimes three floors): an UP chandelier under an opening takes you up (the slab starts where its throw
+  lands, worked out with the same swing / throw maths as the runner: `PlanUp`), blue mirrors switch floors, holes drop
+  you, the upper slab ends over a clear landing. Boxes at the same x on every floor (planned first, small obstacles keep
+  out, a gadget that takes the spot drops it). 2000-2500 m: the normal straight, castle finish gate with towers.
+  Each floor's touching pieces are merged before building (a collider seam could bump a runner off the ground).
+- Gadgets (`CastleGadgets.cs`, runner side `RunnerController.Castle.cs`): chandelier = real pendulum (`Chandelier.Step`),
+  grabbed by a jump, a tap throws you (UP 20 m/s to the floor above, ACROSS a normal jump over a spike chasm), no tap in
+  1.5 s = drop; magic book (frog 1.5 s, `StunKind.Cursed` with a duration, "CURSED!" toast, not counted as a soap slip);
+  crumbling stone bridge (`CrumblePlatform` stones); bats at head height (hazard; jump only after them); bookshelf +
+  torch lever (`CastleLever`, a `TrackSwitch`); mirrors (`CastleMirror`: blue = other floor, green +20 m, red -10 m, once
+  per runner, low enough to jump); two doors (low one to run in or jump, tall one unavoidable; the torch door skips the
+  stretch); rolling barrels / cannonballs (`CastleBarrel`, RunClock timing; a ball appearing right in front of a runner
+  passes through them); illusion walls shimmer (sometimes under bats: trust them). Spike pits / troughs only from 500 m.
+  All teleports go through `PlaceAt` (queued triggers ignored). No new networked fields (the frog already travels as
+  `StunId`); ghosts are drawn where they really are, `LevelGenerator.GhostFloorAt` finds the floor they stand on.
+- Bots: `BotHint` height bands (`bandLo/Hi`, checked when pressing) and choices (`group` / `option`, `LevelGenerator.Choices`:
+  equal paths picked at random, tells read right 60 / 85 / 95 % Easy / Normal / Hard); they time chandelier throws with the
+  runner's own maths (`ThinkHanging`) and hop barrels as they come. Castle obstacles forgive a slightly-off jump more than
+  NEON GAUNTLET's, so bots slip up more there: `BotBrain.CastleFactor` 5 (Easy `CastleEasyFactor` 3.5).
+- Tests: `Dev/CastleCheck` (21 gadget cases, right and wrong way); TestSuite on NEON GAUNTLET; BotSim on the castle
+  (perfect bots finish; Normal mean ~770 m, Easy winner mean ~635 m; NEON GAUNTLET baseline Normal mean ~650 m).
 
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).

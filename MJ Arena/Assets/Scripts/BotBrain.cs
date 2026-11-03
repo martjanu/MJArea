@@ -17,6 +17,10 @@ namespace MJArena
         // calibrated with the helpful mystery boxes on the track (second life / safety net keep bots going longer)
         // sim, 14 bots: Normal mean ~800 m, Easy winner ~650 m
         public static float EasyRate = 0.033f, NormalRate = 0.0145f, HardRate = 0.0105f;
+        /// <summary>DARK MAGE CASTLE 2.5 km: its obstacles forgive a slightly-off jump more often than NEON GAUNTLET's
+        /// gaps and platforms, so bots slip up more there (tuned by simulation to the same distances: 14 bots,
+        /// Normal mean ~700-800 m, Easy winner ~620-650 m).</summary>
+        public static float CastleFactor = 5f, CastleEasyFactor = 3.5f;
 
         public RunnerController runner;
         public LevelGenerator level;
@@ -27,6 +31,8 @@ namespace MJArena
         public float greed = 0.5f;
         /// <summary>For tests: no mistakes and no timing noise.</summary>
         public bool perfect;
+        /// <summary>For tests: always take this option of a castle choice (0 = choose as usual).</summary>
+        public int forceOption;
         /// <summary>Debug: where the last press happened.</summary>
         public float LastPressX = -1f, LastPressHold, LastPlannedX;
         public readonly System.Collections.Generic.List<string> Trace = new System.Collections.Generic.List<string>();
@@ -43,6 +49,11 @@ namespace MJArena
         readonly List<Event> events = new List<Event>();
         readonly HashSet<LevelGenerator.BotHint> seen = new HashSet<LevelGenerator.BotHint>();
         readonly HashSet<int> soapSeen = new HashSet<int>();
+        // DARK MAGE CASTLE: the option picked for each choice, the balls already hopped, the throw being timed
+        readonly Dictionary<int, int> picks = new Dictionary<int, int>();
+        readonly HashSet<int> ballSeen = new HashSet<int>();
+        Chandelier hangPlan;
+        float releaseAt = -1f;
         int scanned;
         float lastX = float.MinValue;
         bool wasFrozen;
@@ -78,6 +89,9 @@ namespace MJArena
             events.Clear();
             seen.Clear();
             soapSeen.Clear();
+            picks.Clear();
+            ballSeen.Clear();
+            hangPlan = null;
             scanned = 0;
             lastX = float.MinValue;
             pressPending = false;
@@ -107,6 +121,12 @@ namespace MJArena
         float MistakeChance(float x)
         {
             if (perfect) return 0f;
+            float castle = difficulty == BotDifficulty.Easy ? CastleEasyFactor : CastleFactor;
+            return MistakeOnTrack(x) * (level.IsCastle && !level.OnStraight(level.DistanceOf(x)) ? castle : 1f);
+        }
+
+        float MistakeOnTrack(float x)
+        {
             float dist = level.DistanceOf(x);
             if (difficulty == BotDifficulty.Easy)
             {
@@ -119,8 +139,26 @@ namespace MJArena
             return Rate * talent * (0.2f + 1.4f * d) * FogFactor;   // few mistakes early on, more as the track gets hard
         }
 
+        /// <summary>How often a bot reads a castle tell right (the torch door, the lottery mirror's colour, the lever).</summary>
+        float ChoiceSkill { get { return perfect ? 1f : difficulty == BotDifficulty.Easy ? 0.6f : difficulty == BotDifficulty.Normal ? 0.85f : 0.95f; } }
+
+        /// <summary>The option this bot takes in a castle choice (decided the first time it sees it).</summary>
+        int Pick(int group)
+        {
+            int o;
+            if (picks.TryGetValue(group, out o)) return o;
+            LevelGenerator.Choice c;
+            if (!level.Choices.TryGetValue(group, out c) || c.options < 1) return 0;
+            if (forceOption > 0 && forceOption <= c.options) return picks[group] = forceOption;   // tests
+            if (c.right > 0) o = Rand() < ChoiceSkill ? c.right : c.right % c.options + 1;   // read the tell, or the other way
+            else o = 1 + rng.Next(c.options);   // equal paths: any
+            picks[group] = o;
+            return o;
+        }
+
         void Plan(LevelGenerator.BotHint h, float v)
         {
+            if (h.group != 0 && h.option != Pick(h.group)) return;   // the other way of a castle choice
             float p = MistakeChance(h.x);
             bool mistake = Rand() < p;
             switch (h.kind)
@@ -166,10 +204,10 @@ namespace MJArena
                     break;
                 }
                 case LevelGenerator.HintKind.Avoid:
-                    if (!perfect && Rand() < p * 0.8f) events.Add(new Event { x = Mathf.Lerp(h.x, h.x2, Rand()), hold = 0.42f });
+                    if (!perfect && Rand() < p * 0.8f) events.Add(new Event { x = Mathf.Lerp(h.x, h.x2, Rand()), hold = 0.42f, hint = h });
                     break;
                 case LevelGenerator.HintKind.AvoidTap:
-                    if (mistake) events.Add(new Event { x = h.x, hold = 0.05f, air = true });
+                    if (mistake) events.Add(new Event { x = h.x, hold = 0.05f, air = true, hint = h });
                     break;
             }
         }
@@ -190,6 +228,51 @@ namespace MJArena
         /// <summary>How often a bot sees pink soap in time and hops over it.</summary>
         float SoapAvoid { get { return difficulty == BotDifficulty.Easy ? 0.5f : difficulty == BotDifficulty.Normal ? 0.8f : 0.95f; } }
 
+        /// <summary>
+        /// On a chandelier: works out (once) the moments of the swing whose throw lands on the target - the same
+        /// swing and throw maths as the runner - and lets go in the middle of the first such window, with human
+        /// timing noise; a mistake is letting go late, early or not at all (the drop).
+        /// </summary>
+        void ThinkHanging()
+        {
+            var ch = runner.Hanging;
+            if (hangPlan != ch)
+            {
+                hangPlan = ch;
+                releaseAt = -1f;
+                float th = runner.HangTheta, om = runner.HangOmega, dt = Time.fixedDeltaTime, v = runner.CurrentSpeed;
+                float kick = ch.up ? Chandelier.UpKick : runner.jumpVelocity;
+                int first = -1, last = -1, steps = Mathf.FloorToInt(runner.HangSecondsLeft / dt);
+                for (int k = 0; k < steps; k++)
+                {
+                    bool ok = ch.ThrowLands(ch.CenterAt(th), v, kick, runner.GravityUp, runner.GravityDown);
+                    if (ok && first < 0) first = k;
+                    if (ok) last = k;
+                    if (!ok && first >= 0) break;
+                    Chandelier.Step(ref th, ref om, runner.GravityUp, dt);
+                }
+                if (first >= 0)
+                {
+                    float t = (first + last) * 0.5f * dt;
+                    if (!perfect)
+                    {
+                        float p = MistakeChance(runner.transform.position.x);
+                        if (Rand() < p) t = Rand() < 0.5f ? 99f : t + (Rand() < 0.5f ? -1f : 1f) * Mathf.Lerp(0.15f, 0.35f, Rand());
+                        else t += Mathf.Clamp(Gauss() * TimingSigma * 1.5f, -3f * TimingSigma, 3f * TimingSigma);
+                    }
+                    releaseAt = Time.time + Mathf.Max(0f, t);
+                }
+                if (TraceOn) T("hang window " + first + ".." + last + " release in " + (releaseAt - Time.time).ToString("0.00"));
+            }
+            if (releaseAt >= 0f && Time.time >= releaseAt)
+            {
+                releaseAt = -1f;
+                pressPending = true;
+                holdUntil = Time.time + 0.05f;
+                if (TraceOn) T("let go@" + runner.transform.position.x.ToString("0.0"));
+            }
+        }
+
         /// <summary>Called by the runner every physics step.</summary>
         public void Think()
         {
@@ -203,6 +286,10 @@ namespace MJArena
                 for (int k = events.Count - 1; k >= 0; k--) if (events[k].x < x + 0.3f) events.RemoveAt(k);
             }
             float v = Mathf.Max(1f, runner.CurrentSpeed);
+
+            // swinging on a castle chandelier: time the throw (the swing goes back and forth, so no "sent back" here)
+            if (runner.Hanging != null) { ThinkHanging(); return; }
+            hangPlan = null;
 
             // sent back (second life): read the stretch ahead again from scratch
             if (x < lastX - 2f) { events.Clear(); seen.Clear(); scanned = 0; pressPending = false; holdUntil = -1f; }
@@ -238,6 +325,22 @@ namespace MJArena
                 }
             }
 
+            // castle barrels / cannonballs rolling at us on our floor: hop each one as it comes
+            if (CastleBarrel.All.Count > 0 && runner.CanJumpNow)
+            {
+                float feet = runner.transform.position.y - 0.92f;
+                foreach (var b in CastleBarrel.All)
+                {
+                    if (b == null || !b.ArmedFor(runner) || Mathf.Abs(b.floorY - feet) > 0.6f) continue;
+                    float dx = b.X - x;
+                    if (dx < 0.4f || dx > (v + b.speed) * 0.27f || !ballSeen.Add(b.BallId)) continue;
+                    if (!perfect && Rand() < MistakeChance(x)) continue;   // didn't see it coming
+                    pressPending = true;
+                    holdUntil = Time.time + 0.15f;
+                    return;
+                }
+            }
+
             // jumped far ahead (teleport): forget what we planned for the stretch we skipped
             float stale = Mathf.Max(6f, v * 0.6f);
             for (int k = events.Count - 1; k >= 0; k--) if (x - events[k].x > stale) events.RemoveAt(k);
@@ -256,6 +359,7 @@ namespace MJArena
                 }
                 events.RemoveAt(next);
                 if (e.unlessBoosted && Boosted) return;   // keep the boost: run under this box
+                if (e.hint != null && !e.hint.InBand(runner.transform.position.y)) return;   // a castle floor we're not on
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
                 pressPending = true;
                 holdUntil = Time.time + hold;

@@ -9,7 +9,8 @@ namespace MJArena
         void BuildRun(float length, bool decorate)
         {
             float left = cursorX, right = cursorX + length, top = GroundTop;
-            MakeBox("Ground", left, right, top, KillY - 4f, groundLine, groundGlow);
+            if (castle) CastleFloorPiece(0, left, right);   // castle stone (the start and the home straight)
+            else MakeBox("Ground", left, right, top, KillY - 4f, groundLine, groundGlow);
             if (decorate) Decorate(left, right, top);
             cursorX = right;
             lastRunLevel = level;

@@ -108,6 +108,9 @@ namespace MJArena
         /// <summary>Victory dance (after crossing the finish line).</summary>
         public bool Dancing { get; set; }
 
+        /// <summary>Swinging on a castle chandelier: both arms straight up, legs dangling.</summary>
+        public bool Hanging { get; set; }
+
         /// <summary>How a frozen stickman holds still in some FREEZE styles (typing at a desk, asleep...).</summary>
         public enum FrozenPose { None, Typing, Sleeping, Hero, Phone, Lotus, Crouch }
         public FrozenPose Frozen { get; set; }
@@ -201,6 +204,13 @@ namespace MJArena
                 tB = -0.35f + Random.Range(-r, r); kB = 0.1f;
                 aF = 2.2f + Random.Range(-r, r); eF = 0.3f + Random.Range(-r, r);
                 aB = -2.2f + Random.Range(-r, r); eB = -0.3f + Random.Range(-r, r);
+            }
+            else if (Hanging)
+            {
+                phase += dt * 6f;
+                float s = Mathf.Sin(phase);
+                tF = 0.25f + s * 0.15f; kF = 0.5f; tB = -0.1f - s * 0.15f; kB = 0.7f;
+                aF = 2.95f; eF = 0.05f; aB = -2.95f; eB = -0.05f;
             }
             else if (Dancing)
             {

@@ -77,7 +77,7 @@ namespace MJArena
         public int CurrentSeed { get; private set; }
         public float KillY { get { return baseGroundY + minLevel - 7f; } }
         /// <summary>Upside-down runners die above this.</summary>
-        public float KillTopY { get { return baseGroundY + maxLevel + 16f; } }
+        public float KillTopY { get { return baseGroundY + maxLevel + 16f + (castle ? CastleLaneGap * 2f : 0f); } }
 
         /// <summary>A built object. x is where it was built: moving pieces (saws, platforms) drift away
         /// from it over time, and each player builds a section at a different moment, so placement
@@ -112,12 +112,23 @@ namespace MJArena
             public float boxX, boxHold;
             /// <summary>Not needed to survive: a jump that only grabs a box floating over plain ground.</summary>
             public bool optional;
+            /// <summary>DARK MAGE CASTLE: only for a runner whose centre is in this height band (the floor it is on).</summary>
+            public float bandLo = float.NegativeInfinity, bandHi = float.PositiveInfinity;
+            /// <summary>DARK MAGE CASTLE: one way of a choice (a path, a door, a mirror): the bot follows the hints of
+            /// the option it picked for the group (0 = not part of a choice).</summary>
+            public int group, option;
+            public bool InBand(float y) { return y >= bandLo && y < bandHi; }
         }
+
+        /// <summary>A choice on the track: how many options, and which one the tell points to (0 = all equal).</summary>
+        public class Choice { public int options; public int right; }
+        public readonly Dictionary<int, Choice> Choices = new Dictionary<int, Choice>();
 
         public readonly List<BotHint> Hints = new List<BotHint>();
 
         void AddHint(BotHint h)
         {
+            if (castle) CastleTagHint(h);   // the floor it belongs to, and the choice it is part of
             int i = Hints.Count;
             while (i > 0 && Hints[i - 1].x > h.x) i--;
             Hints.Insert(i, h);
@@ -160,7 +171,8 @@ namespace MJArena
             // the map only changes the look (Maps): the castle hall around a DARK MAGE CASTLE sprint
             Maps.ActiveSprint = kind == TrackKind.Sprint;
             Maps.Active = map;
-            CastleDecor.For(this).Set(Maps.CastleSprintActive);
+            castle = Maps.CastleFullActive;   // the castle 2.5 km builds its own track (LevelGenerator.Castle.cs)
+            CastleDecor.For(this).Set(Maps.CastleSprintActive || castle, castle);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
@@ -169,6 +181,7 @@ namespace MJArena
             hasRange = false;
             switchId = 0;
             Hints.Clear();
+            Choices.Clear();
             sections.Clear();
             nextBoxAt = boxFromDistance;
             pendingDrop = 0f;
@@ -185,6 +198,7 @@ namespace MJArena
             // flat ground for the whole start line too (up to 15 runners, StartLineGap apart), then the safe start
             float line = kind == TrackKind.Normal ? (Net.MatchState.MaxPlayers - 1) * Net.MultiplayerGame.StartLineGap : 0f;
             BuildRun(safeStartLength + 15f + line, false);
+            ResetCastle();
             built = true;
         }
 

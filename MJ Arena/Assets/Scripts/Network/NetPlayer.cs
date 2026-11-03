@@ -392,7 +392,7 @@ namespace MJArena.Net
             // track - the network's grounded flag is newer than the (smoothed) position and runs ahead of it
             if (watched && !shown.flipped && game.level != null)
             {
-                float top = game.level.GroundTopAt(shownPos.x, true);
+                float top = game.level.GhostFloorAt(shownPos.x, shownPos.y - 0.92f);   // (the castle: the floor it's on)
                 shown.grounded = !float.IsNaN(top) && Mathf.Abs(shownPos.y - 0.92f - top) < 0.15f;
             }
 

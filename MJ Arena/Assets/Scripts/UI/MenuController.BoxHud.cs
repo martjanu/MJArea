@@ -109,6 +109,7 @@ namespace MJArena.UI
         void OnStunned(StunKind k)
         {
             if (k == StunKind.Zapped) ShowToast("ZAPPED!", "Struck by lightning", BoxEffects.ColorOf(BoxEffect.Lightning));
+            else if (k == StunKind.Cursed && boxRunner != null && boxRunner.CursedByBook) ShowToast("CURSED!", "A magic book turned you into a frog", Cosmetics.DarkLight);
             else if (k == StunKind.Slipped || k == StunKind.Cursed || k == StunKind.Surfed) ShowToast("SLIPPED!", "On someone's " + Soap.LastSlipName, BoxEffects.ColorOf(BoxEffect.Soap));
             else if (k == StunKind.Jolted) ShowToast("JOLTED", "Lightning close by - slower for a second", BoxEffects.ColorOf(BoxEffect.Lightning));
         }

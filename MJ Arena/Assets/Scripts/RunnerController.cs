@@ -193,6 +193,9 @@ namespace MJArena
             currentOrb = null;
             windCount = 0;
             triggered.Clear();
+            EndHang();
+            ResetCastleFor(float.NegativeInfinity);
+            CursedByBook = false;
             Effect = BoxEffect.None;
             BoxesTaken = 0;
             effectUntil = 0f;
@@ -236,7 +239,7 @@ namespace MJArena
                     lastJumpPressedTime = Time.time;
             }
 
-            if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning); visual.ShockStyle = ShockStyle; visual.Stun = Stun; }
+            if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning); visual.ShockStyle = ShockStyle; visual.Stun = Stun; visual.Hanging = Hanging != null; }
 
             if (level != null && (transform.position.y < level.KillY || transform.position.y > level.KillTopY)) Die("fell");
 
@@ -287,6 +290,8 @@ namespace MJArena
             if (IsRunning && IsGrounded && !wasGrounded && Time.time - airborneSince > 0.2f) Sound(Sfx.Land);
             if (!IsGrounded && wasGrounded) airborneSince = Time.time;
             wasGrounded = IsGrounded;
+
+            if (ChandelierStep()) return;   // swinging on a castle chandelier
 
             Vector2 v = rb.linearVelocity;
             float baseSpeed = (IsRunning && level != null) ? level.SpeedAt(Distance) : 0f;
@@ -384,7 +389,7 @@ namespace MJArena
             {
                 Vector2 n = c.GetContact(i).normal;
                 if (n.y * GravityDir > 0.5f) groundedThisStep = true;
-                else if (IsRunning && n.x < -0.7f)
+                else if (IsRunning && n.x < -0.7f && c.collider.GetComponent<CastleSlab>() == null)   // a castle slab's side: you just drop
                 {
                     if (c.collider.name == "Door" && ShieldBlocks(c.collider)) return;   // shield breaks through a closed door
                     Die("wall"); return;
@@ -398,6 +403,7 @@ namespace MJArena
             var hz = other.GetComponentInParent<Hazard>();
             if (hz != null && hz.IsArmedFor(this)) { if (ShieldBlocks(other) || Time.time < reviveGraceUntil) return; Die("hazard"); return; }
             if (!IsRunning) return;
+            if (CastleTrigger(other)) return;
 
             var soap = other.GetComponentInParent<Soap>();
             if (soap != null) { if (soap.TryStep(this)) Slip(soap.Style); return; }
@@ -481,6 +487,7 @@ namespace MJArena
             if (Finished && reason != "cap") return;   // past the finish line nothing can hurt you
             if (IsRunning && Effect == BoxEffect.SecondLife && reason != "cap" && Revive()) return;
             ClearIce();
+            EndHang();
             IsDead = true;
             IsRunning = false;
             // a crash ends any effect: no shield bubble or badge hanging around the wreck

@@ -15,8 +15,7 @@ namespace MJArena
         public const int NeonGauntlet = 0, CastleFull = 1;
 
         static readonly string[] SprintNames = { "NEON DASH", "DARK MAGE CASTLE" };
-        // the DARK MAGE CASTLE 2.5 km ("DARK MAGE CASTLE", CastleFull) is added here once its track is built (BACKLOG 13)
-        static readonly string[] FullNames = { "NEON GAUNTLET" };
+        static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE" };
 
         public static int Count(bool sprint) { return sprint ? SprintNames.Length : FullNames.Length; }
         public static string Name(bool sprint, int map)
@@ -83,13 +82,15 @@ namespace MJArena
             return d;
         }
 
-        /// <summary>Show the castle (a new castle sprint) or clear it away (any other track).</summary>
-        public void Set(bool on)
+        /// <summary>Show the castle (a castle sprint, or `tall`: the castle 2.5 km with its floors) or clear it away.</summary>
+        public void Set(bool on, bool tall = false)
         {
             foreach (var kv in built) if (kv.Value != null) Destroy(kv.Value);
             built.Clear();
             enabled = on;
+            this.tall = tall;
         }
+        bool tall;
 
         float Floor { get { return level.baseGroundY; } }
 
@@ -116,6 +117,7 @@ namespace MJArena
 
         GameObject Build(int index)
         {
+            if (tall) return BuildTall(index);
             var go = new GameObject("Castle" + index);
             go.transform.SetParent(transform, false);
             float x0 = index * Piece, y = Floor;
@@ -221,6 +223,59 @@ namespace MJArena
                     var m = f.main;
                     m.startColor = new ParticleSystem.MinMaxGradient(Edge, new Color(0.35f, 0.4f, 1f));
                     m.simulationSpace = ParticleSystemSimulationSpace.Local;   // the flames sway with the chandelier
+                }
+            }
+            return go;
+        }
+
+        /// <summary>
+        /// The castle 2.5 km: a hall three floors tall (the track builds the real floors - stone slabs - and the
+        /// brick ground itself). Behind them: the back wall, columns up to the vault, a torch on each column and a
+        /// Gothic window on every floor, banners. No chandeliers here (the real ones are gadgets).
+        /// </summary>
+        GameObject BuildTall(int index)
+        {
+            var go = new GameObject("CastleTall" + index);
+            go.transform.SetParent(transform, false);
+            float x0 = index * Piece, y = Floor;
+            go.transform.position = new Vector3(x0, y, 0f);
+            var t = go.transform;
+            var rnd = new System.Random(index * 7919 + 29);
+            System.Func<Color, float, float, Color> H = (c, g, a) => NeonDraw.Hdr(c, g, a);
+            const float gap = LevelGenerator.CastleLaneGap, vault = gap * 3f + 0.5f;
+            NeonDraw.Fill(t, "Wall", new Vector2(Piece * 0.5f, vault * 0.5f - 6f), new Vector2(Piece + 0.05f, vault + 12f), Wall, -30);
+            NeonDraw.Line(t, "Vault", H(Edge, 1.2f, 0.9f), 0.07f, false, new[] { new Vector3(0f, vault), new Vector3(Piece, vault) }, -6);
+            for (int k = 0; k < 2; k++)
+            {
+                float cx = 2f + k * 10f;
+                NeonDraw.Line(t, "Column", H(Stone, 0.8f, 0.6f), 0.06f, false, new[] { new Vector3(cx - 0.35f, -6f), new Vector3(cx - 0.35f, vault) }, -12);
+                NeonDraw.Line(t, "Column", H(Stone, 0.8f, 0.6f), 0.06f, false, new[] { new Vector3(cx + 0.35f, -6f), new Vector3(cx + 0.35f, vault) }, -12);
+                for (int f = 0; f < 3; f++)
+                {
+                    float fy = f * gap;
+                    NeonDraw.Line(t, "Bracket", H(Edge, 1.2f, 0.8f), 0.05f, false, new[] { new Vector3(cx + 0.35f, fy + 3.1f), new Vector3(cx + 0.6f, fy + 3.3f), new Vector3(cx + 0.6f, fy + 3.6f) }, -11);
+                    var fire = Particles.DarkFlames(t, new Vector3(cx + 0.6f, fy + 3.75f, 0f), 8f, new Vector3(0.12f, 0.08f, 0.01f), 0.9f, 0.32f, -10);
+                    var fm = fire.main;
+                    fm.startColor = new ParticleSystem.MinMaxGradient(Edge, new Color(0.35f, 0.4f, 1f));
+                }
+            }
+            for (int f = 0; f < 3; f++)
+            {
+                float fy = f * gap, wx = 7f, wy = fy + 2.2f, ww = 1.6f, wh = 2.4f;
+                var arch = new List<Vector3> { new Vector3(wx - ww * 0.5f, wy), new Vector3(wx - ww * 0.5f, wy + wh) };
+                for (int i = 0; i <= 8; i++) pts2(arch, wx, wy + wh, ww * 0.5f, Mathf.PI * i / 8f);
+                arch.Add(new Vector3(wx + ww * 0.5f, wy));
+                NeonDraw.Fill(t, "Glass", new Vector2(wx, wy + wh * 0.6f), new Vector2(ww, wh * 1.2f), new Color(0.06f, 0.08f, 0.2f, 1f), -14);
+                NeonDraw.Line(t, "Window", H(Edge, 1f, 0.8f), 0.06f, true, arch.ToArray(), -12);
+                NeonDraw.Line(t, "Mullion", H(Edge, 0.7f, 0.5f), 0.03f, false, new[] { new Vector3(wx, wy), new Vector3(wx, wy + wh + 0.5f) }, -12);
+                if (f == 2 || rnd.NextDouble() < 0.3) NeonDraw.Line(t, "Moon", H(new Color(0.85f, 0.9f, 1f), 1.4f, 0.9f), 0.05f, true, NeonDraw.CirclePoints(new Vector2(wx + 0.35f, wy + wh * 0.75f), 0.22f, 14), -13);
+                // a banner on every other floor
+                if (rnd.NextDouble() < 0.5)
+                {
+                    float bx = 13.5f + (float)rnd.NextDouble() * 2f, top = fy + 5.6f;
+                    var banner = new[] { new Vector3(bx - 0.4f, top), new Vector3(bx + 0.4f, top), new Vector3(bx + 0.4f, top - 1.8f), new Vector3(bx, top - 2.15f), new Vector3(bx - 0.4f, top - 1.8f) };
+                    NeonDraw.Fill(t, "Cloth", new Vector2(bx, top - 0.95f), new Vector2(0.8f, 1.9f), new Color(0.12f, 0.06f, 0.3f, 1f), -12);
+                    NeonDraw.Line(t, "Banner", H(Violet, 1.3f, 0.85f), 0.05f, true, banner, -11);
                 }
             }
             return go;

@@ -341,7 +341,7 @@ namespace MJArena
             go.transform.position = new Vector3(x, GroundTop, 0f);
             const float sq = 0.5f, gateH = 8f;
             int cols = 3, rows = Mathf.RoundToInt(gateH / sq);
-            bool dark = TrackSkins.FlameSpikes;   // DARK MAGE theme: a dark-blue / violet gate burning with dark flames
+            bool dark = TrackSkins.FlameSpikes || castle;   // DARK MAGE theme / the castle: a dark-blue / violet gate burning with dark flames
             var white = dark ? new Color(0.35f, 0.3f, 0.85f, 0.95f) : new Color(0.95f, 0.95f, 1f, 0.95f);
             var black = dark ? new Color(0.05f, 0.06f, 0.2f, 0.95f) : new Color(0.03f, 0.03f, 0.06f, 0.95f);
             for (int c = 0; c < cols; c++)
@@ -360,6 +360,7 @@ namespace MJArena
             NeonDraw.Line(go.transform, "BannerEdge", gold, 0.07f, true, NeonDraw.RectPoints(new Vector2(0f, gateH + 1f), new Vector2(cols * sq + 0.6f + 2.4f, 1.1f)), 8);
             // "FINISH" written with line strokes on the banner
             Letters(go.transform, "FINISH", new Vector2(-1.45f, gateH + 0.72f), 0.42f, 0.56f, gold);
+            if (castle) CastleGate(go.transform, gateH);
             Track(go, x + 2f);
         }
 

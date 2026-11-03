@@ -21,9 +21,8 @@ namespace MJArena.UI
         readonly Dictionary<Button, System.Action> mapPicked = new Dictionary<Button, System.Action>();
 
         /// <summary>Every map you can pick: (its mode - sprint track?, map of that track).</summary>
-        // (the DARK MAGE CASTLE 2.5 km - false, Maps.CastleFull - joins the list once its track is built: BACKLOG 13)
-        static readonly bool[] EntrySprint = { false, true, true };
-        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.NeonDash, Maps.DarkMageCastle };
+        static readonly bool[] EntrySprint = { false, false, true, true };
+        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.CastleFull, Maps.NeonDash, Maps.DarkMageCastle };
         /// <summary>The modes, in the mode window's order.</summary>
         static readonly bool[] Modes = { false, true };
 
@@ -231,7 +230,7 @@ namespace MJArena.UI
     /// <summary>A map's neon icon (the map window and the map buttons).</summary>
     public class UIMapIcon : MaskableGraphic
     {
-        public int map;   // Maps.NeonDash / DarkMageCastle, or Gauntlet (the full track)
+        public int map;   // Maps.NeonDash / DarkMageCastle, or Gauntlet / CastleTall (the full-track maps)
         public const int Gauntlet = 100, CastleTall = 101;
         float t;
 
@@ -265,6 +264,24 @@ namespace MJArena.UI
                 float f = 0.06f + Mathf.Sin(t * 9f) * 0.015f;
                 Bar(vh, P(-0.38f, 0.55f), P(-0.38f, 0.55f + f), 6f, violet);   // a torch flickering
                 Bar(vh, P(0.38f, 0.55f), P(0.38f, 0.55f + f), 6f, violet);
+            }
+            else if (map == CastleTall)
+            {
+                // DARK MAGE CASTLE 2.5 km: three stacked floors, a chandelier swinging between them, torches
+                Color edge = new Color(0.45f, 0.78f, 1f), stone = new Color(0.3f, 0.35f, 0.85f), violet = new Color(0.55f, 0.35f, 1f), gold = new Color(1f, 0.78f, 0.35f);
+                Bar(vh, P(-0.75f, 0.08f), P(0.75f, 0.08f), 3f, stone);
+                Bar(vh, P(-0.1f, 0.42f), P(0.75f, 0.42f), 3f, edge);
+                Bar(vh, P(-0.75f, 0.76f), P(0.3f, 0.76f), 3f, edge);
+                Bar(vh, P(-0.75f, 0.08f), P(-0.75f, 0.98f), 2f, stone);
+                Bar(vh, P(0.75f, 0.08f), P(0.75f, 0.98f), 2f, stone);
+                float a = Mathf.Sin(t * 2.2f) * 0.5f;
+                Vector2 pv = P(-0.35f, 0.72f), ring = pv + new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * 0.24f * s;
+                Bar(vh, pv, ring, 2f, gold);
+                Bar(vh, ring - new Vector2(0.09f * s, 0f), ring + new Vector2(0.09f * s, 0f), 3f, gold);
+                float f = 0.05f + Mathf.Sin(t * 9f) * 0.015f;
+                Bar(vh, P(0.5f, 0.55f), P(0.5f, 0.55f + f), 6f, violet);
+                Bar(vh, P(-0.5f, 0.88f), P(-0.5f, 0.88f + f), 6f, violet);
+                Bar(vh, P(0.3f, 0.2f), P(0.3f, 0.2f + f), 6f, violet);
             }
             else if (map == Gauntlet)
             {

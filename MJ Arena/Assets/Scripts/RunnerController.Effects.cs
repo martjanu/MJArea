@@ -268,6 +268,7 @@ namespace MJArena
             if (HasShield) { BreakShield(); return; }
             if (Effect == BoxEffect.Freeze) { Thaw(); return; }
             ShockStyle = lightningStyle;
+            CursedByBook = false;
             StartStun(StunKind.Zapped);
         }
 
@@ -279,6 +280,7 @@ namespace MJArena
         public void Slip(int soapStyle = 0)
         {
             if (!CanBeHit) return;
+            CursedByBook = false;
             if (HasShield) { BreakShield(); return; }
             StartStun(SlipKind(soapStyle));
         }
@@ -301,10 +303,10 @@ namespace MJArena
             if (Stunned != null) Stunned(StunKind.Jolted);
         }
 
-        void StartStun(StunKind kind)
+        void StartStun(StunKind kind, float seconds = BoxEffects.StunSeconds)
         {
             hardStun = kind;
-            stunUntil = Time.time + BoxEffects.StunSeconds;
+            stunUntil = Time.time + seconds;
             lastJumpPressedTime = -10f;
             Sound(kind == StunKind.Zapped ? Sfx.FxCrack : (kind == StunKind.Cursed ? (AudioManager.Has(Sfx.DmCroak) ? Sfx.DmCroak : Sfx.DmPages) : (kind == StunKind.Surfed ? Sfx.SpClang : Sfx.FxThaw)));
             if (Stunned != null) Stunned(kind);
@@ -383,6 +385,7 @@ namespace MJArena
             // everything from there on works for us again (doors shut, platforms whole, orbs unused)
             foreach (var sw in TrackSwitch.All) if (sw != null && sw.transform.position.x > spot.x - 0.5f) sw.ResetFor(this);
             foreach (var orb in level.GetComponentsInChildren<JumpOrb>()) if (orb.transform.position.x > spot.x) orb.ResetFor(this);
+            ResetCastleFor(spot.x);
             shieldedFrom.Clear();
             Effect = BoxEffect.None;
             Explosion.Spawn(transform.position, BoxEffects.ColorOf(BoxEffect.SecondLife), 1.8f, 0.4f);
@@ -407,6 +410,7 @@ namespace MJArena
         void PlaceAt(Vector3 spot)
         {
             placedAtStep = Time.fixedTime;
+            EndHang();
             SetGravity(1f, false);
             transform.position = spot;
             rb.position = spot;
