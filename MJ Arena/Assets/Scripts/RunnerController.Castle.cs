@@ -7,13 +7,12 @@ namespace MJArena
     {
         /// <summary>The chandelier this runner is swinging on (null = not hanging).</summary>
         public Chandelier Hanging { get; private set; }
-        float hangTheta, hangOmega, hangSince;
+        Chandelier.HangState hang;
         /// <summary>The last frog stun came from a castle magic book (not a rival's DARK MAGE soap).</summary>
         public bool CursedByBook { get; private set; }
 
-        public float HangTheta { get { return hangTheta; } }
-        public float HangOmega { get { return hangOmega; } }
-        public float HangSecondsLeft { get { return Hanging != null ? Mathf.Max(0f, Chandelier.HangSeconds - (Time.time - hangSince)) : 0f; } }
+        /// <summary>The swing so far (bots copy it to work out when to let go).</summary>
+        public Chandelier.HangState Hang { get { return hang; } }
 
         public float GravityUp { get { return Mathf.Abs(Physics2D.gravity.y) * gravityScale; } }
         public float GravityDown { get { return GravityUp * fallGravityMultiplier; } }
@@ -32,10 +31,10 @@ namespace MJArena
             }
             CurrentSpeed = level != null ? level.SpeedAt(Distance) * BoostFactor() * EffectSpeedFactor() * JoltFactor : 0f;
             if (Time.time - lastJumpPressedTime <= jumpBufferTime) { LetGo(true); return false; }
-            if (Time.time - hangSince >= Chandelier.HangSeconds) { LetGo(false); return false; }
+            if (hang.done) { LetGo(false); return false; }
             float dt = Time.fixedDeltaTime;
-            Chandelier.Step(ref hangTheta, ref hangOmega, GravityUp, dt);
-            Vector2 target = Hanging.CenterAt(hangTheta);
+            Chandelier.Step(ref hang, Hanging.pump, GravityUp, dt);
+            Vector2 target = Hanging.CenterAt(hang.theta);
             rb.gravityScale = 0f;
             rb.linearVelocity = (target - rb.position) / dt;
             return true;
@@ -46,11 +45,10 @@ namespace MJArena
             Hanging = ch;
             ch.Grab(this);
             Vector2 d = c - ch.pivot;
-            hangTheta = Mathf.Atan2(d.x, -d.y);
+            hang = new Chandelier.HangState { theta = Mathf.Atan2(d.x, -d.y) };
             // the swing keeps your running speed: the same throw for everyone who grabs it the same way
             float v = level != null ? level.SpeedAt(Distance) * BoostFactor() * EffectSpeedFactor() * JoltFactor : CurrentSpeed;
-            hangOmega = v / Chandelier.Radius;
-            hangSince = Time.time;
+            hang.omega = v / Chandelier.Radius;
             lastJumpPressedTime = -10f;
             canCutJump = false;
             Sound(Sfx.Land, 0.8f, 1.3f);
@@ -60,13 +58,14 @@ namespace MJArena
         void LetGo(bool thrown)
         {
             var ch = Hanging;
+            bool pumped = hang.pumped;
             EndHang();
             lastJumpPressedTime = -10f;
             lastGroundedTime = -10f;
             canCutJump = false;   // a throw is always the whole throw (the same for a tap and a hold)
             highJumpPlayed = true;
             airborneSince = Time.time;
-            rb.linearVelocity = new Vector2(CurrentSpeed, thrown ? (ch.up ? Chandelier.UpKick : jumpVelocity) : 0f);
+            rb.linearVelocity = new Vector2(CurrentSpeed, thrown ? ch.Kick(pumped, jumpVelocity) : 0f);
             if (thrown) Sound(ch.up ? Sfx.JumpHigh : Sfx.Jump, 0.9f, ch.up ? 1.1f : 1f);
         }
 
@@ -74,7 +73,7 @@ namespace MJArena
         public bool ThrowWouldLand()
         {
             if (Hanging == null) return false;
-            return Hanging.ThrowLands(rb.position, CurrentSpeed, Hanging.up ? Chandelier.UpKick : jumpVelocity, GravityUp, GravityDown);
+            return Hanging.ThrowLands(rb.position, CurrentSpeed, Hanging.Kick(hang.pumped, jumpVelocity), GravityUp, GravityDown);
         }
 
         void EndHang()
@@ -92,6 +91,14 @@ namespace MJArena
             StartStun(StunKind.Cursed, MagicBook.FrogSeconds);
         }
 
+        /// <summary>Caught by a castle chase (boulder / spirit): a SHIELD breaks instead, else a crash (second life as usual).</summary>
+        public void CaughtBy(string why)
+        {
+            if (!CanBeHit) return;
+            if (HasShield) { BreakShield(); return; }
+            Die(why);
+        }
+
         /// <summary>A mirror or a door moved us (the same safe path as a teleport: queued triggers are ignored).</summary>
         void Warp(Vector3 spot)
         {
@@ -100,6 +107,16 @@ namespace MJArena
             PlaceAt(spot);
             TeleportFx.Play(from, spot, Outfit != null ? Outfit.look[CosmeticSlot.Teleport] : 0);
             Sound(Sfx.FxRevive, 0.6f, 1.4f);
+        }
+
+        /// <summary>A hazard that turns dangerous while we're already in it (rhythmic spikes rising under us).</summary>
+        void OnTriggerStay2D(Collider2D other)
+        {
+            if (IsDead || JustPlaced || !IsRunning) return;
+            var hz = other.GetComponentInParent<Hazard>();
+            if (hz == null || hz.armedFor == null || !hz.IsArmedFor(this)) return;
+            if (ShieldBlocks(other) || Time.time < reviveGraceUntil) return;
+            Die("hazard");
         }
 
         /// <summary>The castle's triggers. True if `other` was one of them.</summary>

@@ -165,6 +165,15 @@ namespace MJArena
         }
 
         /// <summary>Removes the old track and builds a new one from this seed (0 = random).</summary>
+        /// <summary>Removes the old track and builds a new one from this seed (0 = random). `practice`: solo practice
+        /// (the castle is then the "more action" castle, LevelGenerator.CastleAction.cs).</summary>
+        public void ResetTrack(int newSeed, TrackKind kind, int map, bool practice)
+        {
+            castleActionWanted = practice;
+            ResetTrack(newSeed, kind, map);
+        }
+        bool castleActionWanted;
+
         public void ResetTrack(int newSeed, TrackKind kind = TrackKind.Normal, int map = 0)
         {
             Kind = kind;
@@ -172,6 +181,8 @@ namespace MJArena
             Maps.ActiveSprint = kind == TrackKind.Sprint;
             Maps.Active = map;
             castle = Maps.CastleFullActive;   // the castle 2.5 km builds its own track (LevelGenerator.Castle.cs)
+            castleAction = castle && ((castleActionWanted && CastleActionInPractice) || CastleActionEverywhere);
+            castleActionWanted = false;
             CastleDecor.For(this).Set(Maps.CastleSprintActive || castle, castle);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);

@@ -38,7 +38,7 @@ namespace MJArena
         public readonly System.Collections.Generic.List<string> Trace = new System.Collections.Generic.List<string>();
         public static bool TraceOn;
         // call sites check TraceOn first, so the message isn't even built when tracing is off
-        void T(string m) { if (!TraceOn) return; Trace.Add(m); if (Trace.Count > 12) Trace.RemoveAt(0); }
+        void T(string m) { if (!TraceOn) return; Trace.Add(m); if (Trace.Count > 24) Trace.RemoveAt(0); }
 
         struct Event
         {
@@ -240,20 +240,21 @@ namespace MJArena
             {
                 hangPlan = ch;
                 releaseAt = -1f;
-                float th = runner.HangTheta, om = runner.HangOmega, dt = Time.fixedDeltaTime, v = runner.CurrentSpeed;
-                float kick = ch.up ? Chandelier.UpKick : runner.jumpVelocity;
-                int first = -1, last = -1, steps = Mathf.FloorToInt(runner.HangSecondsLeft / dt);
-                for (int k = 0; k < steps; k++)
+                var s = runner.Hang;
+                float dt = Time.fixedDeltaTime, v = runner.CurrentSpeed;
+                int first = -1, last = -1;
+                for (int k = 0; k < 1000 && !s.done; k++)
                 {
-                    bool ok = ch.ThrowLands(ch.CenterAt(th), v, kick, runner.GravityUp, runner.GravityDown);
+                    bool ok = ch.ThrowLands(ch.CenterAt(s.theta), v, ch.Kick(s.pumped, runner.jumpVelocity), runner.GravityUp, runner.GravityDown);
                     if (ok && first < 0) first = k;
                     if (ok) last = k;
                     if (!ok && first >= 0) break;
-                    Chandelier.Step(ref th, ref om, runner.GravityUp, dt);
+                    Chandelier.Step(ref s, ch.pump, runner.GravityUp, dt);
                 }
                 if (first >= 0)
                 {
-                    float t = (first + last) * 0.5f * dt;
+                    // the middle of the first window - but never later than its end (the swing may stop there)
+                    float t = Mathf.Min((first + last) * 0.5f, first + 20) * dt;
                     if (!perfect)
                     {
                         float p = MistakeChance(runner.transform.position.x);
@@ -271,6 +272,50 @@ namespace MJArena
                 holdUntil = Time.time + 0.05f;
                 if (TraceOn) T("let go@" + runner.transform.position.x.ToString("0.0"));
             }
+        }
+
+        float dodgeSkipUntilX = float.MinValue;
+
+        /// <summary>
+        /// The moving castle hazards follow RunClock, so where they'll be is known: if running on would get us hit within
+        /// the next second, jump now with the first hold that stays clear (none clear: keep running and look again next
+        /// step). A mistake is not seeing it. True when it pressed.
+        /// </summary>
+        bool DodgeTimed(float x, float v)
+        {
+            float feet = runner.transform.position.y - 0.92f;
+            bool near = false;
+            foreach (var h in TimedHazards.All)
+                if (h != null && h.ToX > x && h.FromX < x + v * 1.1f + 1f && Mathf.Abs(h.FloorY - feet) < 0.6f) { near = true; break; }
+            if (!near || !PathHit(x, feet, v, -1f)) return false;
+            if (x < dodgeSkipUntilX) return false;
+            if (!perfect && Rand() < MistakeChance(x)) { dodgeSkipUntilX = x + v * 0.6f; return false; }
+            foreach (float hold in DodgeHolds)
+                if (!PathHit(x, feet, v, hold))
+                {
+                    pressPending = true;
+                    holdUntil = Time.time + hold;
+                    if (TraceOn) T("dodge@" + x.ToString("0.0") + " hold " + hold.ToString("0.00"));
+                    return true;
+                }
+            return false;
+        }
+        static readonly float[] DodgeHolds = { 0.42f, 0.25f, 0.12f, 0.02f };
+
+        /// <summary>Would we be hit in the next second running on (hold &lt; 0) or jumping now with this hold?
+        /// (flat floor assumed: the moving hazards stand on plain floor)</summary>
+        bool PathHit(float x, float feet, float v, float hold)
+        {
+            float now = RunClock.Now;
+            for (float t = 0.02f; t <= 1.1f; t += 0.02f)
+            {
+                float dx = v * t, h = hold < 0f ? 0f : level.FeetAt(hold, v, dx);
+                if (h < -1f) h = 0f;   // landed again
+                var body = new Rect(x + dx - 0.3f, feet + h, 0.6f, 1.8f);
+                foreach (var hz in TimedHazards.All)
+                    if (hz != null && hz.ToX > body.xMin && hz.FromX < body.xMax && hz.Hits(body, now + t)) return true;
+            }
+            return false;
         }
 
         /// <summary>Called by the runner every physics step.</summary>
@@ -325,13 +370,17 @@ namespace MJArena
                 }
             }
 
+            // castle axes, rhythmic spikes, falling stones: look ahead, and jump (or not) so none of them hits us
+            if (TimedHazards.All.Count > 0 && runner.CanJumpNow && DodgeTimed(x, v)) return;
+            if (TraceOn && events.Count > 0 && Time.frameCount % 20 == 0) T("at " + x.ToString("0.0") + " y=" + runner.transform.position.y.ToString("0.0") + " next " + events[0].x.ToString("0.0") + " can=" + runner.CanJumpNow + " st=" + runner.Stun);
+
             // castle barrels / cannonballs rolling at us on our floor: hop each one as it comes
             if (CastleBarrel.All.Count > 0 && runner.CanJumpNow)
             {
                 float feet = runner.transform.position.y - 0.92f;
                 foreach (var b in CastleBarrel.All)
                 {
-                    if (b == null || !b.ArmedFor(runner) || Mathf.Abs(b.floorY - feet) > 0.6f) continue;
+                    if (b == null || !b.ArmedFor(runner) || Mathf.Abs(b.floorY - feet) > 0.6f || b.lift > 1.5f) continue;   // (a high fireball: stay low)
                     float dx = b.X - x;
                     if (dx < 0.4f || dx > (v + b.speed) * 0.27f || !ballSeen.Add(b.BallId)) continue;
                     if (!perfect && Rand() < MistakeChance(x)) continue;   // didn't see it coming
@@ -359,7 +408,13 @@ namespace MJArena
                 }
                 events.RemoveAt(next);
                 if (e.unlessBoosted && Boosted) return;   // keep the boost: run under this box
-                if (e.hint != null && !e.hint.InBand(runner.transform.position.y)) return;   // a castle floor we're not on
+                if (e.hint != null && !e.hint.InBand(runner.transform.position.y))
+                {
+                    // still coming down from above onto that floor (a big throw): keep it for when we land
+                    if (!runner.CanJumpNow && runner.transform.position.y >= e.hint.bandHi && x <= e.x + Mathf.Max(1f, v * 0.5f)) { events.Add(e); return; }
+                    if (TraceOn) T("skip@" + x.ToString("0.0") + " band " + e.hint.bandLo.ToString("0") + ".." + e.hint.bandHi.ToString("0"));
+                    return;   // a castle floor we're not on
+                }
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
                 pressPending = true;
                 holdUntil = Time.time + hold;

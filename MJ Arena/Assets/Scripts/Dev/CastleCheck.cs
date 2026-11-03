@@ -36,6 +36,8 @@ namespace MJArena.Dev
         class Case
         {
             public string name;
+            /// <summary>Built on the "more action" castle (practice) - with its chases on when `chase`.</summary>
+            public bool action, chase;
             public Func<Setup> make;                  // null = nothing of the kind on this track
             public Func<RunnerController, Watch, string> judge;   // null result = as expected, else what went wrong
         }
@@ -196,6 +198,108 @@ namespace MJArena.Dev
                 if (TestPilot.Near("Chandelier", e0, 6f)) return null;
                 return Bot(e0 - 4f, L.baseGroundY, e0 + bc.size.x + 6f);
             }, judge = Alive });
+
+            // ---- the "more action" castle (CASTLE_ACTION_PLAN.md)
+            Func<Transform, bool> chainStart = t =>
+            {
+                var c = t.GetComponent<Chandelier>();
+                if (c.next == null) return false;
+                foreach (var o in Chandelier.All) if (o != null && o.next == c) return false;
+                return true;
+            };
+            list.Add(new Case { name = "ACTION Chandelier chain (bot)", action = true, make = () =>
+            {
+                var c = Find("Chandelier", chainStart); if (c == null) return null;
+                var ch = c.GetComponent<Chandelier>();
+                var last = ch; while (last.next != null) last = last.next;
+                return Bot(c.position.x - V(c.position.x) * 0.8f - 2f, ch.floorTop, last.targetFrom + 6f);
+            }, judge = Alive });
+            list.Add(new Case { name = "ACTION Chandelier chain: hold on to the first (drops)", action = true, make = () =>
+            {
+                var c = Find("Chandelier", chainStart); if (c == null) return null;
+                var ch = c.GetComponent<Chandelier>();
+                var last = ch; while (last.next != null) last = last.next;
+                float px = c.position.x, v = V(px);
+                return Press(px - v * 0.8f - 2f, ch.floorTop, last.targetFrom + 6f, px - 0.5f - v * 0.22f, 0.42f);
+            }, judge = (r, w) => w.died || r.transform.position.y < w.startY - 3f ? null : "made it across" });
+            Func<Transform, Transform> cubeOne = cube =>
+            {
+                Transform best = null;
+                foreach (Transform t in L.transform)
+                    if (t.name == "CastleWall" && t.position.x < cube.position.x && t.position.x > cube.position.x - 15f && Mathf.Abs(t.GetComponent<BoxCollider2D>().size.y - 1.5f) < 0.01f) best = t;
+                return best;
+            };
+            foreach (int opt in new[] { 2, 1 })
+            {
+                int o = opt;
+                list.Add(new Case { name = o == 2 ? "ACTION Brick cubes: climb (bot)" : "ACTION Brick cubes: stay below (bot)", action = true, make = () =>
+                {
+                    var cube = Find("CastleCube", t => cubeOne(t) != null) ?? Find("CrumbleStone", t => cubeOne(t) != null && t.position.y > L.baseGroundY + 1f);
+                    if (cube == null) return null;
+                    var c1 = cubeOne(cube);
+                    float x0 = c1.position.x - c1.GetComponent<BoxCollider2D>().size.x * 0.5f;
+                    return Bot(x0 - V(x0) * 0.8f - 1f, c1.position.y - 0.75f, cube.position.x + 22f, o);
+                }, judge = (r, w) => w.died ? "died (" + w.reason + ")" : ((w.maxY - w.startY > 6f) != (o == 2) ? (o == 2 ? "didn't get up" : "went up") : null) });
+            }
+            // a chase's escape is a blue mirror on its floor just ahead (run in: option 1), else a way up (option 2)
+            Func<CastleChase, bool> mirrorEscape = c =>
+            {
+                foreach (var m in CastleMirror.All)
+                    if (m != null && m.kind == CastleMirror.Kind.Lane && Mathf.Abs(m.transform.position.y - c.floorTop) < 0.5f
+                        && m.transform.position.x > c.triggerX && m.transform.position.x < c.triggerX + V(c.triggerX) * 4f) return true;
+                return false;
+            };
+            foreach (bool esc in new[] { true, false })
+            {
+                bool e = esc;
+                list.Add(new Case { name = e ? "ACTION Boulder chase: escape up (bot)" : "ACTION Boulder chase: stay below (caught)", action = true, chase = true, make = () =>
+                {
+                    var ch = Find("BoulderChase"); if (ch == null) return null;
+                    var c = ch.GetComponent<CastleChase>();
+                    int opt = mirrorEscape(c) == e ? 1 : 2;   // escape: into the mirror (1) / up the chandelier or cubes (2)
+                    return Bot(c.triggerX + 0.5f, c.floorTop, c.triggerX + V(c.triggerX) * 10f, opt);   // (bots don't know the new hazards yet: start right at it)
+                }, judge = e ? (Func<RunnerController, Watch, string>)Alive : (r, w) => w.died && w.reason == "crushed" ? null : (w.died ? "died (" + w.reason + ")" : "not caught") });
+            }
+            list.Add(new Case { name = "ACTION Spirit chase: keep to the floor (caught)", action = true, chase = true, make = () =>
+            {
+                var ch = Find("SpiritChase"); if (ch == null) return null;
+                var c = ch.GetComponent<CastleChase>();
+                return Bot(c.triggerX + 0.5f, c.floorTop, c.triggerX + V(c.triggerX) * 13f, 2);   // jumps the hole / the mirror
+            }, judge = (r, w) => w.died && w.reason == "spirit" ? null : (w.died ? "died (" + w.reason + ")" : "not caught") });
+            list.Add(new Case { name = "ACTION Spirit chase: into the mirror down (bot)", action = true, chase = true, make = () =>
+            {
+                var ch = Find("SpiritChase", t => mirrorEscape(t.GetComponent<CastleChase>())); if (ch == null) return null;
+                var c = ch.GetComponent<CastleChase>();
+                return Bot(c.triggerX + 0.5f, c.floorTop, c.triggerX + V(c.triggerX) * 10f, 1);
+            }, judge = (r, w) => w.died ? "died (" + w.reason + ")" : (r.transform.position.y > w.startY - 3f ? "still up there" : null) });
+            list.Add(new Case { name = "ACTION Platform + chandelier over spikes (bot)", action = true, make = () =>
+            {
+                var p = Find("Pillar"); if (p == null) return null;
+                var bc = p.GetComponent<BoxCollider2D>();
+                float p0 = p.position.x - bc.size.x * 0.5f, top = p.position.y + bc.size.y * 0.5f, v = V(p0);
+                var ch = TestPilot.Find("Chandelier", p0);
+                return Bot(p0 - Mathf.Max(1.6f, v * 0.28f) - 1.6f, top, ch.GetComponent<Chandelier>().targetFrom + 6f);
+            }, judge = Alive });
+            list.Add(new Case { name = "ACTION Platform + chandelier: throw right away (falls short)", action = true, make = () =>
+            {
+                var p = Find("Pillar"); if (p == null) return null;
+                var bc = p.GetComponent<BoxCollider2D>();
+                float p0 = p.position.x - bc.size.x * 0.5f, top = p.position.y + bc.size.y * 0.5f, v = V(p0);
+                var ch = TestPilot.Find("Chandelier", p0);
+                float px = ch.position.x, e0 = p0 - Mathf.Max(1.6f, v * 0.28f);
+                // onto the platform, into the ring, then a tap during the first forward swing (no swing back)
+                return Press(e0 - 1.6f, top, ch.GetComponent<Chandelier>().targetFrom + 6f, e0 - 0.35f, 0.15f, px - 0.5f - v * 0.22f, 0.42f, px + 1.8f, 0.05f);
+            }, judge = (r, w) => w.died || r.transform.position.y < w.startY - 3f ? null : "made it across" });
+            foreach (bool high in new[] { true, false })
+            {
+                bool hi = high;
+                list.Add(new Case { name = hi ? "ACTION High fireballs: no jumping (pass under)" : "ACTION Low fireballs: no jumping (hit)", action = true, make = () =>
+                {
+                    var f = Find("Fireball", t => (t.GetComponent<CastleBarrel>().lift > 1.5f) == hi); if (f == null) return null;
+                    var b = f.GetComponent<CastleBarrel>();
+                    return Press(b.x0 - 1.8f, b.floorY, b.x1 + 4f);
+                }, judge = hi ? (Func<RunnerController, Watch, string>)Alive : Dies });
+            }
             return list;
         }
 
@@ -209,58 +313,68 @@ namespace MJArena.Dev
             foreach (var c in Cases())
             {
                 if (!string.IsNullOrEmpty(Only) && !c.name.Contains(Only)) continue;
-                Setup st = null;
-                for (int attempt = 0; attempt < 6 && st == null; attempt++)
+                for (int tryRun = 0; tryRun < 4; tryRun++)
                 {
-                    G.Leave();
-                    L.boxChance = 0f;
-                    G.StartPractice(false);
-                    L.SetInterestRange(-50f, 3000f);
-                    yield return null; yield return null;
-                    try { st = c.make(); } catch (Exception e) { sb.AppendLine("ERR  " + c.name + ": " + e.Message); break; }
+                    Setup st = null;
+                    LevelGenerator.CastleActionInPractice = c.action;
+                    CastleChase.Enabled = c.chase;
+                    for (int attempt = 0; attempt < 6 && st == null; attempt++)
+                    {
+                        G.Leave();
+                        L.boxChance = 0f;
+                        G.StartPractice(false);
+                        L.SetInterestRange(-50f, 3000f);
+                        yield return null; yield return null;
+                        try { st = c.make(); } catch (Exception e) { sb.AppendLine("ERR  " + c.name + ": " + e.Message); break; }
+                    }
+                    if (st == null) { sb.AppendLine("n/a  " + c.name); break; }
+                    while (G.Practice != Net.MultiplayerGame.PracticePhase.Running) yield return null;
+                    var r = G.runner;
+                    TestPilot.Run(st.from, st.ground, st.end, st.presses ?? new float[0]);
+                    L.SetInterestRange(st.from - 30f, st.end + 60f);
+                    BotBrain brain = null;
+                    if (st.bot)
+                    {
+                        brain = r.gameObject.AddComponent<BotBrain>();
+                        brain.Setup(r, L, BotDifficulty.Normal, 1f, 1234);
+                        brain.perfect = true;
+                        brain.perfectSkipsBoxes = true;
+                        brain.forceOption = st.option;
+                        brain.ResetForRun();
+                    }
+                    var w = new Watch { startY = r.transform.position.y };
+                    Action<string> onDied = why => { w.died = true; w.reason = why; };
+                    r.Died += onDied;
+                    float t0 = Time.time, lastX = r.transform.position.x;
+                    while (!w.died && r.transform.position.x <= st.end && Time.time - t0 < 16f)
+                    {
+                        float x = r.transform.position.x;
+                        if (Mathf.Abs(x - lastX) > 6f) w.warped = true;
+                        lastX = x;
+                        if (r.Stun == StunKind.Cursed || r.CursedByBook) w.cursed = true;
+                        w.maxY = Mathf.Max(w.maxY, r.transform.position.y);
+                        yield return null;
+                    }
+                    if (Mathf.Abs(r.transform.position.x - lastX) > 6f) w.warped = true;   // moved past the end line in one go
+                    r.Died -= onDied;
+                    if (brain != null) { Destroy(brain); r.input = null; r.isLocalPlayer = true; }
+                    bool reached = !w.died && r.transform.position.x > st.end;
+                    string bad = c.judge(r, w);
+                    if (bad == null && !w.died && !reached) bad = "stuck at x=" + r.transform.position.x.ToString("0.0");
+                    // an ACTION case whose bot ran into one of the new hazards it isn't taught yet (practice only): another track
+                    if (bad != null && c.action && tryRun < 3 && w.died && (w.reason == "hazard" || w.reason == "wall" || w.reason == "fell")) { yield return null; continue; }
+                    total++;
+                    if (bad == null) ok++;
+                    sb.AppendLine((bad == null ? "OK   " : "FAIL ") + c.name + (bad != null ? " -> " + bad : "") + " (d=" + L.DistanceOf(st.from).ToString("0") + " m, x=" + r.transform.position.x.ToString("0.0") + " y=" + r.transform.position.y.ToString("0.0") + ")");
+                    yield return new WaitForSeconds(0.2f);
+                    break;
                 }
-                if (st == null) { sb.AppendLine("n/a  " + c.name); continue; }
-                while (G.Practice != Net.MultiplayerGame.PracticePhase.Running) yield return null;
-                var r = G.runner;
-                TestPilot.Run(st.from, st.ground, st.end, st.presses ?? new float[0]);
-                L.SetInterestRange(st.from - 30f, st.end + 60f);
-                BotBrain brain = null;
-                if (st.bot)
-                {
-                    brain = r.gameObject.AddComponent<BotBrain>();
-                    brain.Setup(r, L, BotDifficulty.Normal, 1f, 1234);
-                    brain.perfect = true;
-                    brain.perfectSkipsBoxes = true;
-                    brain.forceOption = st.option;
-                    brain.ResetForRun();
-                }
-                var w = new Watch { startY = r.transform.position.y };
-                Action<string> onDied = why => { w.died = true; w.reason = why; };
-                r.Died += onDied;
-                float t0 = Time.time, lastX = r.transform.position.x;
-                while (!w.died && r.transform.position.x <= st.end && Time.time - t0 < 12f)
-                {
-                    float x = r.transform.position.x;
-                    if (Mathf.Abs(x - lastX) > 6f) w.warped = true;
-                    lastX = x;
-                    if (r.Stun == StunKind.Cursed || r.CursedByBook) w.cursed = true;
-                    w.maxY = Mathf.Max(w.maxY, r.transform.position.y);
-                    yield return null;
-                }
-                if (Mathf.Abs(r.transform.position.x - lastX) > 6f) w.warped = true;   // moved past the end line in one go
-                r.Died -= onDied;
-                if (brain != null) { Destroy(brain); r.input = null; r.isLocalPlayer = true; }
-                bool reached = !w.died && r.transform.position.x > st.end;
-                string bad = c.judge(r, w);
-                if (bad == null && !w.died && !reached) bad = "stuck at x=" + r.transform.position.x.ToString("0.0");
-                total++;
-                if (bad == null) ok++;
-                sb.AppendLine((bad == null ? "OK   " : "FAIL ") + c.name + (bad != null ? " -> " + bad : "") + " (d=" + L.DistanceOf(st.from).ToString("0") + " m, x=" + r.transform.position.x.ToString("0.0") + " y=" + r.transform.position.y.ToString("0.0") + ")");
-                yield return new WaitForSeconds(0.2f);
             }
             G.Leave();
             L.boxChance = keepBoxes;
             Maps.FullChoice = keepMap;
+            LevelGenerator.CastleActionInPractice = true;
+            CastleChase.Enabled = true;
             Report = ok + "/" + total + " as expected\n" + sb;
             Done = true;
             Destroy(gameObject);

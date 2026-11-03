@@ -40,16 +40,25 @@ namespace MJArena
     {
         public static readonly List<Chandelier> All = new List<Chandelier>();
         public const float Rope = 3f, Body = 1f, Radius = Rope + Body, HangSeconds = 1.5f, UpKick = 20f;
+        /// <summary>"More action" chandeliers (`pump`): up to MaxSwings back-and-forths; the first time you come forward
+        /// again after swinging back you swing up to PumpAngle and from then on a throw goes PumpKick times higher.</summary>
+        public const int MaxSwings = 3;
+        public const float PumpKick = 1.25f;
+        static readonly float PumpAngle = 65f * Mathf.Deg2Rad;
         /// <summary>Grabbing: the runner's centre this close sideways, and this far below the ring.</summary>
         public const float GrabDx = 1.2f, GrabBelowMin = 0.3f, GrabBelowMax = 2.0f;
 
         public bool up;
+        /// <summary>Swing back and forth to throw further (the "more action" castle); else a 1.5 s hang.</summary>
+        public bool pump;
         public Vector2 pivot;
         public float floorTop;
         /// <summary>Where a throw should land (bots aim for it): UP = the slab [from, to] with its top at targetTop;
         /// across = the ground from `from` on (the chasm's far edge).</summary>
         public float targetFrom, targetTo, targetTop;
         public Vector2 Ring { get { return pivot - new Vector2(0f, Rope); } }
+        /// <summary>A chandelier chain: the next ring to fly into (null = throw onto the target).</summary>
+        public Chandelier next;
 
         readonly HashSet<RunnerController> used = new HashSet<RunnerController>();
         readonly List<RunnerController> hangers = new List<RunnerController>();
@@ -74,12 +83,35 @@ namespace MJArena
         /// <summary>The runner's centre on the rope at angle theta (0 = straight down, + = forward).</summary>
         public Vector2 CenterAt(float theta) { return pivot + new Vector2(Mathf.Sin(theta), -Mathf.Cos(theta)) * Radius; }
 
-        /// <summary>One step of the swing (the same maths for the runner, the bots and the track builder).</summary>
-        public static void Step(ref float theta, ref float omega, float g, float dt)
+        /// <summary>A runner's swing on a chandelier.</summary>
+        public struct HangState
         {
-            omega += -(g / Radius) * Mathf.Sin(theta) * dt;
-            theta += omega * dt;
+            public float theta, omega, time;
+            public int backTurns;
+            public bool pumped, done;
         }
+
+        /// <summary>One step of the swing (the same maths for the runner, the bots and the track builder). `done`: time to
+        /// drop (after 1.5 s, or with `pump` at the end of the last forward swing).</summary>
+        public static void Step(ref HangState s, bool pump, float g, float dt)
+        {
+            float pt = s.theta, po = s.omega;
+            s.omega += -(g / Radius) * Mathf.Sin(s.theta) * dt;
+            s.theta += s.omega * dt;
+            s.time += dt;
+            if (!pump) { if (s.time >= HangSeconds) s.done = true; return; }
+            if (po < 0f && s.omega >= 0f) s.backTurns++;   // the back swing is over
+            // coming forward again past the bottom: the push carries you up to PumpAngle (more swings add nothing)
+            if (!s.pumped && s.backTurns >= 1 && pt < 0f && s.theta >= 0f && s.omega > 0f)
+            {
+                s.pumped = true;
+                s.omega = Mathf.Max(s.omega, Mathf.Sqrt(2f * g / Radius * (1f - Mathf.Cos(PumpAngle))));
+            }
+            if ((s.backTurns >= MaxSwings && po > 0f && s.omega <= 0f) || s.time > 15f) s.done = true;
+        }
+
+        /// <summary>How hard a throw from here goes up (UP chandeliers always the big throw).</summary>
+        public float Kick(bool pumped, float jumpVelocity) { return up ? UpKick : jumpVelocity * (pumped && pump ? PumpKick : 1f); }
 
         /// <summary>
         /// Would letting go here (centre `c`, running at `v` afterwards, thrown up at `kick`) land on the target?
@@ -116,7 +148,29 @@ namespace MJArena
 
         public bool ThrowLands(Vector2 c, float v, float kick, float gUp, float gDown)
         {
+            Vector2 at;
+            if (next != null) return ThrowGrabs(c, v, kick, gUp, gDown, next.Ring, floorTop, out at);
             return ThrowLands(up, c, v, kick, gUp, gDown, targetFrom, targetTo, targetTop);
+        }
+
+        /// <summary>
+        /// Does a throw from c (running at v afterwards, up at kick) fly into the grab zone of a ring at `ring`
+        /// (the same test as CanGrab, with a little margin)? `at` = where the runner's centre is when it does.
+        /// </summary>
+        public static bool ThrowGrabs(Vector2 c, float v, float kick, float gUp, float gDown, Vector2 ring, float floor, out Vector2 at)
+        {
+            float x = c.x, y = c.y, vy = kick;
+            at = Vector2.zero;
+            for (int i = 0; i < 300; i++)
+            {
+                vy -= (vy < 0f ? gDown : gUp) * 0.01f;
+                y += vy * 0.01f;
+                x += v * 0.01f;
+                float below = ring.y - y;
+                if (Mathf.Abs(x - ring.x) < GrabDx - 0.1f && below > GrabBelowMin + 0.1f && below < GrabBelowMax - 0.1f) { at = new Vector2(x, y); return true; }
+                if (x > ring.x + GrabDx || y - 0.9f < floor) return false;
+            }
+            return false;
         }
 
         void Update()
@@ -246,6 +300,11 @@ namespace MJArena
         public static readonly List<CastleBarrel> All = new List<CastleBarrel>();
         public float x0, x1, floorY, radius = 0.4f, speed = 5f, phase;
         public bool cannonball;
+        /// <summary>A gargoyle's fireball: flies at this height (its centre above the floor) instead of rolling.</summary>
+        public float lift;
+        /// <summary>A gargoyle's eyes and mouth: they glow up just before it spits the next ball (the tell).</summary>
+        public LineRenderer[] tell;
+        Color[] tellBase;
         const float Grace = 0.35f;
         Collider2D col;
         Transform body;
@@ -253,7 +312,7 @@ namespace MJArena
         readonly HashSet<RunnerController> spared = new HashSet<RunnerController>();
 
         public float X { get; private set; }
-        public float Y { get { return floorY + radius; } }
+        public float Y { get { return floorY + (lift > 0f ? lift : radius); } }
         /// <summary>A new number for every ball that rolls by (bots hop each one once).</summary>
         public int BallId { get { return GetInstanceID() * 64 + (cycle & 63); } }
         public bool Active { get; private set; }
@@ -299,7 +358,19 @@ namespace MJArena
             {
                 float s = Mathf.Clamp01(Mathf.Min(age / Grace, left / 0.2f));
                 body.localScale = new Vector3(s, s, 1f);
-                body.localRotation = Quaternion.Euler(0f, 0f, X / radius * Mathf.Rad2Deg);   // rolling towards you
+                if (lift <= 0f) body.localRotation = Quaternion.Euler(0f, 0f, X / radius * Mathf.Rad2Deg);   // rolling towards you
+            }
+            if (tell != null)
+            {
+                // the glow builds up over the last 0.8 s before the next ball (and flashes as it comes out)
+                if (tellBase == null) { tellBase = new Color[tell.Length]; for (int i = 0; i < tell.Length; i++) tellBase[i] = tell[i].startColor; }
+                float k = left < 0.8f ? 1f - left / 0.8f : (age < 0.15f ? 1f : 0f);
+                for (int i = 0; i < tell.Length; i++)
+                {
+                    if (tell[i] == null) continue;
+                    var c = Color.Lerp(tellBase[i], NeonDraw.Hdr(new Color(1f, 0.55f, 0.15f), 4f), k);
+                    tell[i].startColor = tell[i].endColor = c;
+                }
             }
         }
     }
