@@ -31,7 +31,10 @@ namespace MJArena
         /// <summary>How often this bot goes for a mystery box (it never knows what's inside; it's a risky jump).</summary>
         public float greed = 0.5f;
         /// <summary>For tests: no mistakes and no timing noise.</summary>
-        public bool perfect;
+        public bool perfect { get { return perfectSet || anchor; } set { perfectSet = value; } }
+        bool perfectSet;
+        /// <summary>HARD bot match: one of the two bots that always make it to the finish this run (no mistakes).</summary>
+        public bool anchor;
         /// <summary>For tests: always take this option of a castle choice (0 = choose as usual).</summary>
         public int forceOption;
         /// <summary>Debug: where the last press happened.</summary>
@@ -255,7 +258,7 @@ namespace MJArena
                 int first = -1, last = -1;
                 for (int k = 0; k < 1000 && !s.done; k++)
                 {
-                    bool ok = ch.CanLetGo(s) && ch.ThrowLands(ch.CenterAt(s.theta), ch.ThrowVx(s, v), ch.Kick(s.pumped, runner.jumpVelocity), runner.GravityUp, runner.GravityDown);
+                    bool ok = ch.CanLetGo(s) && ch.ThrowDir(s) != 0 && ch.ThrowLands(ch.CenterAt(s.theta), ch.ThrowVx(s, v), ch.Kick(s.pumped, runner.jumpVelocity), runner.GravityUp, runner.GravityDown);
                     if (ok && first < 0) first = k;
                     if (ok) last = k;
                     if (!ok && first >= 0) break;
@@ -340,7 +343,7 @@ namespace MJArena
             {
                 float dx = v * t, h = hold < 0f ? 0f : level.FeetAt(hold, v, dx);
                 // landed again: only a moment more counts (the next ball / stone gets a jump of its own)
-                if (h < 0f) { h = 0f; end = Mathf.Min(end, t + 0.15f); }
+                if (h < 0f) { h = 0f; end = Mathf.Min(end, t + 0.3f); }
                 var body = new Rect(x + dx - 0.3f - pad, feet + h - pad, 0.6f + pad * 2f, 1.8f + pad * 2f);
                 foreach (var hz in TimedHazards.All)
                     if (hz != null && hz.ToX > body.xMin && hz.FromX < body.xMax && hz.Hits(body, now + t)) return true;

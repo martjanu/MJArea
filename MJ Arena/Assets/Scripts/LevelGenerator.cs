@@ -182,7 +182,7 @@ namespace MJArena
             Maps.Active = map;
             castle = Maps.CastleFullActive;   // the castle 2.5 km builds its own track (LevelGenerator.Castle.cs)
             castleAction = castle && (CastleActionInPractice || CastleActionEverywhere);   // the "more action" castle is THE castle now (tests can switch it off)
-            castleNew = castleAction && castleActionWanted;   // the newest castle ideas: practice only until the developer approves them
+            castleNew = castleAction && (castleActionWanted || CastleNewEverywhere);   // the newest castle ideas: practice only until the developer approves them
             castleActionWanted = false;
             CastleDecor.For(this).Set(Maps.CastleSprintActive || castle, castle);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)

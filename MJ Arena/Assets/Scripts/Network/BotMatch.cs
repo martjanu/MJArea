@@ -174,6 +174,19 @@ namespace MJArena.Net
                 p.FinishOrder = 0;
                 if (p.Brain != null) p.Brain.ResetForRun();
             }
+            // HARD: two bots (a new pair every run) always make it to the finish - no mistakes, and a crash brings
+            // them back like a second life - so there is always someone to beat
+            var bots = new List<Participant>();
+            foreach (var p in Players)
+                if (p.IsBot) { p.Runner.keepGoing = false; if (p.Brain != null) p.Brain.anchor = false; bots.Add(p); }
+            if (Difficulty == BotDifficulty.Hard)
+                for (int k = 0; k < 2 && bots.Count > 0; k++)
+                {
+                    int i = Random.Range(0, bots.Count);
+                    bots[i].Runner.keepGoing = true;
+                    if (bots[i].Brain != null) bots[i].Brain.anchor = true;
+                    bots.RemoveAt(i);
+                }
             finishers = 0;
             game.level.ClearInterestRange();
             game.level.ResetTrack(seed, RunKind, Maps.Choice(Sprint));   // a tie-break sprint: the same map id (castle -> castle sprint)
@@ -247,8 +260,12 @@ namespace MJArena.Net
         /// Last one standing has to outrun the furthest crash to win the run (otherwise they're
         /// ranked by where they crash). Shows the finish line meanwhile.
         /// </summary>
+        /// <summary>Tests: everyone runs on to the finish (or a crash) - no "last one standing" end.</summary>
+        public static bool NoLastStanding;
+
         bool LastOneOutran()
         {
+            if (NoLastStanding) return false;
             Participant last = null;
             int alive = 0;
             float best = 0f;

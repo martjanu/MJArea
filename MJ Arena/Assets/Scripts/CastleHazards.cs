@@ -28,6 +28,25 @@ namespace MJArena
             float dx = c.x - Mathf.Clamp(c.x, r.xMin, r.xMax), dy = c.y - Mathf.Clamp(c.y, r.yMin, r.yMax);
             return dx * dx + dy * dy < rad * rad;
         }
+
+        /// <summary>
+        /// Will a runner on this floor be passing over [x0, x1] at some point between `from` and `to` seconds from now?
+        /// (An auto-runner can't wait: a crusher / stone that would come down exactly then skips that time - it never
+        /// passes through you, it just doesn't come.)
+        /// </summary>
+        public static bool RunnerArrives(float x0, float x1, float floorY, float from, float to)
+        {
+            foreach (var r in Object.FindObjectsByType<RunnerController>(FindObjectsSortMode.None))
+            {
+                if (r == null || r.IsDead || !r.IsRunning) continue;
+                Vector3 p = r.transform.position;
+                if (Mathf.Abs(p.y - 0.92f - floorY) > 2.5f) continue;
+                float v = Mathf.Max(r.CurrentSpeed, 4f);
+                float tin = (x0 - 0.3f - p.x) / v, tout = (x1 + 0.3f - p.x) / v;
+                if (tout >= from && tin <= to) return true;
+            }
+            return false;
+        }
     }
 
     /// <summary>A big axe (or a spiked mace on a chain) swinging from the ceiling, its blade / ball sweeping just over your
@@ -37,6 +56,8 @@ namespace MJArena
         public float amplitude = 55f, period = 2.2f, phase, armLength = 4.3f, floorY;
         /// <summary>From the pivot to the middle of what hurts, and how big that is (for the bots' look-ahead).</summary>
         public float hitReach = 4.6f, hitRadius = 0.75f;
+        /// <summary>An axe's crescent blade (wide and flat: three small circles along it), not a mace's ball.</summary>
+        public bool blade;
         Transform arm;
         void Awake() { arm = transform.Find("Arm"); TimedHazards.All.Add(this); }
         void OnDestroy() { TimedHazards.All.Remove(this); }
@@ -53,11 +74,62 @@ namespace MJArena
         {
             float a = Angle(clock) * Mathf.Deg2Rad;
             Vector2 at = (Vector2)transform.position + new Vector2(Mathf.Sin(a) * hitReach, -Mathf.Cos(a) * hitReach);
-            return TimedHazards.CircleHits(body, at, hitRadius);
+            if (!blade) return TimedHazards.CircleHits(body, at, hitRadius);
+            // (its hit box is 1.6 x 0.75 across the pole's end: a fat circle would make bots dodge thin air)
+            var along = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            return TimedHazards.CircleHits(body, at, 0.45f) || TimedHazards.CircleHits(body, at + along * 0.5f, 0.45f) || TimedHazards.CircleHits(body, at - along * 0.5f, 0.45f);
         }
         public float FromX { get { return transform.position.x - hitReach - 1.5f; } }
         public float ToX { get { return transform.position.x + hitReach + 1.5f; } }
         public float FloorY { get { return floorY; } }
+    }
+
+    /// <summary>
+    /// A lift over a spiked pit that stands level with the floor and, every `period`, slowly sinks into the spikes and
+    /// comes back up: whoever is on it when it goes down has to jump off in time. It never goes down just as someone
+    /// arrives (they couldn't land on it): that time it stays up. Follows RunClock like the other hazards.
+    /// </summary>
+    public class SinkingLift : MonoBehaviour
+    {
+        public float restY, lowY, x0, x1, floorY, period = 3.8f, phase;
+        const float Down = 1.0f, Low = 0.5f, Up = 0.8f;
+        int decided = int.MinValue, skipCycle = int.MinValue;
+        Rigidbody2D body;
+
+        void Awake() { body = GetComponent<Rigidbody2D>(); }
+
+        float YAt(float clock)
+        {
+            float u = clock / period + phase, t = (u - Mathf.Floor(u)) * period;
+            if (Mathf.FloorToInt(u) == skipCycle) return restY;
+            float downAt = period - Down - Low - Up;
+            if (t < downAt) return restY;
+            if (t < downAt + Down) return Mathf.Lerp(restY, lowY, Mathf.SmoothStep(0f, 1f, (t - downAt) / Down));
+            if (t < downAt + Down + Low) return lowY;
+            return Mathf.Lerp(lowY, restY, Mathf.SmoothStep(0f, 1f, (t - downAt - Down - Low) / Up));
+        }
+
+        void FixedUpdate()
+        {
+            float u = RunClock.Now / period + phase, t = (u - Mathf.Floor(u)) * period;
+            int cy = Mathf.FloorToInt(u);
+            float downAt = period - Down - Low - Up;
+            if (t >= downAt && decided != cy)
+            {
+                // about to go down: is someone (not on it yet) about to arrive? then not this time
+                decided = cy;
+                foreach (var r in FindObjectsByType<RunnerController>(FindObjectsSortMode.None))
+                {
+                    if (r == null || r.IsDead || !r.IsRunning) continue;
+                    Vector3 p = r.transform.position;
+                    if (Mathf.Abs(p.y - 0.92f - floorY) > 2.5f || p.x >= x0 - 0.2f) continue;   // another floor, or on it / past it
+                    float v = Mathf.Max(r.CurrentSpeed, 4f), tin = (x0 - p.x) / v;
+                    if (tin < Down + Low + Up + 0.2f) { skipCycle = cy; break; }
+                }
+            }
+            Vector2 at = new Vector2(transform.position.x, YAt(RunClock.Now));
+            if (body != null) body.MovePosition(at); else transform.position = at;
+        }
     }
 
     /// <summary>
@@ -67,6 +139,9 @@ namespace MJArena
     public class Crusher : MonoBehaviour, ITimedHazard
     {
         public float floorY, period = 2.4f, phase, downBottom = 2.0f, upBottom = 5f, width = 1.6f, height = 1.2f;
+        /// <summary>Practice: a slam that would come down on (or rise into) a runner who can't avoid it skips that time.</summary>
+        public bool fair;
+        int decided = int.MinValue, skipCycle = int.MinValue;
         const float Shake = 0.45f, Slam = 0.1f, Stay = 0.5f, Rise = 0.45f;
         Transform block;
         ParticleSystem dust;
@@ -85,6 +160,7 @@ namespace MJArena
         {
             float u = clock / period + phase, t = (u - Mathf.Floor(u)) * period;
             float slamAt = period - Slam - Stay - Rise, shakeAt = slamAt - Shake;
+            if (Mathf.FloorToInt(u) == skipCycle) { shake = false; return upBottom; }
             shake = t >= shakeAt && t < slamAt;
             if (t < slamAt) return upBottom;
             if (t < slamAt + Slam) return Mathf.Lerp(upBottom, downBottom, (t - slamAt) / Slam);
@@ -106,6 +182,20 @@ namespace MJArena
         void FixedUpdate() { Update(); }
         void Update()
         {
+            if (fair)
+            {
+                // when the shaking would start: is someone going to be right under it as it slams, or as it rises again?
+                float u = RunClock.Now / period + phase, t = (u - Mathf.Floor(u)) * period;
+                int cy = Mathf.FloorToInt(u);
+                float slamAt = period - Slam - Stay - Rise, shakeAt = slamAt - Shake, riseAt = slamAt + Slam + Stay;
+                if (t >= shakeAt && decided != cy)
+                {
+                    decided = cy;
+                    float x = transform.position.x, hw = width * 0.5f;
+                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.1f, slamAt + Slam - t + 0.08f)
+                        || TimedHazards.RunnerArrives(x - hw, x + hw, floorY, riseAt - t - 0.05f, riseAt + Rise - t + 0.08f)) skipCycle = cy;
+                }
+            }
             bool shake;
             float b = BottomAt(RunClock.Now, out shake);
             if (block != null) block.localPosition = new Vector3(shake ? Mathf.Sin(Time.time * 60f) * 0.06f : 0f, b + height * 0.5f, 0f);
@@ -181,7 +271,7 @@ namespace MJArena
         Transform stone, shadow;
         Collider2D col;
         ParticleSystem dust;
-        int landedCycle = int.MinValue, sparedCycle = int.MinValue;
+        int landedCycle = int.MinValue, sparedCycle = int.MinValue, decided = int.MinValue, skipCycle = int.MinValue;
         readonly HashSet<RunnerController> spared = new HashSet<RunnerController>();
 
         void Awake()
@@ -203,6 +293,7 @@ namespace MJArena
             float u = clock / period + phase;
             float t = (u - Mathf.Floor(u)) * period;
             float fallAt = period - Fall - Lie, lieAt = fallAt + Fall;
+            if (Mathf.FloorToInt(u) == skipCycle) { falling = lying = false; return dropFrom; }
             falling = t >= fallAt && t < lieAt;
             lying = t >= lieAt;
             if (falling) { float k = (t - fallAt) / Fall; return Mathf.Lerp(dropFrom, LieY, k * k); }
@@ -228,6 +319,13 @@ namespace MJArena
             float t = (u - cycle) * period;                    // seconds into this cycle
             float warnAt = period - Warn - Fall - Lie;         // idle, then the warning, the fall, the stone lying
             float fallAt = warnAt + Warn;
+            if (real && t >= warnAt && decided != cycle)
+            {
+                // when its shadow would start to grow: someone will be right under it as it falls - this time it stays up
+                decided = cycle;
+                float x = transform.position.x;
+                if (TimedHazards.RunnerArrives(x - 0.6f, x + 0.6f, floorY, fallAt - t - 0.1f, fallAt + Fall - t + 0.05f)) skipCycle = cycle;
+            }
             bool falling, lying;
             float y = StoneAt(RunClock.Now, out falling, out lying);
             if (falling && sparedCycle != cycle && !real)
@@ -250,7 +348,7 @@ namespace MJArena
                 if (stone.gameObject.activeSelf != shown) stone.gameObject.SetActive(shown);
             }
             if (col != null) col.enabled = shown;
-            float warn = t >= warnAt && t < fallAt + Fall ? Mathf.Clamp01((t - warnAt) / Warn) : 0f;
+            float warn = t >= warnAt && t < fallAt + Fall && cycle != skipCycle ? Mathf.Clamp01((t - warnAt) / Warn) : 0f;
             if (shadow != null) shadow.localScale = new Vector3(warn, warn, 1f);
             if (dust != null) { var em = dust.emission; em.enabled = warn > 0f && t < fallAt; }
             if (lying && landedCycle != cycle)

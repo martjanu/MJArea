@@ -20,6 +20,8 @@ namespace MJArena
         /// lean (back too) or drop you, the library tower before the straight, lifts that sink into the spikes, cracked
         /// bricks in bridges, axes sweeping along the floor. LevelGenerator.CastleTower.cs.</summary>
         bool castleNew;
+        /// <summary>Tests (BotSim): the newest castle ideas in bot matches too (they're practice only otherwise).</summary>
+        public static bool CastleNewEverywhere;
         /// <summary>This track is the "more action" castle (practice).</summary>
         public bool IsCastleAction { get { return castleAction; } }
         int castleBoulders, castleSpirits;
@@ -66,11 +68,13 @@ namespace MJArena
                 bool mace = swingKind == 2;
                 // practice: sometimes it sweeps along the floor instead (jump it as it comes); that one swings wide
                 bool low = castleNew && Chance(0.45f);
-                float w = low ? 10f : 5f;
+                float w = low ? 6f : 5f;
                 if (x + w + reach * 0.5f > right) return -1f;
                 if (SmallBlocked(L, x - 1f, x + w + 1f)) return 0f;
                 // (a low one swings wide: high at its ends - run under it then - and just over the floor in the middle - jump it)
-                MakeAxe(x + w * 0.5f, top, R(0f, 1f), R(1.6f, 2.8f), low ? R(60f, 70f) : R(40f, 65f), mace, low);
+                // (a low one swings only a little - it stays low, so a jump always clears it; wider swings left moments
+                // nothing could get past)
+                MakeAxe(x + w * 0.5f, top, R(0f, 1f), R(1.6f, 2.8f), low ? R(12f, 18f) : R(40f, 65f), mace, low);
                 L.busy.Add(new Vector2(x - v * 0.5f, x + w + reach * 0.5f));
                 smallLand = x + w;
                 Used(mace ? "mace" : "axe");
@@ -237,18 +241,25 @@ namespace MJArena
             var body = go.AddComponent<Rigidbody2D>();
             body.bodyType = RigidbodyType2D.Kinematic;
             body.interpolation = RigidbodyInterpolation2D.Interpolate;
+            if (sinks)
+            {
+                // practice: it stands level with the floor, and every few seconds slowly sinks into the spikes - whoever
+                // is on it then jumps off in time. Someone just about to land on it: that time it doesn't go down.
+                var sl = go.AddComponent<SinkingLift>();
+                sl.restY = go.transform.position.y; sl.lowY = sl.restY + (L.ln > 0 ? -1.25f : -2.45f);
+                sl.x0 = px; sl.x1 = platEnd; sl.floorY = top; sl.period = R(3.4f, 4.2f); sl.phase = R(0f, 1f);
+                float takeA = e0 - 0.35f;
+                HintPress(takeA, PlanHold(v, takeA, px + w * 0.4f, 0f, px - 0.3f, 0.3f, px));
+                HintPress(platEnd - 0.35f, FullHold);
+                Feat(L, new Vector2(x, end + 2f));
+                CastleSection(L, e0, e1);
+                return end;
+            }
             var mp = go.AddComponent<MovingPlatform>();
             // round the floor's height; on an upper floor (its spiked trough is only 1 m deep) from 0.35 m below the
             // floor upwards, and less: its top stays low enough to jump onto from just before it
             float amp = L.ln > 0 ? Mathf.Lerp(0.35f, 0.6f, d) : Mathf.Lerp(0.5f, 1f, d);
             float lift = L.ln > 0 ? amp - 0.35f : 0f;
-            if (sinks)
-            {
-                // from 0.5 m above the floor down to under the spikes' tips (a pit's 2.2 m below, a trough's 1 m)
-                float low = L.ln > 0 ? -1.25f : -2.45f, high = 0.5f;
-                amp = (high - low) * 0.5f;
-                lift = (high + low) * 0.5f;
-            }
             mp.Init((Vector2)go.transform.position + new Vector2(0f, lift), new Vector2(0f, amp), R(2.6f, 3.4f), R(0f, 1f));
             AddMovingHints(mp, top, e0, px, platEnd, e1, v, w);
             Feat(L, new Vector2(x, end + 2f));
@@ -349,7 +360,7 @@ namespace MJArena
             // practice: it slams right down onto the floor (run under while it's up, or jump it while it lies there);
             // else it stops over your head
             c.floorY = top; c.period = period; c.phase = phase; c.downBottom = castleNew ? 0f : 2.0f; c.upBottom = upBottom;
-            c.width = bw; c.height = bh;
+            c.width = bw; c.height = bh; c.fair = castleNew;
             Track(go, cx + 1f);
         }
 
@@ -409,7 +420,7 @@ namespace MJArena
             hit.AddComponent<Hazard>();
             var axe = go.AddComponent<SwingAxe>();
             axe.phase = phase; axe.period = period; axe.amplitude = amplitude; axe.armLength = arm; axe.floorY = top;
-            axe.hitReach = hitReach; axe.hitRadius = mace ? 0.75f : 0.75f;
+            axe.hitReach = hitReach; axe.hitRadius = 0.75f; axe.blade = !mace;
             Track(go, cx + arm + 1f);
         }
 

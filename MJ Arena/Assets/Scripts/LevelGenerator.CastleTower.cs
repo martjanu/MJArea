@@ -105,7 +105,8 @@ namespace MJArena
             }
             if (!done) return false;
 
-            float end = shaftR + 0.8f + ledgeLen + v * 0.5f + 2f;   // (then straight on: no long empty floor)
+            // where the drop off the ledge comes down (it's high: almost a second in the air), then straight on
+            float end = shaftR + 0.8f + ledgeLen + v * Mathf.Sqrt(2f * (exitTop - top0) / gDown) + 5f;
             var L0 = NewLane(0, x0, end, true, false);
             CastleFloorPiece(0, x0, px1);
             MakePit(L0, px1, shaftR + 0.8f, true);
@@ -130,6 +131,8 @@ namespace MJArena
                 if (i > 0) { ch.grabDx = ChainGrabDx; ch.grabBelowMax = ChainGrabBelow; }
                 next = ch;
             }
+            TagLane(0);
+            HintPress(px1 - 0.5f - v * 0.22f, FullHold);   // bots: jump into the first one (they time every throw themselves)
             CastleSection(L0, x0 + 1f, shaftR + ledgeLen);
             towerDone = true;
             cursorX = end;
@@ -314,6 +317,7 @@ namespace MJArena
                 Color crack = NeonDraw.Hdr(crumbleColor, 2.2f);
                 NeonDraw.Line(brick.transform, "Crack", crack, 0.05f, false, new[] { new Vector3(-0.45f, 0.25f), new Vector3(-0.15f, 0f), new Vector3(-0.3f, -0.25f) }, 7);
                 NeonDraw.Line(brick.transform, "Crack", crack, 0.05f, false, new[] { new Vector3(0.2f, 0.25f), new Vector3(0.35f, 0.02f), new Vector3(0.12f, -0.2f) }, 7);
+                HintJumpOver(s0, s0 + bw, 0.1f);   // bots hop it
                 var cp = brick.AddComponent<CrumblePlatform>();
                 cp.Id = switchId++;
                 cp.delay = 0.05f;   // gone the moment you stand on it

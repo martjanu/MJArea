@@ -186,15 +186,15 @@ namespace MJArena
             var L2 = n == 3 ? NewLane(2, S2, E2, true, false) : null;
             if (L2 == null) lanes[2] = null;
 
-            // the chandelier and its throw (practice: just the run-up and the jump into it - under the throw the floor
-            // goes on with obstacles for whoever stays down)
-            L0.reserved.Add(castleNew && cubes1 == null ? new Vector2(px - v * 0.6f - 2f, px + 3f) : new Vector2(xs, Mathf.Max(S1, px + 4f) + v * 0.9f + 3f));
+            // the chandelier and its throw (practice: just the run-up, the jump into it and its whole swing - under the
+            // throw the floor goes on with obstacles for whoever stays down)
+            L0.reserved.Add(castleNew && cubes1 == null ? new Vector2(px - v * 0.6f - 2f, px + 6f) : new Vector2(xs, Mathf.Max(S1, px + 4f) + v * 0.9f + 3f));
             L0.reserved.Add(Land(E1 - 2f, endX));                                  // landing from the upper path
             L1.reserved.Add(Land(S1, S1 + v1 * 0.9f + 4f));                        // landing from the throw
             if (L2 != null)
             {
                 float v2 = SpeedAt(Dist(S2)), vE2 = SpeedAt(Dist(E2));
-                L1.reserved.Add(castleNew && cubes2 == null ? new Vector2(px2 - v1 * 0.6f - 2f, px2 + 3f) : new Vector2(px2 - v1 * 0.8f - 4f, Mathf.Max(S2, px2 + 4f) + v1 * 0.9f + 3f));
+                L1.reserved.Add(castleNew && cubes2 == null ? new Vector2(px2 - v1 * 0.6f - 2f, px2 + 6f) : new Vector2(px2 - v1 * 0.8f - 4f, Mathf.Max(S2, px2 + 4f) + v1 * 0.9f + 3f));
                 L1.reserved.Add(Land(E2 - 2f, E2 + vE2 * 1.1f + 4f));
                 L2.reserved.Add(Land(S2, S2 + v2 * 0.9f + 4f));
             }
@@ -311,8 +311,12 @@ namespace MJArena
                 if (from >= b) break;
             }
             if (from < b) gaps.Add(new Vector2(from, b));
+            // (each gap starts where the jump before it has landed: room to take off again first)
             foreach (var g in gaps)
-                if (g.y - g.x >= 14f) PlaceSmalls(L, g.x + 1f, g.y - 1f, DifficultyAt(Dist(g.x)), false);
+            {
+                float run = SpeedAt(Dist(g.x)) * 0.5f + 1f;
+                if (g.y - g.x - run >= 12f) PlaceSmalls(L, g.x + run, g.y - 1f, DifficultyAt(Dist(g.x)), false);
+            }
         }
 
         /// <summary>Flat floor with small obstacles (books, walls, illusion walls, bats), denser further on.</summary>
@@ -372,6 +376,7 @@ namespace MJArena
                 float end = illusion ? x + bw : fx + fw;
                 if (end + reach * 0.8f > right) return -1f;
                 if (Lane.Hits(L.reserved, x - v * 0.6f - 1f, end + reach * 0.8f)) return 0f;
+                if (castleNew && Lane.Hits(L.boxZones, x - v * 0.6f - 1f, end + 1f)) return 0f;   // (a box hop would go into them)
                 MakeBats(x, x + bw, top);
                 HintAvoid(x - v * 0.6f, x + bw);
                 smallLand = end;
@@ -521,7 +526,8 @@ namespace MJArena
             MakePit(L, e0, e1, spikes);
             CastleFloorPiece(L.ln, e1, end);
             MakeChandelier(px, L.top, false, e1, e1 + 8f, L.top);
-            HintPress(px - 0.5f - v * 0.22f, FullHold);   // jump into it; the bots time the throw themselves
+            // jump into it (from the pit's edge when the pit starts before it); the bots time the throw themselves
+            HintPress(Mathf.Min(px - 0.5f - v * 0.22f, e0 - 0.35f), FullHold);
             Feat(L, new Vector2(x, e1 + v * (castleAction ? 1.4f : 0.6f) + (castleAction ? 3f : 2f)));
             CastleSection(L, x + 1f, e1);
             return end;

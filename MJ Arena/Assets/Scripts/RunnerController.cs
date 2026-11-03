@@ -494,6 +494,8 @@ namespace MJArena
 
         /// <summary>Why the last crash happened ("hazard", "fell", "caught"...; for the bot tests).</summary>
         public string DeathReason { get; private set; }
+        /// <summary>HARD bot match: this bot always makes it to the finish (a crash brings it back like a second life).</summary>
+        [System.NonSerialized] public bool keepGoing;
         float stuckFor;
         Collider2D groundCol;
         /// <summary>Top of the plain floor we last ran on (castle second life; NaN = none yet).</summary>
@@ -505,7 +507,8 @@ namespace MJArena
         {
             if (IsDead) return;
             if (Finished && reason != "cap") return;   // past the finish line nothing can hurt you
-            if (IsRunning && Effect == BoxEffect.SecondLife && reason != "cap" && Revive()) return;
+            // (a HARD bot match's anchor bots always get another go, like an endless second life)
+            if (IsRunning && (Effect == BoxEffect.SecondLife || keepGoing) && reason != "cap" && Revive()) return;
             ClearIce();
             EndHang();
             IsDead = true;
