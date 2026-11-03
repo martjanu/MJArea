@@ -740,6 +740,7 @@ namespace MJArena
 
         void MakeChase(CastleChase.Kind kind, float triggerX, float floorTop, float endX)
         {
+            if (castleNew) return;   // practice: chases come from staying on one floor too long (FloorChase), not from places
             var go = new GameObject(kind == CastleChase.Kind.Boulder ? "BoulderChase" : "SpiritChase");
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(triggerX, floorTop, 0f);

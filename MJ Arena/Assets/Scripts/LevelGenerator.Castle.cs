@@ -36,7 +36,9 @@ namespace MJArena
             castleBranches = 0; castleGroup = 0; castleBoulders = 0; castleSpirits = 0; towerDone = false; spiritDone = false;
             recentKinds.Clear();
             lanes[0] = lanes[1] = lanes[2] = null;
+            ClearExits();
             if (!castle) return;   // (no random numbers drawn on other tracks: their seeds stay the same)
+            if (castleNew) MakeFloorChase();
             castleNextBranch = castleAction ? R(60f, 100f) : R(220f, 290f);
         }
 
@@ -211,6 +213,10 @@ namespace MJArena
             if (L2 != null) FillLane(L2, S2, E2);
             if (cubes1 != null) UpCubes(L0, cubes1, S1, L1); else UpChandelier(L0, px, S1, L1);
             if (L2 != null) { if (cubes2 != null) UpCubes(L1, cubes2, S2, L2); else UpChandelier(L1, px2, S2, L2); }
+            // the ways off each floor, for the practice floor chases
+            AddExit(0, px);
+            if (L2 != null) AddExit(1, px2);
+            AddLaneExits(L0); AddLaneExits(L1); if (L2 != null) AddLaneExits(L2);
             if (castleAction)
             {
                 // chases: a boulder behind you on the ground floor (escape: the way up just ahead), or the Dark Mage

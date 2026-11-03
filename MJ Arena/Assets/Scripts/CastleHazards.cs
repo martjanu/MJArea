@@ -423,6 +423,8 @@ namespace MJArena
         public enum Kind { Boulder, Spirit }
         public Kind kind;
         public float triggerX, floorTop, endX;
+        /// <summary>Practice (FloorChase): leaving the floor ends the chase, and the chase goes away when it's over.</summary>
+        public bool endOnLeave, oneShot;
         public const float StartGap = 20f, Faster = 2f, MaxSeconds = 13f, BoulderR = 1.4f;   // catches you after ~10 s on its floor
 
         static readonly List<CastleChase> all = new List<CastleChase>();
@@ -430,7 +432,7 @@ namespace MJArena
         static RunnerController[] runners = new RunnerController[0];
         static int runnersFrame = -100;
 
-        class Pursuit { public RunnerController r; public float px, started, lastX; public Transform obj; public StickmanVisual spirit; public bool done; }
+        class Pursuit { public RunnerController r; public float px, started, lastX, offSince = -1f; public Transform obj; public StickmanVisual spirit; public bool done; }
         readonly List<Pursuit> pursuits = new List<Pursuit>();
         readonly HashSet<RunnerController> begun = new HashSet<RunnerController>();
         LevelGenerator level;
@@ -472,6 +474,13 @@ namespace MJArena
             // over: crashed, sent back (second life), out of time, or the pursuer hit the end wall
             if (r.IsDead || !r.IsRunning || p.x < pu.px - 6f || Time.time - pu.started > MaxSeconds || pu.px > endX) { End(pu); return; }
             if (level == null) level = r.level;
+            if (endOnLeave)
+            {
+                // off its floor for a moment (not just a jump): got away
+                if (OnFloor(p.y)) pu.offSince = -1f;
+                else if (pu.offSince < 0f) pu.offSince = Time.time;
+                else if (Time.time - pu.offSince > 0.4f) { End(pu); return; }
+            }
             // sent back by a red mirror: the pursuer drops back as far (being thrown into its arms isn't a chase)
             if (p.x < pu.lastX - 2f) pu.px -= pu.lastX - p.x;
             pu.lastX = p.x;
@@ -542,6 +551,7 @@ namespace MJArena
         void End(Pursuit pu)
         {
             pu.done = true;
+            if (oneShot) Destroy(gameObject, 0.05f);
             if (pu.obj == null) return;
             Particles.Burst(pu.obj.position, kind == Kind.Boulder ? CastleLook.Stone : Cosmetics.DarkLight, 30, 6f, 0.35f, 0.7f, Particles.Tex.Spark);
             Destroy(pu.obj.gameObject);
