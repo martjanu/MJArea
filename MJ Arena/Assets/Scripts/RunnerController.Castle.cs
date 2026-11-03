@@ -52,7 +52,7 @@ namespace MJArena
             hang = new Chandelier.HangState { theta = Mathf.Atan2(d.x, -d.y) };
             // the swing keeps your running speed: the same throw for everyone who grabs it the same way
             float v = level != null ? level.SpeedAt(Distance) * BoostFactor() * EffectSpeedFactor() * JoltFactor : CurrentSpeed;
-            hang.omega = v / Chandelier.Radius;
+            hang.omega = (rb.linearVelocity.x < -0.5f ? -v : v) / Chandelier.Radius;   // (flying back into it: swinging back)
             lastJumpPressedTime = -10f;
             canCutJump = false;
             Sound(Sfx.Land, 0.8f, 1.3f);
@@ -63,7 +63,9 @@ namespace MJArena
         {
             var ch = Hanging;
             bool pumped = hang.pumped;
+            int dir = thrown ? ch.ThrowDir(hang) : 1;
             float vx = thrown ? ch.ThrowVx(hang, CurrentSpeed) : CurrentSpeed;
+            if (dir == 0) thrown = false;   // (a tilting chandelier hanging nearly straight down: you just drop)
             EndHang();
             lastJumpPressedTime = -10f;
             lastGroundedTime = -10f;
@@ -75,21 +77,22 @@ namespace MJArena
             throwBonusVx = vx - CurrentSpeed;
             throwAt = Time.time;
             if (thrown) Sound(ch.up ? Sfx.JumpHigh : Sfx.Jump, 0.9f, ch.up ? 1.1f : 1f);
+            else if (dir == 0) Sound(Sfx.Land, 0.5f, 0.8f);
         }
 
         /// <summary>What a throw from here would do (bots decide when to let go with this).</summary>
         public bool ThrowWouldLand()
         {
             if (Hanging == null) return false;
-            return Hanging.CanLetGo(hang) && Hanging.ThrowLands(rb.position, Hanging.ThrowVx(hang, CurrentSpeed), Hanging.Kick(hang.pumped, jumpVelocity), GravityUp, GravityDown);
+            return Hanging.CanLetGo(hang) && Hanging.ThrowDir(hang) != 0 && Hanging.ThrowLands(rb.position, Hanging.ThrowVx(hang, CurrentSpeed), Hanging.Kick(hang.pumped, jumpVelocity), GravityUp, GravityDown);
         }
 
         float throwBonusVx, throwAt;
 
-        /// <summary>Extra forward speed from a chandelier throw, until we land.</summary>
+        /// <summary>Extra forward speed from a chandelier throw, until we land (negative: thrown back, or dropping straight down).</summary>
         float ThrowBonus()
         {
-            if (throwBonusVx > 0f && IsGrounded && Time.time - throwAt > 0.1f) throwBonusVx = 0f;
+            if (throwBonusVx != 0f && IsGrounded && Time.time - throwAt > 0.1f) throwBonusVx = 0f;
             return throwBonusVx;
         }
 

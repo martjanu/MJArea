@@ -10,7 +10,9 @@ namespace MJArena.UI
         // nickname
         InputField nickInput;
         Text nickCounter;
-        Button nickContinue;
+        Button nickContinue, nickGoogle;
+        Text nickStatus;
+        bool nickGoogleTried, nickPrefilled;
         // main
         Button mainNickChip;
         // settings
@@ -59,7 +61,8 @@ namespace MJArena.UI
             NeonUI.Logo(s, new Vector2(64, 10), 0.9f);
 
             var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
-            NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-56, 0), new Vector2(340, 254));
+            bool google = GoogleSignIn.Available;
+            NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-56, 0), new Vector2(340, google ? 332 : 254));
             NeonUI.Label(card, "CHOOSE YOUR NICKNAME", NeonUI.Display, 18, NeonUI.TextColor, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -22), new Vector2(292, 26));
             nickInput = NeonUI.Input(card, "Your name", CodeFieldLength, NeonUI.BodyBold, 20, TextAnchor.MiddleLeft,
@@ -77,8 +80,50 @@ namespace MJArena.UI
                 MultiplayerGame.SaveNick(nickInput.text);
                 Show(ScreenId.Main);
             });
+            float noteY = -210f;
+            if (google)
+            {
+                // or sign in with Google: an account's progress (and name) loads; a new one just picks a name next
+                NeonUI.Label(card, "OR", NeonUI.Display, 13, NeonUI.Muted, TextAnchor.MiddleCenter,
+                    NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -204), new Vector2(292, 16));
+                nickGoogle = NeonUI.Button(card, "SIGN IN WITH GOOGLE", ButtonStyle.Secondary, 15,
+                    NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -224), new Vector2(292, 44));
+                nickGoogle.onClick.AddListener(() =>
+                {
+                    if (CloudSync.Instance == null) return;
+                    nickGoogleTried = true; nickPrefilled = false;
+                    CloudSync.Instance.SignInWithGoogle();
+                });
+                nickStatus = NeonUI.Label(card, "", NeonUI.BodyBold, 12, NeonUI.Yellow, TextAnchor.MiddleLeft,
+                    NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -272), new Vector2(292, 18));
+                noteY = -296f;
+            }
             NeonUI.Label(card, "You can change it later in Settings.", NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -210), new Vector2(292, 18));
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, noteY), new Vector2(292, 18));
+        }
+
+        /// <summary>Name screen, every frame: the Google button follows CloudSync; once signed in, an account that has
+        /// a name goes straight on, a new one gets its Google first name in the field.</summary>
+        void UpdateNickGoogle()
+        {
+            if (nickGoogle == null) return;
+            var st = CloudSync.Status;
+            NeonUI.SetEnabled(nickGoogle, st == CloudSync.State.Guest);
+            if (!nickGoogleTried) return;
+            if (nickPrefilled && st == CloudSync.State.LoggedIn && !MultiplayerGame.HasNick) return;   // (keeps its "now pick a nickname")
+            NeonUI.SetText(nickStatus, st == CloudSync.State.Unavailable ? "Accounts are unavailable right now." : CloudSync.Message);
+            if (st != CloudSync.State.LoggedIn || (keepPopup != null && keepPopup.gameObject.activeSelf)) return;
+            if (MultiplayerGame.HasNick) { nickGoogleTried = false; Show(ScreenId.Main); return; }
+            if (!nickPrefilled)
+            {
+                nickPrefilled = true;
+                string u = CloudSync.Username;
+                string name = u.StartsWith("Google: ") ? u.Substring(8) : "";
+                int sp = name.IndexOf(' ');
+                if (sp > 0) name = name.Substring(0, sp);
+                if (nickInput.text.Length == 0) nickInput.text = MultiplayerGame.CleanNick(name);
+                NeonUI.SetText(nickStatus, "Signed in with Google. Now pick your nickname.");
+            }
         }
 
         void BuildMain()

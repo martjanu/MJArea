@@ -81,13 +81,40 @@ namespace MJArena
             return Mathf.Abs(center.x - ring.x) < grabDx && below > GrabBelowMin && below < grabBelowMax;
         }
 
-        /// <summary>"More action" chandeliers (`pump`) only let go while tilted forward: a tap while you swing back does nothing.</summary>
-        public bool CanLetGo(HangState s) { return !pump || s.theta >= 0f; }
+        /// <summary>Practice castle (`tilt`): a tap throws the way the chandelier leans - forward (right) or back (left) -
+        /// once it leans TiltMin or more; nearer straight down you just drop.</summary>
+        public bool tilt;
+        /// <summary>The library tower: a throw has only the swing's own speed (no running speed), the same both ways.</summary>
+        public bool swingOnly;
+        public static readonly float TiltMin = 25f * Mathf.Deg2Rad;
+        /// <summary>A throw's slowest sideways speed (a tilted chandelier always sends you that way a little).</summary>
+        public const float SwingBase = 2f;
 
-        /// <summary>The forward speed of a throw: your running speed, plus (with `pump`) the swing's own forward speed.</summary>
-        public float ThrowVx(HangState s, float runSpeed)
+        /// <summary>"More action" chandeliers (`pump`) only let go while tilted forward: a tap while you swing back does
+        /// nothing. With `tilt` a tap always counts (a throw either way, or a drop).</summary>
+        public bool CanLetGo(HangState s) { return tilt || !pump || s.theta >= 0f; }
+
+        /// <summary>Which way a tap now throws you: +1 forward, -1 back (`tilt` only), 0 = you just drop.</summary>
+        public int ThrowDir(HangState s) { return DirFor(tilt, s.theta); }
+        public static int DirFor(bool tilt, float theta)
         {
-            return runSpeed + (pump ? Mathf.Max(0f, s.omega * Radius * Mathf.Cos(s.theta)) : 0f);
+            if (!tilt) return 1;
+            return theta >= TiltMin ? 1 : theta <= -TiltMin ? -1 : 0;
+        }
+
+        /// <summary>The sideways speed of a throw: your running speed, plus (with `pump`) the swing's own forward speed;
+        /// with `tilt` back throws (and the tower's throws both ways) only carry the swing's speed.</summary>
+        public float ThrowVx(HangState s, float runSpeed) { return VxFor(pump, tilt, swingOnly, s.theta, s.omega, runSpeed); }
+        public static float VxFor(bool pump, bool tilt, bool swingOnly, float theta, float omega, float runSpeed)
+        {
+            float swingV = Mathf.Abs(omega) * Radius * Mathf.Cos(theta);
+            if (tilt)
+            {
+                int dir = DirFor(true, theta);
+                if (dir == 0) return 0f;
+                if (swingOnly || dir < 0) return dir * (SwingBase + swingV);
+            }
+            return runSpeed + (pump ? Mathf.Max(0f, omega * Radius * Mathf.Cos(theta)) : 0f);
         }
 
         public void Grab(RunnerController r) { used.Add(r); if (!hangers.Contains(r)) hangers.Add(r); }
@@ -182,7 +209,7 @@ namespace MJArena
                 x += v * 0.01f;
                 float below = ring.y - y;
                 if (Mathf.Abs(x - ring.x) < dxMax - 0.1f && below > GrabBelowMin + 0.1f && below < belowMax - 0.1f) { at = new Vector2(x, y); return true; }
-                if (x > ring.x + dxMax || y - 0.9f < floor) return false;
+                if ((v >= 0f ? x > ring.x + dxMax : x < ring.x - dxMax) || y - 0.9f < floor) return false;
             }
             return false;
         }
@@ -316,6 +343,10 @@ namespace MJArena
         public static readonly List<CastleBarrel> All = new List<CastleBarrel>();
         public float x0, x1, floorY, radius = 0.4f, speed = 5f, phase;
         public bool cannonball;
+        /// <summary>Practice: a ball that would come out right in front of a runner doesn't come at all this time
+        /// (instead of passing through them - no fake hazards).</summary>
+        public bool skipNotSpare;
+        int skipCycle = int.MinValue;
         /// <summary>A gargoyle's fireball: flies at this height (its centre above the floor) instead of rolling.</summary>
         public float lift;
         /// <summary>A spiked ball that bounces along (how high), instead of rolling flat.</summary>
@@ -385,7 +416,10 @@ namespace MJArena
                     if (r == null || r.IsDead) continue;
                     Vector3 p = r.transform.position;
                     float gap = x1 - p.x;
-                    if (Mathf.Abs(p.y - 0.92f - floorY) < 3f && gap > -1f && gap < (Mathf.Max(r.CurrentSpeed, 7f) + speed) * 0.6f + 2f) spared.Add(r);
+                    if (Mathf.Abs(p.y - 0.92f - floorY) < 3f && gap > -1f && gap < (Mathf.Max(r.CurrentSpeed, 7f) + speed) * 0.6f + 2f)
+                    {
+                        if (skipNotSpare) skipCycle = cycle; else spared.Add(r);
+                    }
                 }
             }
             float f = u - cycle;
@@ -393,11 +427,11 @@ namespace MJArena
             bool act;
             transform.position = PosAt(RunClock.Now, out act);
             float age = f * Period, left = (1f - f) * Period;
-            Active = age > Grace;
+            Active = age > Grace && cycle != skipCycle;
             if (col != null && col.enabled != Active) col.enabled = Active;
             if (body != null)
             {
-                float s = Mathf.Clamp01(Mathf.Min(age / Grace, left / 0.2f));
+                float s = cycle == skipCycle ? 0f : Mathf.Clamp01(Mathf.Min(age / Grace, left / 0.2f));
                 body.localScale = new Vector3(s, s, 1f);
                 if (lift <= 0f) body.localRotation = Quaternion.Euler(0f, 0f, X / radius * Mathf.Rad2Deg);   // rolling towards you
             }

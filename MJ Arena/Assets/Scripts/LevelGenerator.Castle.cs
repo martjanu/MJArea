@@ -33,7 +33,7 @@ namespace MJArena
         void ResetCastle()
         {
             tagLo = float.NegativeInfinity; tagHi = float.PositiveInfinity; tagGroup = tagOption = 0;
-            castleBranches = 0; castleGroup = 0; castleBoulders = 0; castleSpirits = 0;
+            castleBranches = 0; castleGroup = 0; castleBoulders = 0; castleSpirits = 0; towerDone = false; spiritDone = false;
             recentKinds.Clear();
             lanes[0] = lanes[1] = lanes[2] = null;
             if (!castle) return;   // (no random numbers drawn on other tracks: their seeds stay the same)
@@ -95,6 +95,10 @@ namespace MJArena
             return l;
         }
 
+        /// <summary>A stretch kept clear for whoever arrives there (a landing, a drop, a mirror's way out). Practice: the
+        /// first 60 % of it is enough - the whole of it left a floor with hardly an obstacle.</summary>
+        Vector2 Land(float a, float b) { return new Vector2(a, castleNew ? a + (b - a) * 0.6f : b); }
+
         /// <summary>The floor under a hole at x0..x1 is clear for whoever drops through it.</summary>
         bool LowerFree(Lane below, float x0, float x1, float v)
         {
@@ -115,16 +119,30 @@ namespace MJArena
         void BuildCastleNext()
         {
             float dist = Dist(cursorX);
-            if (dist >= CastleEnd) { BuildRun(Mathf.Max(1f, XOf(FlatFromDistance) - cursorX), false); return; }
+            // (practice: the tower right before the straight, so no long empty floor before it)
+            float castleEnd = castleNew ? FlatFromDistance - 3f : CastleEnd;
+            if (dist >= castleEnd)
+            {
+                if (castleNew && !spiritDone) { spiritDone = true; MakeFinishSpirit(XOf(FlatFromDistance) + 8f, LaneTop(0)); }
+                BuildRun(Mathf.Max(1f, XOf(FlatFromDistance) - cursorX), false);
+                return;
+            }
             if ((castleAction || castleBranches < 4) && dist >= castleNextBranch)
             {
-                if (dist + 240f < CastleEnd) { BuildBranch(); return; }
+                if (dist + 240f < (castleNew ? FlatFromDistance - TowerBefore : CastleEnd)) { BuildBranch(); return; }
                 castleBranches = 4;   // too close to the straight: no more branches
                 castleNextBranch = float.MaxValue;
             }
+            // practice: the library tower just before the straight (its 500 m sprint)
+            if (castleNew && !towerDone && dist >= FlatFromDistance - TowerBefore)
+            {
+                towerDone = true;
+                if (BuildTower()) return;
+            }
             // a shared stretch: one floor, castle obstacles (in the "more action" castle short and rare)
-            float endX = Mathf.Min(cursorX + (castleAction ? R(20f, 40f) : R(80f, 120f)), XOf(CastleEnd));
-            if (XOf(CastleEnd) - endX < (castleAction ? 25f : 40f)) endX = XOf(CastleEnd);
+            float stop = XOf(castleNew && !towerDone ? FlatFromDistance - TowerBefore : castleEnd);
+            float endX = Mathf.Min(cursorX + (castleNew ? R(35f, 60f) : castleAction ? R(20f, 40f) : R(80f, 120f)), stop);
+            if (stop - endX < (castleAction ? 25f : 40f)) endX = stop;
             lanes[1] = lanes[2] = null;
             var L0 = NewLane(0, cursorX, endX, true, false);
             PlanBoxes(cursorX, endX);
@@ -168,15 +186,17 @@ namespace MJArena
             var L2 = n == 3 ? NewLane(2, S2, E2, true, false) : null;
             if (L2 == null) lanes[2] = null;
 
-            L0.reserved.Add(new Vector2(xs, Mathf.Max(S1, px + 4f) + v * 0.9f + 3f));   // the chandelier and its throw
-            L0.reserved.Add(new Vector2(E1 - 2f, endX));                                  // landing from the upper path
-            L1.reserved.Add(new Vector2(S1, S1 + v1 * 0.9f + 4f));                        // landing from the throw
+            // the chandelier and its throw (practice: just the run-up and the jump into it - under the throw the floor
+            // goes on with obstacles for whoever stays down)
+            L0.reserved.Add(castleNew && cubes1 == null ? new Vector2(px - v * 0.6f - 2f, px + 3f) : new Vector2(xs, Mathf.Max(S1, px + 4f) + v * 0.9f + 3f));
+            L0.reserved.Add(Land(E1 - 2f, endX));                                  // landing from the upper path
+            L1.reserved.Add(Land(S1, S1 + v1 * 0.9f + 4f));                        // landing from the throw
             if (L2 != null)
             {
                 float v2 = SpeedAt(Dist(S2)), vE2 = SpeedAt(Dist(E2));
-                L1.reserved.Add(new Vector2(px2 - v1 * 0.8f - 4f, Mathf.Max(S2, px2 + 4f) + v1 * 0.9f + 3f));
-                L1.reserved.Add(new Vector2(E2 - 2f, E2 + vE2 * 1.1f + 4f));
-                L2.reserved.Add(new Vector2(S2, S2 + v2 * 0.9f + 4f));
+                L1.reserved.Add(castleNew && cubes2 == null ? new Vector2(px2 - v1 * 0.6f - 2f, px2 + 3f) : new Vector2(px2 - v1 * 0.8f - 4f, Mathf.Max(S2, px2 + 4f) + v1 * 0.9f + 3f));
+                L1.reserved.Add(Land(E2 - 2f, E2 + vE2 * 1.1f + 4f));
+                L2.reserved.Add(Land(S2, S2 + v2 * 0.9f + 4f));
             }
 
             // a chase on every branch from 250 m on: the boulder and the spirit taking turns
@@ -239,7 +259,9 @@ namespace MJArena
             while (x < b - 0.5f && guard++ < 80)
             {
                 float d = DifficultyAt(Dist(x)), reach = Reach(x, 0f);
-                float run = castleAction ? Mathf.Max(4f, R(2f, 3.2f) * reach + 2f)
+                // (practice: longer runs - a 20-30 m one had room for nothing after the gadget's landing and a box)
+                float run = castleNew ? Mathf.Max(4f, R(3.5f, 5f) * reach + 2f)
+                          : castleAction ? Mathf.Max(4f, R(2f, 3.2f) * reach + 2f)
                                          : Mathf.Max(4f, R(2.2f, Dist(x) >= 200f ? 4f : 4.5f) * reach + Mathf.Lerp(3f, 1f, d));
                 float runEnd = Mathf.Min(b, x + run);
                 if (b - runEnd < 6f) runEnd = b;   // no slivers of floor at the end
@@ -259,33 +281,67 @@ namespace MJArena
                     L.forcedMirror = 0f;
                     continue;
                 }
-                RunLane(L, x, runEnd, false);
+                RunLane(L, x, runEnd, false, !(castleNew && x <= a + 0.01f && L.ln == 0 && lanes[1] == null));   // (practice: a shared stretch's start follows no gadget)
                 x = runEnd;
                 if (x >= b - 0.5f) break;
                 // now and then a castle gadget (another kind if the first doesn't fit here)
                 if (Chance(castleAction ? 0.9f : 0.5f)) for (int tries = 0; tries < (castleAction ? 5 : 3); tries++) { float nx = CastleFeature(L, x, b); if (nx > x) { x = nx; break; } }
             }
+            if (castleNew) FillGaps(L, a, b);
             TagOption(0, 0);
             FlushFloor();
         }
 
+        /// <summary>
+        /// Practice: whatever stretch of this floor still has nothing on it (not an obstacle with its run-up and landing,
+        /// not a spot kept clear for a landing or a box) gets small obstacles too - no long empty floor.
+        /// </summary>
+        void FillGaps(Lane L, float a, float b)
+        {
+            var taken = new List<Vector2>();
+            taken.AddRange(L.busy); taken.AddRange(L.reserved); taken.AddRange(L.boxZones); taken.AddRange(L.holes);
+            taken.Sort((p, q) => p.x.CompareTo(q.x));
+            float from = a + 2f;
+            var gaps = new List<Vector2>();
+            foreach (var r in taken)
+            {
+                if (r.y <= from) continue;
+                if (r.x > from) gaps.Add(new Vector2(from, Mathf.Min(r.x, b)));
+                from = Mathf.Max(from, r.y);
+                if (from >= b) break;
+            }
+            if (from < b) gaps.Add(new Vector2(from, b));
+            foreach (var g in gaps)
+                if (g.y - g.x >= 14f) PlaceSmalls(L, g.x + 1f, g.y - 1f, DifficultyAt(Dist(g.x)), false);
+        }
+
         /// <summary>Flat floor with small obstacles (books, walls, illusion walls, bats), denser further on.</summary>
-        void RunLane(Lane L, float left, float right, bool forceBusy)
+        void RunLane(Lane L, float left, float right, bool forceBusy, bool afterGadget = true)
         {
             CastleFloorPiece(L.ln, left, right);
             float d = DifficultyAt(Dist(left));
             bool busyStretch = forceBusy || Dist(left) >= 200f;
             if (castleAction) { if (!forceBusy && Chance(Mathf.Lerp(0.06f, 0f, d))) return; }   // hardly ever calm
             else if (!busyStretch && Chance(Mathf.Lerp(0.45f, 0.1f, d))) return;   // a calm stretch
+            PlaceSmalls(L, left, right, d, afterGadget);
+        }
+
+        /// <summary>Small obstacles one after another along [left, right] (`afterGadget`: a gadget's jump may land past
+        /// `left`, so room to take off again before the first one).</summary>
+        void PlaceSmalls(Lane L, float left, float right, float d, bool afterGadget)
+        {
             float reach = Reach(left, 0f);
             float x = left + (castleAction ? Mathf.Max(2.5f, reach * 0.4f) : Mathf.Max(3f, reach * 0.6f));
-            // (after a gadget its jump may land past `left`: room to take off again before the first obstacle)
-            if (castleAction) { smallLand = left + SpeedAt(Dist(left)) * 0.15f; x = Mathf.Max(x, smallLand + SpeedAt(Dist(left)) * 0.4f + 1f); }
-            int placed = 0;
-            for (int guard = 0; guard < 24 && placed < (castleAction ? 12 : 9); guard++)
+            if (castleAction && afterGadget) { smallLand = left + SpeedAt(Dist(left)) * 0.15f; x = Mathf.Max(x, smallLand + SpeedAt(Dist(left)) * 0.4f + 1f); }
+            if (!afterGadget) { smallLand = left - 50f; x = left + 1f; }
+            int placed = 0, noRoom = 0;
+            // (practice: more tries - stepping past a box's or a landing's clear spot a metre at a time used them all up)
+            for (int guard = 0; guard < (castleNew ? 90 : 24) && placed < (castleAction ? 12 : 9); guard++)
             {
                 float used = SmallObstacle(L, x, right, d, reach);
-                if (used < 0f) break;                           // no room left
+                // no room left for that one (practice: try a smaller kind first - a long one rolled at the end of a
+                // short stretch used to leave the whole stretch empty)
+                if (used < 0f) { if (castleNew && ++noRoom < 5) continue; break; }
                 if (used == 0f) { x += castleAction ? 1f : 1.5f; continue; }        // a spot kept clear: a little further on
                 placed++;
                 // the next one after where this jump lands, with room to take off again
@@ -301,7 +357,7 @@ namespace MJArena
         float SmallObstacle(Lane L, float x, float right, float d, float reach)
         {
             float v = SpeedAt(Dist(x)), top = L.top;
-            if (Lane.Hits(L.boxZones, x - v * 0.2f, x + 1.5f + v * 0.2f)) return 0f;   // a box spot: plain floor
+            if (castleNew ? Lane.Hits(L.boxZones, x - 1f, x + 2.5f) : Lane.Hits(L.boxZones, x - v * 0.2f, x + 1.5f + v * 0.2f)) return 0f;   // a box spot: plain floor
             if (castleAction) { float a = ActionSmall(L, x, right, d, reach); if (a != float.MinValue) return a; }
             float wBook = 0.7f, wWall = 1.2f, wIllusion = 0.15f, wBats = d > 0.1f ? 0.6f + 0.6f * d : 0f;
             if (castleAction) { wIllusion = 0f; wBook = 0.4f; wWall = 0.6f; wBats = 1.2f; }   // (no illusion walls; mostly bats)
@@ -455,7 +511,10 @@ namespace MJArena
             float far = PlanAcross(px, L.top, v);
             if (float.IsNaN(far) || far < px + reach + 0.8f) return x;   // a plain jump must not make it
             float e0 = px, e1 = far, end = e1 + (castleAction ? v * 0.9f + 1f : 1f);   // (the "more action" castle: a long throw lands on plain floor)
-            bool spikes = PickDeadly(L, deadly);
+            // practice: sometimes you jump over the pit's start into it - thrown back (leaning left), you land in the spikes
+            float before = castleNew && Chance(0.5f) ? GapBeforeRing(px, L.top, v) : 0f;
+            e0 = px - before;
+            bool spikes = before > 0f || PickDeadly(L, deadly);
             if (end + 2f > b || !L.Free(x, e1 + v * 0.6f + 2f)) return x;
             if (!spikes && !LowerFree(lanes[L.ln - 1], e0, e1, v)) return x;
             CastleFloorPiece(L.ln, x, e0);
@@ -548,7 +607,7 @@ namespace MJArena
             if (!T.Free(dz0, dz1)) return x;
             CastleFloorPiece(L.ln, x, after);
             MakeMirror(mx, L.top, CastleMirror.Kind.Lane, new Vector3(mx + 1.5f, T.top + 0.92f, 0f));
-            T.reserved.Add(new Vector2(dz0, dz1));
+            T.reserved.Add(Land(dz0, dz1));
             int g = NewChoice(2, 0);
             if (T.ln > L.ln) Choices[g].upOption = 1; else Choices[g].downOption = 1;
             TagOption(g, 1); HintAvoid(mx - v * 0.6f, mx + 0.4f);
@@ -620,7 +679,9 @@ namespace MJArena
                 if (!ok) { x += 3f; continue; }
                 boxXs.Add(x);
                 for (int ln = 0; ln < 3; ln++)
-                    if (lanes[ln] != null && lanes[ln].Covers(z0, z1)) lanes[ln].boxZones.Add(new Vector2(x - v * 0.35f - 1.5f, x + v * 0.55f + 1.5f));   // the hop's take-off to its landing
+                    if (lanes[ln] != null && lanes[ln].Covers(z0, z1))
+                        lanes[ln].boxZones.Add(castleNew ? new Vector2(x - v * 0.2f - 1f, x + v * 0.3f + 1f)            // (practice: just the hop into it -
+                                                         : new Vector2(x - v * 0.35f - 1.5f, x + v * 0.55f + 1.5f));   //  obstacles may come right before / after)
                 nextBoxAt = Dist(x) + (castleAction ? R(20f, 30f) : R(40f, 55f));
                 x = XOf(nextBoxAt);
             }
@@ -674,15 +735,15 @@ namespace MJArena
 
         /// <summary>One moment of a swing: where the runner is, and where a throw from there crosses the target's top
         /// going up (xRise) and coming down (xDown) - NaN if it never does.</summary>
-        struct SwingThrow { public Vector2 c; public float xRise, xDown, kick, vx; public bool pumped, forward; }
+        struct SwingThrow { public Vector2 c; public float xRise, xDown, kick, vx; public bool pumped, forward; public int dir; }
         readonly List<SwingThrow> swingScratch = new List<SwingThrow>();
 
         /// <summary>The swing of a runner grabbing at angle a0 (degrees) at speed v, with the throw from every moment
         /// (the same swing and throw maths as the runner: Chandelier.Step, the runner's gravity).</summary>
-        List<SwingThrow> Swing(Vector2 pivot, float a0, float v, bool up, float tTop)
+        List<SwingThrow> Swing(Vector2 pivot, float a0, float v, bool up, float tTop, bool swingOnly = false, float omegaSign = 1f)
         {
             swingScratch.Clear();
-            var hs = new Chandelier.HangState { theta = a0 * Mathf.Deg2Rad, omega = v / Chandelier.Radius };
+            var hs = new Chandelier.HangState { theta = a0 * Mathf.Deg2Rad, omega = omegaSign * v / Chandelier.Radius };
             float dt = Time.fixedDeltaTime;
             float gUp = runner.GravityUp, gDown = runner.GravityDown;
             while (!hs.done)
@@ -690,9 +751,11 @@ namespace MJArena
                 Chandelier.Step(ref hs, castleAction, gUp, dt);
                 float kick = up ? Chandelier.UpKick : runner.jumpVelocity * (hs.pumped && castleAction ? Chandelier.PumpKick : 1f);
                 // (the "more action" chandeliers: let go only while tilted forward, and the swing's speed carries on)
-                float vx = v + (castleAction ? Mathf.Max(0f, hs.omega * Chandelier.Radius * Mathf.Cos(hs.theta)) : 0f);
+                // (practice, `castleNew`: a tap throws the way it leans, back too, or drops you near the bottom)
+                float vx = Chandelier.VxFor(castleAction, castleNew, swingOnly, hs.theta, hs.omega, v);
+                int dir = Chandelier.DirFor(castleNew, hs.theta);
                 var st = new SwingThrow { c = pivot + new Vector2(Mathf.Sin(hs.theta), -Mathf.Cos(hs.theta)) * Chandelier.Radius, xRise = float.NaN, xDown = float.NaN,
-                    kick = kick, pumped = hs.pumped, vx = vx, forward = !castleAction || hs.theta >= 0f };
+                    kick = kick, pumped = hs.pumped, vx = vx, dir = dir, forward = castleNew ? dir > 0 : (!castleAction || hs.theta >= 0f) };
                 float x = st.c.x, y = st.c.y, vy = kick, prev = y - 0.9f;
                 if (prev >= tTop - 0.03f) st.xRise = x;
                 for (int i = 0; i < 300; i++)
@@ -986,6 +1049,7 @@ namespace MJArena
             go.AddComponent<Hazard>();
             var b = go.AddComponent<CastleBarrel>();
             b.x0 = a0; b.x1 = a1; b.floorY = top; b.radius = r; b.speed = speed; b.phase = phase; b.cannonball = cannon; b.lift = lift;
+            b.skipNotSpare = castleNew;   // (practice: never a ball that passes through you)
             Track(go, a1);
             return b;
         }
@@ -1133,6 +1197,7 @@ namespace MJArena
             var ch = go.AddComponent<Chandelier>();
             ch.up = up;
             ch.pump = castleAction;
+            ch.tilt = castleNew;
             ch.pivot = pivot;
             ch.floorTop = top;
             ch.targetFrom = tFrom; ch.targetTo = tTo; ch.targetTop = tTop;

@@ -16,6 +16,10 @@ namespace MJArena
         /// <summary>Tests (BotSim): the "more action" castle in bot matches too.</summary>
         public static bool CastleActionEverywhere;
         bool castleAction;
+        /// <summary>The newest castle ideas, PRACTICE only for now (no bots taught yet): chandeliers throw the way they
+        /// lean (back too) or drop you, the library tower before the straight, lifts that sink into the spikes, cracked
+        /// bricks in bridges, axes sweeping along the floor. LevelGenerator.CastleTower.cs.</summary>
+        bool castleNew;
         /// <summary>This track is the "more action" castle (practice).</summary>
         public bool IsCastleAction { get { return castleAction; } }
         int castleBoulders, castleSpirits;
@@ -60,10 +64,13 @@ namespace MJArena
             {
                 // a swinging axe / spiked mace at head height: don't jump while it sweeps past
                 bool mace = swingKind == 2;
-                const float w = 5f;
+                // practice: sometimes it sweeps along the floor instead (jump it as it comes); that one swings wide
+                bool low = castleNew && Chance(0.45f);
+                float w = low ? 10f : 5f;
                 if (x + w + reach * 0.5f > right) return -1f;
-                if (Lane.Hits(L.reserved, x - 1f, x + w + 1f)) return 0f;
-                MakeAxe(x + w * 0.5f, top, R(0f, 1f), R(1.6f, 2.8f), R(40f, 65f), mace);
+                if (SmallBlocked(L, x - 1f, x + w + 1f)) return 0f;
+                // (a low one swings wide: high at its ends - run under it then - and just over the floor in the middle - jump it)
+                MakeAxe(x + w * 0.5f, top, R(0f, 1f), R(1.6f, 2.8f), low ? R(60f, 70f) : R(40f, 65f), mace, low);
                 L.busy.Add(new Vector2(x - v * 0.5f, x + w + reach * 0.5f));
                 smallLand = x + w;
                 Used(mace ? "mace" : "axe");
@@ -75,7 +82,7 @@ namespace MJArena
                 int n = Chance(0.4f) ? 2 : 1;
                 float w = n * 2.2f;
                 if (x + w + reach * 0.5f > right) return -1f;
-                if (Lane.Hits(L.reserved, x - 1f, x + w + 1f)) return 0f;
+                if (SmallBlocked(L, x - 1f, x + w + 1f)) return 0f;
                 float ph = R(0f, 1f), per = R(2f, 2.8f);
                 for (int i = 0; i < n; i++) MakeCrusher(x + 1.1f + i * 2.2f, top, per, ph + i * 0.5f, L.slabAbove || L.ln < 2);
                 L.busy.Add(new Vector2(x - v * 0.5f, x + w + reach * 0.5f));
@@ -87,11 +94,14 @@ namespace MJArena
             {
                 // longer than one jump: you have to touch down on it while the spikes are in (a jump easily covers
                 // the 0.45 s they're out); up 0.45 s, down 1.35 s
-                int count = Mathf.CeilToInt(reach * R(1.25f, 1.45f) / 0.6f);
+                // (practice: a strip about a jump long that stays down longer - run across while it's down, or jump
+                // its rise; the longer always-a-jump-too-short one was impossible to time)
+                int count = Mathf.CeilToInt(reach * (castleNew ? R(1.0f, 1.15f) : R(1.25f, 1.45f)) / 0.6f);
                 float w = count * 0.6f;
                 if (x + w + reach * 0.4f > right) return -1f;
-                if (Lane.Hits(L.reserved, x - v * 0.5f - 1f, x + w + reach * 0.8f)) return 0f;
-                MakePulseSpikes(x, top, count, 1.8f, R(0f, 1f));
+                if (SmallBlocked(L, x - v * 0.5f - 1f, x + w + reach * 0.8f)) return 0f;
+                MakePulseSpikes(x, top, count, castleNew ? 2.6f : 1.8f, R(0f, 1f));
+                if (castleNew) lastPulse.upFraction = 0.23f;   // up 0.6 s, down 2.0 s
                 L.busy.Add(new Vector2(x - v * 0.5f, x + w + reach * 0.8f));
                 smallLand = HintJumpOverNoHint(x, w, v);
                 Used("pulse");
@@ -101,7 +111,7 @@ namespace MJArena
                 int n = 1 + rng.Next(0, 2);
                 float w = (n - 1) * 4.5f + 1f;
                 if (x + w + reach * 0.5f > right) return -1f;
-                if (Lane.Hits(L.reserved, x - 1f, x + w + 1f)) return 0f;
+                if (SmallBlocked(L, x - 1f, x + w + 1f)) return 0f;
                 for (int i = 0; i < n; i++) MakeFallingStone(x + 0.5f + i * 4.5f, top, R(2.8f, 3.6f), R(0f, 1f), L.slabAbove || L.ln < 2);
                 L.busy.Add(new Vector2(x - v * 0.4f, x + w + reach * 0.8f));
                 smallLand = x + w + v * 0.45f;   // (you may have to jump a stone lying on the floor)
@@ -109,6 +119,9 @@ namespace MJArena
                 return w;
             }
         }
+
+        /// <summary>A small obstacle may not go over [a, b]: a spot kept clear (practice: nor under a box).</summary>
+        bool SmallBlocked(Lane L, float a, float b) { return Lane.Hits(L.reserved, a, b) || (castleNew && Lane.Hits(L.boxZones, a, b)); }
 
         /// <summary>The castle's gadgets (in place of CastleFeature on the "more action" castle), the ones just built
         /// less likely to come again.</summary>
@@ -128,9 +141,11 @@ namespace MJArena
             float wFire = (dist > 60f ? 0.5f : 0f) * Fresh("fire");
             float wLottery = 0.35f * Fresh("lottery");
             float wBlue = (branch && !L.blueUsed ? 0.5f : 0f) * Fresh("blue");
-            float roll = R(0f, wChasm + wCrumble + wLift + wAcross + wChain + wPlat + wWall + wBalls + wFire + wLottery + wBlue);
+            float wBridge = castleNew && gap ? 0.9f * Fresh("bridge") : 0f;   // (practice only, and no random number drawn otherwise)
+            float roll = R(0f, wChasm + wCrumble + wLift + wAcross + wChain + wPlat + wWall + wBalls + wFire + wLottery + wBlue + wBridge);
             string kind; float nx;
-            if ((roll -= wChain) < 0f) { kind = "chain"; nx = ChandelierChain(L, x, b, deadly); }
+            if ((roll -= wBridge) < 0f) { kind = "bridge"; nx = CrackedBridge(L, x, b, deadly); }
+            else if ((roll -= wChain) < 0f) { kind = "chain"; nx = ChandelierChain(L, x, b, deadly); }
             else if ((roll -= wPlat) < 0f) { kind = "platform"; nx = PlatformSwing(L, x, b, deadly); }
             else if ((roll -= wWall) < 0f) { kind = "wallswing"; nx = WallSwing(L, x, b); }
             else if ((roll -= wAcross) < 0f) { kind = "across"; nx = AcrossChandelier(L, x, b, deadly); }
@@ -209,7 +224,9 @@ namespace MJArena
             float w = 4f + v * 0.3f;
             float platEnd = px + w, e1 = platEnd + R(1.5f, Mathf.Max(1.8f, reach * 0.3f));
             float end = Mathf.Max(e1 + 0.5f, platEnd + v * 0.9f + 1f);   // the full jump off the lift lands on plain floor
-            bool spikes = PickDeadly(L, deadly);
+            // practice: now and then a lift that sinks into the spikes at the bottom of its ride (no warning: jump off in time)
+            bool sinks = castleNew && Chance(0.35f);
+            bool spikes = sinks || PickDeadly(L, deadly);
             if (end + v * 0.5f > b - 1f || !L.Free(x, end + 2f)) return x;
             if (!spikes && !LowerFree(lanes[L.ln - 1], e0, e1, v)) { if (!deadly) return x; spikes = true; }
             CastleFloorPiece(L.ln, x, e0);
@@ -225,6 +242,13 @@ namespace MJArena
             // floor upwards, and less: its top stays low enough to jump onto from just before it
             float amp = L.ln > 0 ? Mathf.Lerp(0.35f, 0.6f, d) : Mathf.Lerp(0.5f, 1f, d);
             float lift = L.ln > 0 ? amp - 0.35f : 0f;
+            if (sinks)
+            {
+                // from 0.5 m above the floor down to under the spikes' tips (a pit's 2.2 m below, a trough's 1 m)
+                float low = L.ln > 0 ? -1.25f : -2.45f, high = 0.5f;
+                amp = (high - low) * 0.5f;
+                lift = (high + low) * 0.5f;
+            }
             mp.Init((Vector2)go.transform.position + new Vector2(0f, lift), new Vector2(0f, amp), R(2.6f, 3.4f), R(0f, 1f));
             AddMovingHints(mp, top, e0, px, platEnd, e1, v, w);
             Feat(L, new Vector2(x, end + 2f));
@@ -279,40 +303,67 @@ namespace MJArena
             var go = new GameObject("Crusher");
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(cx, top, 0f);
-            float upBottom = (underCeiling ? CastleLaneGap - SlabThick : 6.6f) - 1.2f;
+            // (practice: a thin slab - lying on the floor it's a low block an ordinary jump clears)
+            float bw = castleNew ? 1.2f : 1.6f, bh = castleNew ? 0.6f : 1.2f;
+            float upBottom = (underCeiling ? CastleLaneGap - SlabThick : 6.6f) - bh;
             var block = new GameObject("Block").transform;
             block.SetParent(go.transform, false);
-            NeonDraw.Fill(block, "Fill", Vector2.zero, new Vector2(1.6f, 1.2f), CastleLook.Fill, 6);
-            NeonDraw.Line(block, "Rim", NeonDraw.Hdr(CastleLook.Stone, 1.8f), 0.07f, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(1.6f, 1.2f)), 7);
+            NeonDraw.Fill(block, "Fill", Vector2.zero, new Vector2(bw, bh), CastleLook.Fill, 6);
+            NeonDraw.Line(block, "Rim", NeonDraw.Hdr(CastleLook.Stone, 1.8f), 0.07f, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(bw, bh)), 7);
             // spikes along its bottom: it's the dangerous side
-            NeonDraw.Line(block, "Teeth", NeonDraw.Hdr(hazardColor, hazardGlow), 0.06f, false, SpikePoints(4, 0.4f, -0.25f, false), 7);
-            block.Find("Teeth").localPosition = new Vector3(-0.8f, -0.6f, 0f);
-            NeonDraw.Line(go.transform, "Chain", NeonDraw.Hdr(CastleLook.Stone, 1.2f, 0.8f), 0.05f, false, new[] { new Vector3(0f, upBottom + 1.2f), new Vector3(0f, upBottom + 4f) }, 5);
-            var col = block.gameObject.AddComponent<BoxCollider2D>();
-            col.isTrigger = true;
-            col.size = new Vector2(1.5f, 1.35f);
-            col.offset = new Vector2(0f, -0.05f);
+            NeonDraw.Line(block, "Teeth", NeonDraw.Hdr(hazardColor, hazardGlow), 0.06f, false, SpikePoints(Mathf.RoundToInt(bw / 0.4f), 0.4f, -0.25f, false), 7);
+            block.Find("Teeth").localPosition = new Vector3(-bw * 0.5f, -bh * 0.5f, 0f);
+            NeonDraw.Line(go.transform, "Chain", NeonDraw.Hdr(CastleLook.Stone, 1.2f, 0.8f), 0.05f, false, new[] { new Vector3(0f, upBottom + bh), new Vector3(0f, upBottom + 4f) }, 5);
             var rb = block.gameObject.AddComponent<Rigidbody2D>();
             rb.bodyType = RigidbodyType2D.Kinematic;
-            block.gameObject.AddComponent<Hazard>();
+            if (castleNew)
+            {
+                // practice: its top is solid stone you can land and stand on; only its sides and spiked bottom hurt
+                var solid = block.gameObject.AddComponent<BoxCollider2D>();
+                solid.size = new Vector2(bw, bh);
+                block.gameObject.AddComponent<CastleSlab>();
+                var edges = new GameObject("Edges");
+                edges.transform.SetParent(block, false);
+                foreach (var e in new[] { new Vector4(-bw * 0.5f - 0.05f, 0f, 0.2f, bh - 0.15f), new Vector4(bw * 0.5f + 0.05f, 0f, 0.2f, bh - 0.15f),
+                                          new Vector4(0f, -bh * 0.5f - 0.1f, bw - 0.1f, 0.3f) })
+                {
+                    var ec = edges.AddComponent<BoxCollider2D>();
+                    ec.isTrigger = true;
+                    ec.offset = new Vector2(e.x, e.y);
+                    ec.size = new Vector2(e.z, e.w);
+                }
+                edges.AddComponent<Hazard>();
+            }
+            else
+            {
+                var col = block.gameObject.AddComponent<BoxCollider2D>();
+                col.isTrigger = true;
+                col.size = new Vector2(bw - 0.1f, bh + 0.15f);
+                col.offset = new Vector2(0f, -0.05f);
+                block.gameObject.AddComponent<Hazard>();
+            }
             var dust = Particles.DarkFlames(go.transform, new Vector3(0f, upBottom, 0f), 18f, new Vector3(1.4f, 0.05f, 0.01f), -2.5f, 0.12f, 5);
             dust.name = "Dust";
             var dm = dust.main; dm.startColor = new ParticleSystem.MinMaxGradient(CastleLook.Stone, CastleLook.Edge);
             var c = go.AddComponent<Crusher>();
-            c.floorY = top; c.period = period; c.phase = phase; c.downBottom = 2.0f; c.upBottom = upBottom;
+            // practice: it slams right down onto the floor (run under while it's up, or jump it while it lies there);
+            // else it stops over your head
+            c.floorY = top; c.period = period; c.phase = phase; c.downBottom = castleNew ? 0f : 2.0f; c.upBottom = upBottom;
+            c.width = bw; c.height = bh;
             Track(go, cx + 1f);
         }
 
         /// <summary>Where a jump over [x, x+w] lands (no bot hint: the new hazards are practice only for now).</summary>
         float HintJumpOverNoHint(float x, float w, float v) { return x + w + v * 0.45f; }
 
-        void MakeAxe(float cx, float top, float phase, float period, float amplitude = 52f, bool mace = false)
+        void MakeAxe(float cx, float top, float phase, float period, float amplitude = 52f, bool mace = false, bool low = false)
         {
             var go = new GameObject(mace ? "SwingMace" : "SwingAxe");
             go.transform.SetParent(transform, false);
             // the blade's lowest point stays just above a running runner's head: an auto-runner can't wait for a gap, so
-            // the axe hits only whoever jumps into its swing
+            // the axe hits only whoever jumps into its swing. A `low` one sweeps just over the floor: jump it.
             float pivotH = Mathf.Min(5.9f, CastleLaneGap - SlabThick - 0.3f), arm = mace ? pivotH - 3.2f : pivotH - 2.65f;
+            if (low) arm = mace ? pivotH - 1.4f : pivotH - 0.85f;
             go.transform.position = new Vector3(cx, top + pivotH, 0f);
             NeonDraw.Line(go.transform, "Mount", NeonDraw.Hdr(CastleLook.Stone, 1.6f), 0.08f, false, new[] { new Vector3(-0.5f, 0.15f), new Vector3(0.5f, 0.15f), new Vector3(0f, 0.15f), new Vector3(0f, 0f) }, 6);
             var armT = new GameObject("Arm").transform;
@@ -362,6 +413,8 @@ namespace MJArena
             Track(go, cx + arm + 1f);
         }
 
+        PulseSpikes lastPulse;
+
         void MakePulseSpikes(float x, float top, int count, float period, float phase)
         {
             var strip = MakeSpikes(x, top, count);
@@ -375,6 +428,7 @@ namespace MJArena
             NeonDraw.Line(strip.transform, "Slots", NeonDraw.Hdr(CastleLook.Stone, 1.2f, 0.8f), 0.04f, false, new[] { new Vector3(0f, 0.03f), new Vector3(count * 0.6f, 0.03f) }, 5);
             var p = strip.AddComponent<PulseSpikes>();
             p.period = period; p.phase = phase; p.upFraction = 0.25f; p.width = count * 0.6f;
+            lastPulse = p;
         }
 
         void MakeFallingStone(float cx, float top, float period, float phase, bool underCeiling)
@@ -406,6 +460,7 @@ namespace MJArena
             var dm = dust.main; dm.startColor = new ParticleSystem.MinMaxGradient(CastleLook.Stone, CastleLook.Edge);
             var fs = go.AddComponent<FallingStone>();
             fs.floorY = top; fs.dropFrom = from; fs.period = period; fs.phase = phase;
+            fs.real = castleNew;   // practice: no stone ever passes through you (its shadow warns you)
             Track(go, cx + 1f);
         }
 
@@ -691,7 +746,7 @@ namespace MJArena
             float hx = U.from + (U.to - U.from) * 0.6f, v = SpeedAt(Dist(hx));
             if (Chance(0.5f)) { PlanMirrorEscape(U, below, hx); return; }
             U.forcedHole = hx;
-            below.reserved.Add(new Vector2(hx - 1f, hx + v * 1.3f + 8f));
+            below.reserved.Add(Land(hx - 1f, hx + v * 1.3f + 8f));
         }
 
         /// <summary>A blue mirror on `L` at mx to floor `T`, with the spot it sends you to kept clear. Returns mx.</summary>
@@ -702,7 +757,7 @@ namespace MJArena
             if (!T.Covers(mx - 1f, mx + v * 0.7f + 6f) || !L.Covers(mx - 4f, mx + v * 0.8f + 4f)) return 0f;
             L.forcedMirror = mx;
             L.mirrorTo = T;
-            T.reserved.Add(new Vector2(mx, mx + v * 0.7f + 6f));
+            T.reserved.Add(Land(mx, mx + v * 0.7f + 6f));
             return mx;
         }
 

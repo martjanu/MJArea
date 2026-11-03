@@ -77,7 +77,7 @@ namespace MJArena
         public int CurrentSeed { get; private set; }
         public float KillY { get { return baseGroundY + minLevel - 7f; } }
         /// <summary>Upside-down runners die above this.</summary>
-        public float KillTopY { get { return baseGroundY + maxLevel + 16f + (castle ? CastleLaneGap * 2f : 0f); } }
+        public float KillTopY { get { return baseGroundY + maxLevel + 16f + (castle ? CastleLaneGap * 2f : 0f) + (castleNew ? 14f : 0f); } }   // (the library tower climbs higher)
 
         /// <summary>A built object. x is where it was built: moving pieces (saws, platforms) drift away
         /// from it over time, and each player builds a section at a different moment, so placement
@@ -182,6 +182,7 @@ namespace MJArena
             Maps.Active = map;
             castle = Maps.CastleFullActive;   // the castle 2.5 km builds its own track (LevelGenerator.Castle.cs)
             castleAction = castle && (CastleActionInPractice || CastleActionEverywhere);   // the "more action" castle is THE castle now (tests can switch it off)
+            castleNew = castleAction && castleActionWanted;   // the newest castle ideas: practice only until the developer approves them
             castleActionWanted = false;
             CastleDecor.For(this).Set(Maps.CastleSprintActive || castle, castle);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)

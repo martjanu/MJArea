@@ -175,6 +175,8 @@ namespace MJArena
     public class FallingStone : MonoBehaviour, ITimedHazard
     {
         public float floorY, dropFrom = 6f, period = 3f, phase;
+        /// <summary>It always hurts (practice): nobody is spared for being under it when it starts to fall.</summary>
+        public bool real;
         const float Warn = 0.8f, Fall = 0.35f, Lie = 1.2f, LieY = 0.45f;
         Transform stone, shadow;
         Collider2D col;
@@ -228,7 +230,7 @@ namespace MJArena
             float fallAt = warnAt + Warn;
             bool falling, lying;
             float y = StoneAt(RunClock.Now, out falling, out lying);
-            if (falling && sparedCycle != cycle)
+            if (falling && sparedCycle != cycle && !real)
             {
                 // it starts to fall: who is already under it (or will be before it lands) can't get away
                 sparedCycle = cycle;

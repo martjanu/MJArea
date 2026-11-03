@@ -245,6 +245,8 @@ namespace MJArena.UI
             switch (current)
             {
                 case ScreenId.Nickname:
+                    UpdateNickGoogle();
+                    if (current != ScreenId.Nickname) break;
                     int n = NickCounter(nickInput, nickCounter);
                     NeonUI.SetEnabled(nickContinue, n > 0);
                     if (n > 0 && EnterPressed()) nickContinue.onClick.Invoke();

@@ -242,7 +242,7 @@ namespace MJArena
             var t = go.transform;
             var rnd = new System.Random(index * 7919 + 29);
             System.Func<Color, float, float, Color> H = (c, g, a) => NeonDraw.Hdr(c, g, a);
-            const float gap = LevelGenerator.CastleLaneGap, vault = gap * 3f + 0.5f;
+            const float gap = LevelGenerator.CastleLaneGap, vault = gap * 5f + 0.5f;   // (five floors high: the library tower climbs above the third)
             NeonDraw.Fill(t, "Wall", new Vector2(Piece * 0.5f, vault * 0.5f - 6f), new Vector2(Piece + 0.05f, vault + 12f), Wall, -30);
             NeonDraw.Line(t, "Vault", H(Edge, 1.2f, 0.9f), 0.07f, false, new[] { new Vector3(0f, vault), new Vector3(Piece, vault) }, -6);
             for (int k = 0; k < 2; k++)
@@ -250,7 +250,7 @@ namespace MJArena
                 float cx = 2f + k * 10f;
                 NeonDraw.Line(t, "Column", H(Stone, 0.8f, 0.6f), 0.06f, false, new[] { new Vector3(cx - 0.35f, -6f), new Vector3(cx - 0.35f, vault) }, -12);
                 NeonDraw.Line(t, "Column", H(Stone, 0.8f, 0.6f), 0.06f, false, new[] { new Vector3(cx + 0.35f, -6f), new Vector3(cx + 0.35f, vault) }, -12);
-                for (int f = 0; f < 3; f++)
+                for (int f = 0; f < 5; f++)
                 {
                     float fy = f * gap;
                     NeonDraw.Line(t, "Bracket", H(Edge, 1.2f, 0.8f), 0.05f, false, new[] { new Vector3(cx + 0.35f, fy + 3.1f), new Vector3(cx + 0.6f, fy + 3.3f), new Vector3(cx + 0.6f, fy + 3.6f) }, -11);
@@ -259,7 +259,7 @@ namespace MJArena
                     fm.startColor = new ParticleSystem.MinMaxGradient(Edge, new Color(0.35f, 0.4f, 1f));
                 }
             }
-            for (int f = 0; f < 3; f++)
+            for (int f = 0; f < 5; f++)
             {
                 float fy = f * gap, wx = 7f, wy = fy + 2.2f, ww = 1.6f, wh = 2.4f;
                 var arch = new List<Vector3> { new Vector3(wx - ww * 0.5f, wy), new Vector3(wx - ww * 0.5f, wy + wh) };
