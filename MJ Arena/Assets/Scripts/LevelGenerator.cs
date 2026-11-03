@@ -121,7 +121,7 @@ namespace MJArena
         }
 
         /// <summary>A choice on the track: how many options, and which one the tell points to (0 = all equal).</summary>
-        public class Choice { public int options; public int right; }
+        public class Choice { public int options; public int right; /** the option that goes up / down a floor (chases) */ public int upOption, downOption; }
         public readonly Dictionary<int, Choice> Choices = new Dictionary<int, Choice>();
 
         public readonly List<BotHint> Hints = new List<BotHint>();
@@ -181,7 +181,7 @@ namespace MJArena
             Maps.ActiveSprint = kind == TrackKind.Sprint;
             Maps.Active = map;
             castle = Maps.CastleFullActive;   // the castle 2.5 km builds its own track (LevelGenerator.Castle.cs)
-            castleAction = castle && ((castleActionWanted && CastleActionInPractice) || CastleActionEverywhere);
+            castleAction = castle && (CastleActionInPractice || CastleActionEverywhere);   // the "more action" castle is THE castle now (tests can switch it off)
             castleActionWanted = false;
             CastleDecor.For(this).Set(Maps.CastleSprintActive || castle, castle);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)

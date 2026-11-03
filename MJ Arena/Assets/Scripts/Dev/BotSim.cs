@@ -105,7 +105,7 @@ namespace MJArena.Dev
                             string where = Around(pos.x, pos.y);
                             int c; causes.TryGetValue(where, out c); causes[where] = c + 1;
                             if (perfect && detail) log.AppendLine(Detail(pos.x) + "\n   trace: " + string.Join(" | ", p.Brain.Trace.ToArray()));
-                            if (perfect) log.AppendLine("died " + d.ToString("0") + "m y=" + pos.y.ToString("0.0") + " grav=" + p.Runner.GravityDir
+                            if (perfect) log.AppendLine("died " + d.ToString("0") + "m (" + p.Runner.DeathReason + " " + p.Runner.DeathBy + ") y=" + pos.y.ToString("0.0") + " grav=" + p.Runner.GravityDir
                                 + " lastPress@" + p.Brain.LastPressX.ToString("0.0") + "(plan " + p.Brain.LastPlannedX.ToString("0.0") + ") hold " + p.Brain.LastPressHold.ToString("0.00")
                                 + " x=" + pos.x.ToString("0.0") + " near: " + where);
                         }

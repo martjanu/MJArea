@@ -48,6 +48,8 @@ namespace MJArena
         /// <summary>Grabbing: the runner's centre this close sideways, and this far below the ring.</summary>
         public const float GrabDx = 1.2f, GrabBelowMin = 0.3f, GrabBelowMax = 2.0f;
 
+        /// <summary>A wall after it (WallSwing): bots also check a throw clears it.</summary>
+        public float wallFrom = float.NaN, wallTo, wallTop;
         public bool up;
         /// <summary>Swing back and forth to throw further (the "more action" castle); else a 1.5 s hang.</summary>
         public bool pump;
@@ -68,12 +70,24 @@ namespace MJArena
         void Awake() { All.Add(this); swing = transform.Find("Swing"); }
         void OnDestroy() { All.Remove(this); }
 
+        /// <summary>How far from the ring it still catches you (a chain's next ring reaches out further).</summary>
+        public float grabDx = GrabDx, grabBelowMax = GrabBelowMax;
+
         public bool CanGrab(RunnerController r, Vector2 center)
         {
             if (used.Contains(r)) return false;
             var ring = Ring;
             float below = ring.y - center.y;
-            return Mathf.Abs(center.x - ring.x) < GrabDx && below > GrabBelowMin && below < GrabBelowMax;
+            return Mathf.Abs(center.x - ring.x) < grabDx && below > GrabBelowMin && below < grabBelowMax;
+        }
+
+        /// <summary>"More action" chandeliers (`pump`) only let go while tilted forward: a tap while you swing back does nothing.</summary>
+        public bool CanLetGo(HangState s) { return !pump || s.theta >= 0f; }
+
+        /// <summary>The forward speed of a throw: your running speed, plus (with `pump`) the swing's own forward speed.</summary>
+        public float ThrowVx(HangState s, float runSpeed)
+        {
+            return runSpeed + (pump ? Mathf.Max(0f, s.omega * Radius * Mathf.Cos(s.theta)) : 0f);
         }
 
         public void Grab(RunnerController r) { used.Add(r); if (!hangers.Contains(r)) hangers.Add(r); }
@@ -149,7 +163,7 @@ namespace MJArena
         public bool ThrowLands(Vector2 c, float v, float kick, float gUp, float gDown)
         {
             Vector2 at;
-            if (next != null) return ThrowGrabs(c, v, kick, gUp, gDown, next.Ring, floorTop, out at);
+            if (next != null) return ThrowGrabs(c, v, kick, gUp, gDown, next.Ring, floorTop, next.grabDx, next.grabBelowMax, out at);
             return ThrowLands(up, c, v, kick, gUp, gDown, targetFrom, targetTo, targetTop);
         }
 
@@ -157,7 +171,7 @@ namespace MJArena
         /// Does a throw from c (running at v afterwards, up at kick) fly into the grab zone of a ring at `ring`
         /// (the same test as CanGrab, with a little margin)? `at` = where the runner's centre is when it does.
         /// </summary>
-        public static bool ThrowGrabs(Vector2 c, float v, float kick, float gUp, float gDown, Vector2 ring, float floor, out Vector2 at)
+        public static bool ThrowGrabs(Vector2 c, float v, float kick, float gUp, float gDown, Vector2 ring, float floor, float dxMax, float belowMax, out Vector2 at)
         {
             float x = c.x, y = c.y, vy = kick;
             at = Vector2.zero;
@@ -167,8 +181,8 @@ namespace MJArena
                 y += vy * 0.01f;
                 x += v * 0.01f;
                 float below = ring.y - y;
-                if (Mathf.Abs(x - ring.x) < GrabDx - 0.1f && below > GrabBelowMin + 0.1f && below < GrabBelowMax - 0.1f) { at = new Vector2(x, y); return true; }
-                if (x > ring.x + GrabDx || y - 0.9f < floor) return false;
+                if (Mathf.Abs(x - ring.x) < dxMax - 0.1f && below > GrabBelowMin + 0.1f && below < belowMax - 0.1f) { at = new Vector2(x, y); return true; }
+                if (x > ring.x + dxMax || y - 0.9f < floor) return false;
             }
             return false;
         }
@@ -227,6 +241,8 @@ namespace MJArena
         public Kind kind;
         /// <summary>Where it sends you (the runner's centre).</summary>
         public Vector3 destination;
+        /// <summary>Going through it also gives you a mystery box's effect (the "more action" castle).</summary>
+        public bool givesEffect;
         readonly HashSet<RunnerController> used = new HashSet<RunnerController>();
         LineRenderer glass;
         void Awake() { All.Add(this); var g = transform.Find("Glass"); if (g != null) glass = g.GetComponent<LineRenderer>(); }
@@ -295,13 +311,15 @@ namespace MJArena
     /// of a puff of magic at the far end (harmless for a moment), rolls to the near end and is gone. The timing
     /// follows RunClock, so every player meets the same balls. A ball that appears right in front of a runner
     /// (too close to jump it) passes through that runner.</summary>
-    public class CastleBarrel : MonoBehaviour
+    public class CastleBarrel : MonoBehaviour, ITimedHazard
     {
         public static readonly List<CastleBarrel> All = new List<CastleBarrel>();
         public float x0, x1, floorY, radius = 0.4f, speed = 5f, phase;
         public bool cannonball;
         /// <summary>A gargoyle's fireball: flies at this height (its centre above the floor) instead of rolling.</summary>
         public float lift;
+        /// <summary>A spiked ball that bounces along (how high), instead of rolling flat.</summary>
+        public float bounce, bounceRate = 4f;
         /// <summary>A gargoyle's eyes and mouth: they glow up just before it spits the next ball (the tell).</summary>
         public LineRenderer[] tell;
         Color[] tellBase;
@@ -326,11 +344,33 @@ namespace MJArena
             var hz = GetComponent<Hazard>();
             if (hz != null) hz.armedFor = ArmedFor;
         }
-        void OnDestroy() { All.Remove(this); }
+        void Start() { if (bounce > 0f) TimedHazards.All.Add(this); }   // bouncing balls: bots look ahead (rolling ones they just hop)
+        void OnDestroy() { All.Remove(this); TimedHazards.All.Remove(this); }
+
+        /// <summary>Where the ball is at this clock time (and whether it is out of its puff).</summary>
+        Vector2 PosAt(float clock, out bool active)
+        {
+            float u = clock / Period + phase, f = u - Mathf.Floor(u);
+            active = f * Period > Grace;
+            float y = floorY + (lift > 0f ? lift : radius) + (bounce > 0f ? bounce * Mathf.Abs(Mathf.Sin(clock * bounceRate)) : 0f);
+            return new Vector2(x1 - f * (x1 - x0), y);
+        }
+
+        public bool Hits(Rect r, float clock)
+        {
+            bool active;
+            var p = PosAt(clock, out active);
+            return active && TimedHazards.CircleHits(r, p, radius * 0.85f);
+        }
+        public float FromX { get { return x0 - 1f; } }
+        public float ToX { get { return x1 + 1f; } }
+        float ITimedHazard.FloorY { get { return floorY; } }
 
         /// <summary>Can this ball hit this runner (out of its puff, and the runner wasn't at the portal when it came)?</summary>
         public bool ArmedFor(RunnerController r) { return Active && !spared.Contains(r); }
 
+        // the hit box moves with the physics steps too, not only per drawn frame (slow phones, fast-forward)
+        void FixedUpdate() { Update(); }
         void Update()
         {
             float u = RunClock.Now / Period + phase;
@@ -350,7 +390,8 @@ namespace MJArena
             }
             float f = u - cycle;
             X = x1 - f * (x1 - x0);
-            transform.position = new Vector3(X, Y, 0f);
+            bool act;
+            transform.position = PosAt(RunClock.Now, out act);
             float age = f * Period, left = (1f - f) * Period;
             Active = age > Grace;
             if (col != null && col.enabled != Active) col.enabled = Active;

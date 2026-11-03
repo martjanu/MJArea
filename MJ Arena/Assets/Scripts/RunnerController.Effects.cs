@@ -378,7 +378,8 @@ namespace MJArena
             // come back about a second before the obstacle that got us (so it can be done again);
             // fallback: safe ground ~10 m behind
             Vector3 spot = Vector3.zero;
-            bool found = level.RespawnSpotFor(x, out spot);
+            bool found = level.IsCastle && level.CastleRespawnSpot(x, LastFloorTop, out spot);
+            if (!found) found = level.RespawnSpotFor(x, out spot);
             for (float back = BoxEffects.SecondLifeBack; back <= BoxEffects.SecondLifeBack + 12f && !found; back += 1.5f)
                 found = level.FindSafeSpot(x - back, 1.5f, out spot) && spot.x < x - 3f;
             if (!found && !level.FindSafeSpot(x - BoxEffects.SecondLifeBack, BoxEffects.SecondLifeBack + 8f, out spot)) return false;

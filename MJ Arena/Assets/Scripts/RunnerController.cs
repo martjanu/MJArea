@@ -171,6 +171,9 @@ namespace MJArena
             IsRunning = false;
             Finished = false;
             lastFrameTime = 0f;
+            LastFloorTop = float.NaN;
+            groundCol = null;
+            stuckFor = 0f;
             if (visual != null) visual.Dancing = false;
             IsGrounded = false;
             CurrentSpeed = 0f;
@@ -283,6 +286,8 @@ namespace MJArena
             groundedThisStep = false;
             UpdateStun();
             if (IsGrounded) { lastGroundedTime = Time.time; airJumpUsed = false; }
+            // the castle floor we last ran on (second life puts us back on it)
+            if (IsGrounded && groundCol != null && (groundCol.name == "Ground" || groundCol.name == "CastleFloor")) LastFloorTop = groundCol.bounds.max.y;
             if (IsTimed(Effect) && Time.time >= effectUntil && !(Effect == BoxEffect.Freeze && !frozen)) { Effect = BoxEffect.None; UpdateShieldVisual(); }
             UpdateFreeze();
 
@@ -293,10 +298,16 @@ namespace MJArena
 
             if (ChandelierStep()) return;   // swinging on a castle chandelier
 
+            // held still while we should be running (pressed against a castle slab's side, a pocket at the end of a
+            // trough...): that's a wall - a crash beats running on the spot forever
+            if (IsRunning && !frozen && !IsStunned && CurrentSpeed > 1f && rb.linearVelocity.x < CurrentSpeed * 0.2f) stuckFor += Time.fixedDeltaTime;
+            else stuckFor = 0f;
+            if (stuckFor > 0.4f) { Die("stuck"); return; }
+
             Vector2 v = rb.linearVelocity;
             float baseSpeed = (IsRunning && level != null) ? level.SpeedAt(Distance) : 0f;
             CurrentSpeed = frozen || IsStunned ? 0f
-                         : baseSpeed * BoostFactor() * EffectSpeedFactor() * JoltFactor;
+                         : baseSpeed * BoostFactor() * EffectSpeedFactor() * JoltFactor + ThrowBonus();
             v.x = CurrentSpeed;
             // no jumping out of the ice or while stunned; stay in contact with the ground
             if (frozen || IsStunned) { lastJumpPressedTime = -10f; rb.WakeUp(); }
@@ -383,12 +394,12 @@ namespace MJArena
         {
             if (IsDead || JustPlaced) return;
             var hzc = c.collider.GetComponentInParent<Hazard>();
-            if (hzc != null && hzc.IsArmedFor(this)) { if (ShieldBlocks(c.collider) || Time.time < reviveGraceUntil) return; Die("hazard"); return; }
+            if (hzc != null && hzc.IsArmedFor(this)) { if (ShieldBlocks(c.collider) || Time.time < reviveGraceUntil) return; DeathBy = hzc.name; Die("hazard"); return; }
 
             for (int i = 0; i < c.contactCount; i++)
             {
                 Vector2 n = c.GetContact(i).normal;
-                if (n.y * GravityDir > 0.5f) groundedThisStep = true;
+                if (n.y * GravityDir > 0.5f) { groundedThisStep = true; groundCol = c.collider; }
                 else if (IsRunning && n.x < -0.7f && c.collider.GetComponent<CastleSlab>() == null)   // a castle slab's side: you just drop
                 {
                     if (c.collider.name == "Door" && ShieldBlocks(c.collider)) return;   // shield breaks through a closed door
@@ -401,7 +412,7 @@ namespace MJArena
         {
             if (IsDead || JustPlaced) return;
             var hz = other.GetComponentInParent<Hazard>();
-            if (hz != null && hz.IsArmedFor(this)) { if (ShieldBlocks(other) || Time.time < reviveGraceUntil) return; Die("hazard"); return; }
+            if (hz != null && hz.IsArmedFor(this)) { if (ShieldBlocks(other) || Time.time < reviveGraceUntil) return; DeathBy = hz.name; Die("hazard"); return; }
             if (!IsRunning) return;
             if (CastleTrigger(other)) return;
 
@@ -481,6 +492,15 @@ namespace MJArena
             Sound(Sfx.JumpHigh);
         }
 
+        /// <summary>Why the last crash happened ("hazard", "fell", "caught"...; for the bot tests).</summary>
+        public string DeathReason { get; private set; }
+        float stuckFor;
+        Collider2D groundCol;
+        /// <summary>Top of the plain floor we last ran on (castle second life; NaN = none yet).</summary>
+        public float LastFloorTop { get; private set; }
+        /// <summary>The hazard that did it (its object name), if one did.</summary>
+        public string DeathBy { get; private set; }
+
         public void Die(string reason)
         {
             if (IsDead) return;
@@ -489,6 +509,7 @@ namespace MJArena
             ClearIce();
             EndHang();
             IsDead = true;
+            DeathReason = reason;
             IsRunning = false;
             // a crash ends any effect: no shield bubble or badge hanging around the wreck
             Effect = BoxEffect.None;

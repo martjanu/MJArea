@@ -34,6 +34,62 @@ namespace MJArena
             return idx >= 0 && SpotBefore(sections[idx].start, FloorBefore(idx), v, out spot);
         }
 
+        /// <summary>
+        /// Second life on the castle: back on the floor we last stood on (not always the ground floor - from an upper
+        /// floor that put you among the ground floor's hazards), about a second before where we died, on plain floor
+        /// with nothing solid or dangerous around and no moving hazard reaching us in the first moment.
+        /// </summary>
+        public bool CastleRespawnSpot(float deathX, float floorTop, out Vector3 spot)
+        {
+            spot = Vector3.zero;
+            if (!castle || float.IsNaN(floorTop)) return false;
+            float v = SpeedAt(Dist(deathX)), clear = Mathf.Max(3.5f, v * 0.45f);   // (a dense castle floor has few long empty stretches)
+            // about a second back, further back if need be; then (just after a floor begins) closer, but still
+            // 0.6 s of running before where we died (time to see it and jump)
+            var tries = new List<float>();
+            for (float cx = deathX - v; cx > deathX - v * 4f - 10f; cx -= 0.5f) tries.Add(cx);
+            for (float cx = deathX - v + 0.5f; cx <= deathX - Mathf.Max(3f, v * 0.75f); cx += 0.5f) tries.Add(cx);
+            foreach (float cx in tries)
+            {
+                bool flat = true;
+                for (float dx = -1f; dx <= clear && flat; dx += 0.5f) flat = PlainFloorAt(cx + dx, floorTop);
+                if (!flat) continue;
+                if (BlockedAt(new Rect(cx - 1f, floorTop + 0.05f, clear + 1f, 2.6f), true)) continue;   // (a box there is fine)
+                if (MovingHazardNear(cx - 2f, cx + clear, floorTop)) continue;
+                spot = new Vector3(cx, floorTop + 0.92f, 0f);
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Plain castle floor (not a crumbling stone, a cube or a wall) with its top at `top` under x?</summary>
+        bool PlainFloorAt(float x, float top)
+        {
+            for (int i = pieces.Count - 1; i >= 0; i--)
+            {
+                var go = pieces[i].go;
+                if (go == null || pieces[i].endX < x - 1f || pieces[i].x > x + 40f) continue;
+                if (go.name != "Ground" && go.name != "CastleFloor") continue;
+                var bc = go.GetComponent<BoxCollider2D>();
+                if (bc == null) continue;
+                Vector2 c = (Vector2)go.transform.position + bc.offset;
+                if (x < c.x - bc.size.x * 0.5f || x > c.x + bc.size.x * 0.5f) continue;
+                if (Mathf.Abs(c.y + bc.size.y * 0.5f - top) < 0.05f) return true;
+            }
+            return false;
+        }
+
+        /// <summary>Does a moving hazard (axe, crusher, stones, rhythmic spikes, barrels / fireballs) work on this floor
+        /// between x0 and x1?</summary>
+        static bool MovingHazardNear(float x0, float x1, float top)
+        {
+            foreach (var h in TimedHazards.All)
+                if (h != null && Mathf.Abs(h.FloorY - top) < 0.6f && h.ToX > x0 && h.FromX < x1) return true;
+            foreach (var b in CastleBarrel.All)
+                if (b != null && Mathf.Abs(b.floorY - top) < 0.6f && b.x1 + 1f > x0 && b.x0 - 1f < x1) return true;
+            return false;
+        }
+
         /// <summary>Where a runner may come back to before section idx: just after the section before it.</summary>
         float FloorBefore(int idx)
         {

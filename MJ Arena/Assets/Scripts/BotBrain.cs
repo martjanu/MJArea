@@ -20,9 +20,10 @@ namespace MJArena
         /// <summary>DARK MAGE CASTLE 2.5 km: its obstacles forgive a slightly-off jump more often than NEON GAUNTLET's
         /// gaps and platforms, so bots slip up more there (tuned by simulation to the same distances: 14 bots,
         /// Normal mean ~700-800 m, Easy winner ~620-650 m).</summary>
-        public static float CastleFactor = 5f, CastleEasyFactor = 3.5f;
+        public static float CastleFactor = 3.3f, CastleEasyFactor = 4.2f;
 
         public RunnerController runner;
+        Rigidbody2D runnerBody;
         public LevelGenerator level;
         public BotDifficulty difficulty = BotDifficulty.Normal;
         /// <summary>1 = average for the level. Lower = better (fewer mistakes). Fixed for a whole match.</summary>
@@ -53,6 +54,7 @@ namespace MJArena
         readonly Dictionary<int, int> picks = new Dictionary<int, int>();
         readonly HashSet<int> ballSeen = new HashSet<int>();
         Chandelier hangPlan;
+        CastleChase lastChase;
         float releaseAt = -1f;
         int scanned;
         float lastX = float.MinValue;
@@ -71,6 +73,7 @@ namespace MJArena
         public void Setup(RunnerController r, LevelGenerator lv, BotDifficulty diff, float talentValue, int seed)
         {
             runner = r;
+            runnerBody = r != null ? r.GetComponent<Rigidbody2D>() : null;
             level = lv;
             difficulty = diff;
             talent = talentValue;
@@ -150,8 +153,15 @@ namespace MJArena
             LevelGenerator.Choice c;
             if (!level.Choices.TryGetValue(group, out c) || c.options < 1) return 0;
             if (forceOption > 0 && forceOption <= c.options) return picks[group] = forceOption;   // tests
+            // chased: the way out (up from the boulder, down from the spirit) if this choice has one
+            var chase = CastleChase.After(runner);
+            int escape = chase == null ? 0 : (chase.kind == CastleChase.Kind.Boulder ? c.upOption : c.downOption);
+            if (escape > 0 && (perfect || Rand() < ChoiceSkill)) { picks[group] = escape; return escape; }
             if (c.right > 0) o = Rand() < ChoiceSkill ? c.right : c.right % c.options + 1;   // read the tell, or the other way
             else o = 1 + rng.Next(c.options);   // equal paths: any
+            // still chased (already escaped to another floor): not back down to the boulder / up to the spirit
+            int back = chase == null ? 0 : (chase.kind == CastleChase.Kind.Boulder ? c.downOption : c.upOption);
+            if (back > 0 && o == back && c.options > 1 && (perfect || Rand() < ChoiceSkill)) o = o % c.options + 1;
             picks[group] = o;
             return o;
         }
@@ -245,7 +255,7 @@ namespace MJArena
                 int first = -1, last = -1;
                 for (int k = 0; k < 1000 && !s.done; k++)
                 {
-                    bool ok = ch.ThrowLands(ch.CenterAt(s.theta), v, ch.Kick(s.pumped, runner.jumpVelocity), runner.GravityUp, runner.GravityDown);
+                    bool ok = ch.CanLetGo(s) && ch.ThrowLands(ch.CenterAt(s.theta), ch.ThrowVx(s, v), ch.Kick(s.pumped, runner.jumpVelocity), runner.GravityUp, runner.GravityDown);
                     if (ok && first < 0) first = k;
                     if (ok) last = k;
                     if (!ok && first >= 0) break;
@@ -287,31 +297,51 @@ namespace MJArena
             bool near = false;
             foreach (var h in TimedHazards.All)
                 if (h != null && h.ToX > x && h.FromX < x + v * 1.1f + 1f && Mathf.Abs(h.FloorY - feet) < 0.6f) { near = true; break; }
-            if (!near || !PathHit(x, feet, v, -1f)) return false;
+            if (!near || !PathHit(x, feet, v, -1f, DodgePad)) return false;
             if (x < dodgeSkipUntilX) return false;
             if (!perfect && Rand() < MistakeChance(x)) { dodgeSkipUntilX = x + v * 0.6f; return false; }
-            foreach (float hold in DodgeHolds)
-                if (!PathHit(x, feet, v, hold))
+            // the next planned jump: a dodge that flies over its take-off spot would miss it (a pit or crumbling floor
+            // right after the hazard), so those holds are the last resort
+            float nextPlan = float.MaxValue;
+            foreach (var e in events) if (!e.air && e.x > x + 0.3f) nextPlan = Mathf.Min(nextPlan, e.x);
+            for (int pass = 0; pass < 3; pass++)
+                foreach (float hold in DodgeHolds)
                 {
+                    // nothing clears with the margin: running on without it beats jumping into a swing
+                    if (pass == 2 && hold == DodgeHolds[0] && !PathHit(x, feet, v, -1f)) return false;
+                    if (pass == 0 && x + LandDx(hold, v) > nextPlan - 0.3f) continue;
+                    if (PathHit(x, feet, v, hold, pass < 2 ? DodgePad : 0f)) continue;
                     pressPending = true;
                     holdUntil = Time.time + hold;
-                    if (TraceOn) T("dodge@" + x.ToString("0.0") + " hold " + hold.ToString("0.00"));
+                    if (TraceOn) T("dodge@" + x.ToString("0.0") + " hold " + hold.ToString("0.00") + " pass " + pass);
                     return true;
                 }
+            if (TraceOn && Time.frameCount % 5 == 0) T("noclear@" + x.ToString("0.0"));
             return false;
         }
         static readonly float[] DodgeHolds = { 0.42f, 0.25f, 0.12f, 0.02f };
+        /// <summary>How much bigger than our body the look-ahead keeps clear (small timing differences).</summary>
+        const float DodgePad = 0.15f;
+
+        /// <summary>How far a jump with this hold goes before it is back on a flat floor.</summary>
+        float LandDx(float hold, float v)
+        {
+            for (float dx = 0.5f; dx < 40f; dx += 0.25f)
+                if (level.FeetAt(hold, v, dx) < 0f) return dx;
+            return 40f;
+        }
 
         /// <summary>Would we be hit in the next second running on (hold &lt; 0) or jumping now with this hold?
-        /// (flat floor assumed: the moving hazards stand on plain floor)</summary>
-        bool PathHit(float x, float feet, float v, float hold)
+        /// (flat floor assumed: the moving hazards stand on plain floor; pad = margin round the body)</summary>
+        bool PathHit(float x, float feet, float v, float hold, float pad = 0f)
         {
-            float now = RunClock.Now;
-            for (float t = 0.02f; t <= 1.1f; t += 0.02f)
+            float now = RunClock.Now, end = 1.1f;
+            for (float t = 0.02f; t <= end; t += 0.02f)
             {
                 float dx = v * t, h = hold < 0f ? 0f : level.FeetAt(hold, v, dx);
-                if (h < -1f) h = 0f;   // landed again
-                var body = new Rect(x + dx - 0.3f, feet + h, 0.6f, 1.8f);
+                // landed again: only a moment more counts (the next ball / stone gets a jump of its own)
+                if (h < 0f) { h = 0f; end = Mathf.Min(end, t + 0.15f); }
+                var body = new Rect(x + dx - 0.3f - pad, feet + h - pad, 0.6f + pad * 2f, 1.8f + pad * 2f);
                 foreach (var hz in TimedHazards.All)
                     if (hz != null && hz.ToX > body.xMin && hz.FromX < body.xMax && hz.Hits(body, now + t)) return true;
             }
@@ -331,6 +361,14 @@ namespace MJArena
                 for (int k = events.Count - 1; k >= 0; k--) if (events[k].x < x + 0.3f) events.RemoveAt(k);
             }
             float v = Mathf.Max(1f, runner.CurrentSpeed);
+
+            // a castle chase just started after us: read the stretch ahead again, now looking for the way out
+            var chasing = CastleChase.All.Count > 0 ? CastleChase.After(runner) : null;
+            if (chasing != lastChase)
+            {
+                lastChase = chasing;
+                if (chasing != null) { events.Clear(); seen.Clear(); picks.Clear(); scanned = 0; }
+            }
 
             // swinging on a castle chandelier: time the throw (the swing goes back and forth, so no "sent back" here)
             if (runner.Hanging != null) { ThinkHanging(); return; }
@@ -380,7 +418,7 @@ namespace MJArena
                 float feet = runner.transform.position.y - 0.92f;
                 foreach (var b in CastleBarrel.All)
                 {
-                    if (b == null || !b.ArmedFor(runner) || Mathf.Abs(b.floorY - feet) > 0.6f || b.lift > 1.5f) continue;   // (a high fireball: stay low)
+                    if (b == null || !b.ArmedFor(runner) || Mathf.Abs(b.floorY - feet) > 0.6f || b.lift > 1.5f || b.bounce > 0f) continue;   // (a high fireball: stay low; bouncing balls: the look-ahead)
                     float dx = b.X - x;
                     if (dx < 0.4f || dx > (v + b.speed) * 0.27f || !ballSeen.Add(b.BallId)) continue;
                     if (!perfect && Rand() < MistakeChance(x)) continue;   // didn't see it coming
@@ -401,13 +439,18 @@ namespace MJArena
             {
                 var e = events[next];
                 // still in the air (just landing from the previous jump)? press the moment we touch down
-                if (!e.air && !runner.CanJumpNow)
+                float y = runner.transform.position.y;
+                // below its floor and coming down: we'll never land there, so don't wait for it
+                bool otherFloor = e.hint != null && !e.hint.InBand(y) && y < e.hint.bandHi && runnerBody != null && runnerBody.linearVelocity.y <= 0f;
+                if (!e.air && !runner.CanJumpNow && !otherFloor)
                 {
                     if (x <= e.x + Mathf.Max(0.6f, v * 0.35f)) { if (TraceOn) T("wait@" + x.ToString("0.0") + " for " + e.x.ToString("0.0") + " y=" + runner.transform.position.y.ToString("0.00") + " g=" + runner.IsGrounded); return; }
                     if (TraceOn) T("late press@" + x.ToString("0.0") + " for " + e.x.ToString("0.0"));
                 }
                 events.RemoveAt(next);
                 if (e.unlessBoosted && Boosted) return;   // keep the boost: run under this box
+                // a box isn't worth jumping into a crusher / an axe for
+                if (e.hint != null && e.hint.optional && TimedHazards.All.Count > 0 && PathHit(x, runner.transform.position.y - 0.92f, v, e.hold)) return;
                 if (e.hint != null && !e.hint.InBand(runner.transform.position.y))
                 {
                     // still coming down from above onto that floor (a big throw): keep it for when we land

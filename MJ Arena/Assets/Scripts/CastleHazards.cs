@@ -30,15 +30,19 @@ namespace MJArena
         }
     }
 
-    /// <summary>A big axe on a long arm, swinging from the ceiling, its blade sweeping just over your head: jump at the
-    /// wrong moment and it gets you.</summary>
+    /// <summary>A big axe (or a spiked mace on a chain) swinging from the ceiling, its blade / ball sweeping just over your
+    /// head: jump at the wrong moment and it gets you.</summary>
     public class SwingAxe : MonoBehaviour, ITimedHazard
     {
         public float amplitude = 55f, period = 2.2f, phase, armLength = 4.3f, floorY;
+        /// <summary>From the pivot to the middle of what hurts, and how big that is (for the bots' look-ahead).</summary>
+        public float hitReach = 4.6f, hitRadius = 0.75f;
         Transform arm;
         void Awake() { arm = transform.Find("Arm"); TimedHazards.All.Add(this); }
         void OnDestroy() { TimedHazards.All.Remove(this); }
         float Angle(float clock) { return Mathf.Sin((clock / period + phase) * Mathf.PI * 2f) * amplitude; }
+        // the hit box moves with the physics steps too, not only per drawn frame (slow phones, fast-forward)
+        void FixedUpdate() { Update(); }
         void Update()
         {
             if (arm == null) return;
@@ -47,13 +51,120 @@ namespace MJArena
 
         public bool Hits(Rect body, float clock)
         {
-            float a = Angle(clock) * Mathf.Deg2Rad, l = armLength + 0.3f;
-            Vector2 blade = (Vector2)transform.position + new Vector2(Mathf.Sin(a) * l, -Mathf.Cos(a) * l);
-            return TimedHazards.CircleHits(body, blade, 0.75f);   // (about its hit box)
+            float a = Angle(clock) * Mathf.Deg2Rad;
+            Vector2 at = (Vector2)transform.position + new Vector2(Mathf.Sin(a) * hitReach, -Mathf.Cos(a) * hitReach);
+            return TimedHazards.CircleHits(body, at, hitRadius);
         }
-        public float FromX { get { return transform.position.x - armLength - 1.5f; } }
-        public float ToX { get { return transform.position.x + armLength + 1.5f; } }
+        public float FromX { get { return transform.position.x - hitReach - 1.5f; } }
+        public float ToX { get { return transform.position.x + hitReach + 1.5f; } }
         public float FloorY { get { return floorY; } }
+    }
+
+    /// <summary>
+    /// A stone block in the ceiling that slams down to just over your head and goes back up, in a rhythm. Tell: it
+    /// shakes (and dust falls) before it slams. Jump while it's down and it gets you.
+    /// </summary>
+    public class Crusher : MonoBehaviour, ITimedHazard
+    {
+        public float floorY, period = 2.4f, phase, downBottom = 2.0f, upBottom = 5f, width = 1.6f, height = 1.2f;
+        const float Shake = 0.45f, Slam = 0.1f, Stay = 0.5f, Rise = 0.45f;
+        Transform block;
+        ParticleSystem dust;
+        int slamCycle = int.MinValue;
+        void Awake()
+        {
+            block = transform.Find("Block");
+            var d = transform.Find("Dust");
+            if (d != null) dust = d.GetComponent<ParticleSystem>();
+            TimedHazards.All.Add(this);
+        }
+        void OnDestroy() { TimedHazards.All.Remove(this); }
+
+        /// <summary>The block's bottom (above the floor) at this clock time; `shake` = the tell is on.</summary>
+        float BottomAt(float clock, out bool shake)
+        {
+            float u = clock / period + phase, t = (u - Mathf.Floor(u)) * period;
+            float slamAt = period - Slam - Stay - Rise, shakeAt = slamAt - Shake;
+            shake = t >= shakeAt && t < slamAt;
+            if (t < slamAt) return upBottom;
+            if (t < slamAt + Slam) return Mathf.Lerp(upBottom, downBottom, (t - slamAt) / Slam);
+            if (t < slamAt + Slam + Stay) return downBottom;
+            return Mathf.Lerp(downBottom, upBottom, (t - slamAt - Slam - Stay) / Rise);
+        }
+
+        public bool Hits(Rect body, float clock)
+        {
+            bool shake;
+            float b = BottomAt(clock, out shake);
+            return new Rect(transform.position.x - width * 0.5f, floorY + b, width, height).Overlaps(body);
+        }
+        public float FromX { get { return transform.position.x - width - 1f; } }
+        public float ToX { get { return transform.position.x + width + 1f; } }
+        public float FloorY { get { return floorY; } }
+
+        // the hit box moves with the physics steps too, not only per drawn frame (slow phones, fast-forward)
+        void FixedUpdate() { Update(); }
+        void Update()
+        {
+            bool shake;
+            float b = BottomAt(RunClock.Now, out shake);
+            if (block != null) block.localPosition = new Vector3(shake ? Mathf.Sin(Time.time * 60f) * 0.06f : 0f, b + height * 0.5f, 0f);
+            if (dust != null) { var em = dust.emission; em.enabled = shake; }
+            int cyc = Mathf.FloorToInt(RunClock.Now / period + phase);
+            if (b <= downBottom + 0.01f && slamCycle != cyc)
+            {
+                slamCycle = cyc;
+                Particles.Burst(transform.position + new Vector3(0f, downBottom + height, 0f), CastleLook.Stone, 8, 3f, 0.2f, 0.4f, Particles.Tex.Spark, -8f);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A floor stone over a pit that drops away in a rhythm and comes back: a gap to jump while it's gone. Tell: it
+    /// shakes first. Several side by side drop one after another, so the gap moves along.
+    /// </summary>
+    public class TimedCrumble : MonoBehaviour, ITimedHazard
+    {
+        public float period = 2.6f, phase, floorY, x0, width = 1.2f;
+        const float Shake = 0.45f, Gone = 0.7f;
+        Collider2D col;
+        readonly List<Transform> visuals = new List<Transform>();
+        readonly List<Vector3> home = new List<Vector3>();
+        void Awake()
+        {
+            col = GetComponent<Collider2D>();
+            foreach (Transform t in transform) { visuals.Add(t); home.Add(t.localPosition); }
+            TimedHazards.All.Add(this);
+        }
+        void OnDestroy() { TimedHazards.All.Remove(this); }
+
+        float T(float clock) { float u = clock / period + phase; return (u - Mathf.Floor(u)) * period; }
+        bool GoneAt(float clock) { return T(clock) >= period - Gone; }
+
+        public bool Hits(Rect body, float clock)
+        {
+            // standing (or landing) on it while it's gone = falling in
+            return GoneAt(clock) && body.yMin <= floorY + 0.15f && body.xMax > x0 + 0.25f && body.xMin < x0 + width - 0.25f;
+        }
+        public float FromX { get { return x0 - 1f; } }
+        public float ToX { get { return x0 + width + 1f; } }
+        public float FloorY { get { return floorY; } }
+
+        // the hit box moves with the physics steps too, not only per drawn frame (slow phones, fast-forward)
+        void FixedUpdate() { Update(); }
+        void Update()
+        {
+            float t = T(RunClock.Now);
+            bool gone = t >= period - Gone, shake = !gone && t >= period - Gone - Shake;
+            if (col != null && col.enabled == gone) col.enabled = !gone;
+            Vector3 off = gone ? new Vector3(0f, -0.9f, 0f) : (shake ? new Vector3(Mathf.Sin(Time.time * 70f) * 0.05f, Mathf.Sin(Time.time * 53f) * 0.03f, 0f) : Vector3.zero);
+            for (int i = 0; i < visuals.Count; i++)
+            {
+                if (visuals[i] == null) continue;
+                visuals[i].localPosition = home[i] + off;
+                if (visuals[i].gameObject.activeSelf == gone) visuals[i].gameObject.SetActive(!gone);
+            }
+        }
     }
 
     /// <summary>
@@ -106,6 +217,8 @@ namespace MJArena
         public float ToX { get { return transform.position.x + 1f; } }
         public float FloorY { get { return floorY; } }
 
+        // the hit box moves with the physics steps too, not only per drawn frame (slow phones, fast-forward)
+        void FixedUpdate() { Update(); }
         void Update()
         {
             float u = RunClock.Now / period + phase;
@@ -193,14 +306,15 @@ namespace MJArena
         void Update()
         {
             float a = Amount;
-            if (spikes != null && !Mathf.Approximately(a, shown)) { shown = a; spikes.localScale = new Vector3(1f, Mathf.Lerp(0.1f, 1f, a), 1f); }
+            if (spikes != null && !Mathf.Approximately(a, shown)) { shown = a; spikes.localScale = new Vector3(1f, Mathf.Lerp(0.35f, 1f, a), 1f); }   // (the tips always peek out)
         }
     }
 
     /// <summary>
-    /// A chase (practice on the castle): when your runner passes triggerX on this floor, a giant boulder (escape by
-    /// climbing to a higher floor) or a huge Dark Mage spirit (escape by going down) comes from behind, a bit faster
-    /// than you. Caught on this floor = a crash (a shield breaks instead). Gives up at endX or after MaxSeconds.
+    /// A chase: when a runner (you or a bot) passes triggerX on this floor, a giant boulder (escape by climbing to a
+    /// higher floor) or a huge Dark Mage spirit (escape by going down) comes from behind it, a bit faster than it runs.
+    /// Caught on this floor = a crash (a shield breaks instead). Each runner gets its own pursuer; it gives up at endX
+    /// or after MaxSeconds.
     /// </summary>
     public class CastleChase : MonoBehaviour
     {
@@ -211,105 +325,127 @@ namespace MJArena
         public float triggerX, floorTop, endX;
         public const float StartGap = 20f, Faster = 2f, MaxSeconds = 13f, BoulderR = 1.4f;   // catches you after ~10 s on its floor
 
-        LevelGenerator level;
-        RunnerController target;
-        float px, startedAt = -1f;
-        bool done;
-        Transform pursuer;
-        StickmanVisual spirit;
+        static readonly List<CastleChase> all = new List<CastleChase>();
+        public static List<CastleChase> All { get { return all; } }
+        static RunnerController[] runners = new RunnerController[0];
+        static int runnersFrame = -100;
 
-        public bool Running { get { return startedAt >= 0f && !done; } }
+        class Pursuit { public RunnerController r; public float px, started, lastX; public Transform obj; public StickmanVisual spirit; public bool done; }
+        readonly List<Pursuit> pursuits = new List<Pursuit>();
+        readonly HashSet<RunnerController> begun = new HashSet<RunnerController>();
+        LevelGenerator level;
+
+        void Awake() { all.Add(this); }
+        void OnDestroy() { all.Remove(this); foreach (var p in pursuits) if (p.obj != null) Destroy(p.obj.gameObject); }
+
+        /// <summary>The chase after this runner right now (null = none) - bots then take the way out.</summary>
+        public static CastleChase After(RunnerController r)
+        {
+            foreach (var c in all)
+                foreach (var p in c.pursuits)
+                    if (!p.done && p.r == r) return c;
+            return null;
+        }
 
         bool OnFloor(float y) { return y >= floorTop - 1f && y < floorTop + (kind == Kind.Boulder ? 3.6f : 6f); }
 
         void Update()
         {
-            if (done || !Enabled) return;
-            var g = Net.MultiplayerGame.Instance;
-            if (g == null || g.runner == null) return;
-            var r = g.runner;
-            Vector3 p = r.transform.position;
-            if (startedAt < 0f)
+            if (!Enabled) return;
+            if (Time.frameCount - runnersFrame > 15) { runners = FindObjectsByType<RunnerController>(FindObjectsSortMode.None); runnersFrame = Time.frameCount; }
+            foreach (var r in runners)
             {
-                if (!r.IsRunning || r.IsDead || p.x < triggerX || p.x > triggerX + 8f || !OnFloor(p.y)) return;
+                if (r == null || begun.Contains(r) || !r.IsRunning || r.IsDead || r.IsHidden) continue;
+                Vector3 p = r.transform.position;
+                if (p.x < triggerX || p.x > triggerX + 8f || !OnFloor(p.y)) continue;
+                begun.Add(r);
                 Begin(r);
-                return;
             }
+            foreach (var pu in pursuits) if (!pu.done) Chase(pu);
+        }
+
+        void Chase(Pursuit pu)
+        {
+            var r = pu.r;
+            if (r == null) { End(pu); return; }
+            Vector3 p = r.transform.position;
             // over: crashed, sent back (second life), out of time, or the pursuer hit the end wall
-            if (r != target || r.IsDead || !r.IsRunning || p.x < px - 6f || Time.time - startedAt > MaxSeconds || px > endX) { End(); return; }
+            if (r.IsDead || !r.IsRunning || p.x < pu.px - 6f || Time.time - pu.started > MaxSeconds || pu.px > endX) { End(pu); return; }
             if (level == null) level = r.level;
-            float v = (level != null ? level.SpeedAt(level.DistanceOf(px)) : r.CurrentSpeed) + Faster;
-            px += v * Time.deltaTime;
-            Place();
+            // sent back by a red mirror: the pursuer drops back as far (being thrown into its arms isn't a chase)
+            if (p.x < pu.lastX - 2f) pu.px -= pu.lastX - p.x;
+            pu.lastX = p.x;
+            float v = (level != null ? level.SpeedAt(level.DistanceOf(pu.px)) : r.CurrentSpeed) + Faster;
+            pu.px += v * Time.deltaTime;
+            Place(pu);
             float reach = kind == Kind.Boulder ? BoulderR : 1.2f;
-            if (OnFloor(p.y) && px + reach >= p.x - 0.3f)
+            if (OnFloor(p.y) && pu.px + reach >= p.x - 0.3f)
             {
                 r.CaughtBy(kind == Kind.Boulder ? "crushed" : "spirit");
-                End();
+                End(pu);
             }
         }
 
         void Begin(RunnerController r)
         {
-            target = r;
+            var pu = new Pursuit { r = r, started = Time.time, px = r.transform.position.x - StartGap, lastX = r.transform.position.x };
             level = r.level;
-            startedAt = Time.time;
-            px = r.transform.position.x - StartGap;
-            pursuer = new GameObject(kind == Kind.Boulder ? "Boulder" : "Spirit").transform;
-            pursuer.SetParent(transform, false);
+            pu.obj = new GameObject(kind == Kind.Boulder ? "Boulder" : "Spirit").transform;
+            pu.obj.SetParent(transform, false);
             if (kind == Kind.Boulder)
             {
                 Color edge = NeonDraw.Hdr(CastleLook.Stone, 2f), crack = NeonDraw.Hdr(CastleLook.Edge, 1.4f, 0.8f);
                 var body = new GameObject("Body").transform;
-                body.SetParent(pursuer, false);
+                body.SetParent(pu.obj, false);
                 NeonDraw.Fill(body, "Fill", Vector2.zero, new Vector2(BoulderR * 1.4f, BoulderR * 1.4f), CastleLook.Fill, 22);
                 NeonDraw.Line(body, "Rim", edge, 0.1f, true, NeonDraw.CirclePoints(Vector2.zero, BoulderR, 22), 23);
                 NeonDraw.Line(body, "Crack", crack, 0.06f, false, new[] { new Vector3(-0.9f, 0.6f), new Vector3(-0.2f, 0.1f), new Vector3(0.3f, 0.5f), new Vector3(0.9f, -0.2f) }, 23);
                 NeonDraw.Line(body, "Crack", crack, 0.06f, false, new[] { new Vector3(-0.6f, -0.8f), new Vector3(0f, -0.3f), new Vector3(0.4f, -0.9f) }, 23);
-                Particles.DarkFlames(pursuer, new Vector3(-0.6f, -BoulderR + 0.2f, 0f), 18f, new Vector3(1.2f, 0.2f, 0.01f), 0.6f, 0.35f, 21);
-                AudioManager.Play(Sfx.Explosion, 0.7f, 0.45f);   // a deep rumble
-                CameraFollow.Shake(0.18f, 1.2f);
+                Particles.DarkFlames(pu.obj, new Vector3(-0.6f, -BoulderR + 0.2f, 0f), 18f, new Vector3(1.2f, 0.2f, 0.01f), 0.6f, 0.35f, 21);
+                if (r.isLocalPlayer) { AudioManager.Play(Sfx.Explosion, 0.7f, 0.45f); CameraFollow.Shake(0.18f, 1.2f); }   // a deep rumble
             }
             else
             {
                 // the Dark Mage himself, three times as big, see-through, floating on dark flames
                 var vis = new GameObject("Mage");
-                vis.transform.SetParent(pursuer, false);
+                vis.transform.SetParent(pu.obj, false);
                 vis.transform.localScale = new Vector3(3f, 3f, 1f);
-                spirit = vis.AddComponent<StickmanVisual>();
-                spirit.SetColor(Cosmetics.DarkLight, 2.4f, 0.75f);
+                pu.spirit = vis.AddComponent<StickmanVisual>();
+                pu.spirit.SetColor(Cosmetics.DarkLight, 2.4f, 0.75f);
                 var outfit = vis.AddComponent<StickmanOutfit>();
                 var look = new Look(0, 0);
                 for (int i = 0; i < Cosmetics.Slots; i++) { var s = (CosmeticSlot)i; look[s] = Cosmetics.DarkMage(s); }
                 outfit.look = look;
-                Particles.DarkFlames(pursuer, new Vector3(0f, -2.2f, 0f), 30f, new Vector3(1.6f, 0.4f, 0.01f), 1.2f, 0.6f, 18);
-                AudioManager.Play(Sfx.DmGoFlames, 0.9f, 0.75f);   // its flames roar up behind you
+                Particles.DarkFlames(pu.obj, new Vector3(0f, -2.2f, 0f), 30f, new Vector3(1.6f, 0.4f, 0.01f), 1.2f, 0.6f, 18);
+                if (r.isLocalPlayer) AudioManager.Play(Sfx.DmGoFlames, 0.9f, 0.75f);   // its flames roar up behind you
             }
-            Place();
+            pursuits.Add(pu);
+            Place(pu);
         }
 
-        void Place()
+        void Place(Pursuit pu)
         {
-            if (pursuer == null) return;
+            if (pu.obj == null) return;
             if (kind == Kind.Boulder)
             {
-                pursuer.position = new Vector3(px, floorTop + BoulderR, 0f);
-                var body = pursuer.Find("Body");
-                if (body != null) body.localRotation = Quaternion.Euler(0f, 0f, -px / BoulderR * Mathf.Rad2Deg);
+                pu.obj.position = new Vector3(pu.px, floorTop + BoulderR, 0f);
+                var body = pu.obj.Find("Body");
+                if (body != null) body.localRotation = Quaternion.Euler(0f, 0f, -pu.px / BoulderR * Mathf.Rad2Deg);
             }
             else
             {
-                pursuer.position = new Vector3(px, floorTop + 2.9f + Mathf.Sin(Time.time * 2f) * 0.25f, 0f);
-                if (spirit != null) spirit.SetState(false, 12f, true);
+                pu.obj.position = new Vector3(pu.px, floorTop + 2.9f + Mathf.Sin(Time.time * 2f) * 0.25f, 0f);
+                if (pu.spirit != null) pu.spirit.SetState(false, 12f, true);
             }
         }
 
-        void End()
+        void End(Pursuit pu)
         {
-            done = true;
-            if (pursuer == null) return;
-            Particles.Burst(pursuer.position, kind == Kind.Boulder ? CastleLook.Stone : Cosmetics.DarkLight, 30, 6f, 0.35f, 0.7f, Particles.Tex.Spark);
-            Destroy(pursuer.gameObject);
+            pu.done = true;
+            if (pu.obj == null) return;
+            Particles.Burst(pu.obj.position, kind == Kind.Boulder ? CastleLook.Stone : Cosmetics.DarkLight, 30, 6f, 0.35f, 0.7f, Particles.Tex.Spark);
+            Destroy(pu.obj.gameObject);
+            pu.obj = null;
         }
     }
 }
