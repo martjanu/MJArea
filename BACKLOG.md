@@ -2,7 +2,7 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends, 14 Coins + reward boxes + shop (plan only).
+**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends, 14 Coins + reward boxes + shop (plan only), 15 Ranked mode (plan only), 16 Remove practice best score.
 **Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard, 13 DARK MAGE CASTLE 2.5 km; both bugs (host double sound, second life + orb).
 **Outside the code - DONE 2026-11-02 (developer):** privacy policy on the itch.io page; Google sign-in app published (Audience); Google sign-in tried in the itch.io WebGL build.
 
@@ -161,6 +161,32 @@ Builds on 2 (XP / levels), 3 (skin unlock) and 4 (rarity); saved with 1 (Sync).
 - **To decide before building:** coin amounts per action and box / style prices; how many box tiers; which styles
   are shop-only, box-only or level rewards; whether the secret sets (Dark Mage / Spartan) ever appear in boxes
   (probably never: they stay code-only); bots unaffected.
+
+## 15. Ranked mode (plan only, added 2026-11-04)
+Needs 1 (accounts) and the matchmaking part of 6 (public server / quick play); ranked list next to the TOP 100 (11).
+- **RANKED button** (main menu): joins a queue and is matched with players of a similar rank - no room codes,
+  no hand-made rooms. Logged-in players only.
+- **Fixed rules** so every ranked match is the same kind: set number of runs, map / mode chosen by the game
+  (e.g. a rotation), no host settings.
+- **Rating** after each match from your place against everyone in it (a multi-player rating, e.g. Elo counted
+  pairwise or a TrueSkill-like system): beating higher-rated players gives more, losing to lower ones costs more.
+- **Tiers** shown as a badge: e.g. BRONZE / SILVER / GOLD / PLATINUM / DIAMOND / NEON (with divisions), on the main
+  menu, room / match cards and name tags (a new networked field: new builds).
+- **Seasons:** rating resets softly every season (e.g. a month); end-of-season rewards (a badge / style, ties in
+  with 3 and 14).
+- **Ranked leaderboard:** a separate UGS leaderboard of ratings (top players + your place).
+- **Fairness:** leaving mid-match counts as last place; bots never in ranked (or only to fill an empty seat, with no
+  rating change - to decide); the race runs on each player's machine (Photon Shared mode), so results can be faked
+  by a modified client - if ranked matters, check results server-side (Cloud Code) or accept the risk at first.
+- **To decide before building:** players per match (min / max), how long to wait in the queue before widening the
+  rank range, which maps / modes, tier names and thresholds, season length and rewards.
+
+## 16. Remove the best score from practice (added 2026-11-04)
+- Practice no longer keeps or shows a best result: no "NEW BEST" on the practice end card, no yellow best mark on
+  the progress strip, no best-time line for sprint practice (`MultiplayerGame.Offline.cs` `PracticeNewBest`,
+  `MJArena.PracticeSprintBest` / the full-track best, `MenuController.Practice.cs`, `MenuController.TrackBar.cs`).
+- Check what else reads those bests before removing them: STATS records (`PlayerStats`), the Cloud Save blob
+  (`CloudSync.SaveData` practice bests) - decide whether STATS keeps its own records.
 
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).

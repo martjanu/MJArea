@@ -73,10 +73,75 @@ namespace MJArena
         /// <summary>How far from the ring it still catches you (a chain's next ring reaches out further).</summary>
         public float grabDx = GrabDx, grabBelowMax = GrabBelowMax;
 
+        // ---- one chandelier for everyone (developer, 2026-11-04): whoever swings it leaves it swinging; the next runner
+        // catches the ring where it is now and swings on from that angle. Two can hang on it at once (they swing
+        // together). Let go, it calms down to hanging straight in ~2 s. Online every machine gets the grabs / swings /
+        // releases of the others (NetPlayer.RPC_Chandelier) and keeps its own copy of the swing.
+
+        /// <summary>The network's name for it (the same on every machine: the track is built in the same order).</summary>
+        public int Id;
+        /// <summary>The shared swing right now: the angle (0 = straight down, + = forward) and how fast it turns.</summary>
+        public float theta, omega;
+        /// <summary>Raised when a runner here grabs, swings (now and then) or lets go: the network passes it on.</summary>
+        public static System.Action<RunnerController, Chandelier, bool> Moved;
+        /// <summary>Calming down after a release: a damped swing, back to straight down in ~2 s.</summary>
+        const float Damping = 3f, G = 34.3f;   // (the runner's gravity: 9.81 x 3.5)
+        float remoteUntil = -1f;
+
+        /// <summary>Where the ring is at the shared angle now.</summary>
+        public Vector2 RingNow { get { return pivot + new Vector2(Mathf.Sin(theta), -Mathf.Cos(theta)) * Rope; } }
+        /// <summary>The runner who swings it now (the first one on it).</summary>
+        public RunnerController Driver { get { return hangers.Count > 0 ? hangers[0] : null; } }
+        public bool HasHangers { get { return hangers.Count > 0; } }
+
+        /// <summary>The swinging runner moves it.</summary>
+        public void Drive(float th, float om) { theta = th; omega = om; }
+
+        /// <summary>Another player (online) grabbed / swings it (`hanging`) or let it go: take over their swing.</summary>
+        public void Remote(float th, float om, bool hanging)
+        {
+            if (HasHangers) return;   // someone here is on it: ours drives it
+            theta = th; omega = om;
+            remoteUntil = hanging ? Time.time + 0.35f : -1f;   // their reports stop coming: it swings free
+        }
+
+        void FixedUpdate()
+        {
+            // free (nobody on it, here or online): a damped swing back to hanging straight down
+            if (HasHangers || Time.time < remoteUntil) return;
+            if (Mathf.Abs(theta) < 0.0005f && Mathf.Abs(omega) < 0.0005f) { theta = omega = 0f; return; }
+            float dt = Time.fixedDeltaTime;
+            omega += (-(G / Radius) * Mathf.Sin(theta) - Damping * omega) * dt;
+            theta += omega * dt;
+        }
+
+        /// <summary>Swinging (someone just left it, or is on it): not hanging still.</summary>
+        public bool Disturbed { get { return HasHangers || Mathf.Abs(theta) > 0.03f || Mathf.Abs(omega) > 0.08f; } }
+
+        /// <summary>Bots: where the ring will be `t` seconds from now if nobody touches it (the damped swing).</summary>
+        public Vector2 RingAfter(float t)
+        {
+            float th = theta, om = omega;
+            const float dt = 0.02f;
+            for (float k = 0f; k < t; k += dt)
+            {
+                om += (-(G / Radius) * Mathf.Sin(th) - Damping * om) * dt;
+                th += om * dt;
+            }
+            return pivot + new Vector2(Mathf.Sin(th), -Mathf.Cos(th)) * Rope;
+        }
+
+        /// <summary>Would a runner centred here catch a ring at `ring` (the same test as CanGrab)?</summary>
+        public bool Catches(Vector2 center, Vector2 ring)
+        {
+            float below = ring.y - center.y;
+            return Mathf.Abs(center.x - ring.x) < grabDx && below > GrabBelowMin && below < grabBelowMax;
+        }
+
         public bool CanGrab(RunnerController r, Vector2 center)
         {
             if (used.Contains(r)) return false;
-            var ring = Ring;
+            var ring = RingNow;
             float below = ring.y - center.y;
             return Mathf.Abs(center.x - ring.x) < grabDx && below > GrabBelowMin && below < grabBelowMax;
         }
@@ -117,8 +182,9 @@ namespace MJArena
             return runSpeed + (pump ? Mathf.Max(0f, omega * Radius * Mathf.Cos(theta)) : 0f);
         }
 
+        public bool UsedBy(RunnerController r) { return used.Contains(r); }
         public void Grab(RunnerController r) { used.Add(r); if (!hangers.Contains(r)) hangers.Add(r); }
-        public void LetGo(RunnerController r) { hangers.Remove(r); }
+        public void LetGo(RunnerController r) { hangers.Remove(r); remoteUntil = -1f; }
         public void ResetFor(RunnerController r) { used.Remove(r); hangers.Remove(r); }
 
         /// <summary>The runner's centre on the rope at angle theta (0 = straight down, + = forward).</summary>
@@ -216,26 +282,10 @@ namespace MJArena
 
         void Update()
         {
-            // the rope follows your own runner if it hangs here, else any runner (a bot), else it sways back
-            RunnerController shown = null;
-            for (int i = hangers.Count - 1; i >= 0; i--)
-            {
-                var h = hangers[i];
-                if (h == null || h.Hanging != this) { hangers.RemoveAt(i); continue; }
-                if (shown == null || h.isLocalPlayer) shown = h;
-            }
-            if (shown != null)
-            {
-                Vector2 d = (Vector2)shown.transform.position - pivot;
-                shownAngle = Mathf.Atan2(d.x, -d.y) * Mathf.Rad2Deg;
-                idleT = 0f;
-            }
-            else
-            {
-                idleT += Time.deltaTime;
-                float idle = Mathf.Sin(Time.time * 1.3f + pivot.x) * 4f;
-                shownAngle = Mathf.Lerp(shownAngle, idle, 1f - Mathf.Exp(-Time.deltaTime * 2.5f));
-            }
+            // the rope shows the shared swing (and a little sway of its own while it hangs still)
+            for (int i = hangers.Count - 1; i >= 0; i--) if (hangers[i] == null || hangers[i].Hanging != this) hangers.RemoveAt(i);
+            float calm = Mathf.Clamp01(1f - (Mathf.Abs(theta) + Mathf.Abs(omega) * 0.3f) * 10f);
+            shownAngle = theta * Mathf.Rad2Deg + (HasHangers ? 0f : Mathf.Sin(Time.time * 1.3f + pivot.x) * 4f * calm);
             if (swing != null) swing.localRotation = Quaternion.Euler(0f, 0f, shownAngle);
         }
     }

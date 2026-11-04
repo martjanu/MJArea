@@ -122,7 +122,7 @@ namespace MJArena
         {
             woken.Add(r);
             var p = new Pursuit { r = r, px = chairX, lastX = r.transform.position.x };
-            // everyone sees only the spirit after their own runner: a bot's pursuer chases it unseen
+            // everyone sees only the spirit after their own runner (or the one they spectate: drawn in Update)
             if (!r.isLocalPlayer) { pursuits.Add(p); return; }
             if (onChair && mage != null)
             {
@@ -146,6 +146,7 @@ namespace MJArena
         void End(Pursuit p)
         {
             p.done = true;
+            if (p.r != null) p.r.SetPursuer(0, Vector3.zero);
             if (p.mage == null) return;
             Particles.Burst(p.mage.position, Cosmetics.DarkLight, 30, 6f, 0.35f, 0.7f, Particles.Tex.Spark);
             p.mage.gameObject.SetActive(false);
@@ -162,7 +163,20 @@ namespace MJArena
             }
             foreach (var p in pursuits)
             {
-                if (p.done || p.mage == null) continue;
+                if (p.done) continue;
+                if (p.r != null) p.r.SetPursuer(2, new Vector3(p.px, floorTop + 2.9f, 0f));   // for whoever spectates this runner online
+                // a bot's pursuer is drawn only while you spectate that bot
+                bool want = CastleChase.Shown(p.r);
+                if (want && p.mage == null && mage != null && !p.r.isLocalPlayer)
+                {
+                    var copy = Instantiate(mage.gameObject, transform);
+                    copy.name = "Mage";
+                    copy.SetActive(true);
+                    p.mage = copy.transform; p.vis = copy.GetComponent<StickmanVisual>();
+                    if (p.vis != null) { p.vis.Frozen = StickmanVisual.FrozenPose.None; p.vis.HoldBook = true; }
+                }
+                else if (!want && p.mage != null && !p.r.isLocalPlayer) { Destroy(p.mage.gameObject); p.mage = null; p.vis = null; }
+                if (p.mage == null) continue;
                 // floating after its runner, three times your size, on its dark flames
                 p.mage.localScale = Vector3.Lerp(p.mage.localScale, new Vector3(3f, 3f, 1f), 1f - Mathf.Exp(-Time.deltaTime * 3f));
                 p.mage.position = new Vector3(p.px, floorTop + 2.9f + Mathf.Sin(Time.time * 2f + p.r.GetInstanceID()) * 0.25f, 0f);

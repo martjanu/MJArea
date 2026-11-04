@@ -20,9 +20,9 @@ namespace MJArena
         /// <summary>DARK MAGE CASTLE 2.5 km: its obstacles forgive a slightly-off jump more often than NEON GAUNTLET's
         /// gaps and platforms, so bots slip up more there (tuned by simulation to the same distances: 14 bots,
         /// Normal mean ~700-800 m, Easy winner ~620-650 m). Retuned 2026-11-04 for the castle with everything the practice
-        /// castle had (floor chases, finish spirit after every runner): Normal 4.2 -> 822 m, 5 -> 685 m; Easy run winners
-        /// 3.0 -> 683 m, 3.5 -> 579 m.</summary>
-        public static float CastleFactor = 4.6f, CastleEasyFactor = 3.2f;
+        /// castle had and one chandelier for everyone: Normal 2.5 -> 858 m, 3.5 -> 684 m, 4.0 -> 689 m (below ~3.5 the
+        /// deaths even a perfect bot can't avoid set the limit); Easy run winners 3.5 -> 729 m, 5 -> 568 m.</summary>
+        public static float CastleFactor = 3.0f, CastleEasyFactor = 4.3f;
 
         public RunnerController runner;
         Rigidbody2D runnerBody;
@@ -361,6 +361,46 @@ namespace MJArena
             return false;
         }
 
+        static readonly float[] AimHolds = { 0.42f, 0.34f, 0.26f, 0.18f, 0.1f, 0.02f };
+
+        /// <summary>
+        /// The castle's chandeliers are one for everyone: one somebody left swinging hangs elsewhere than where the
+        /// track planned this jump. If the planned jump (taking off at x now) would catch the ring hanging still, find a
+        /// hold that catches it where it will really be. 0 = no swinging chandelier involved, 1 = found (`hold`),
+        /// -1 = none catches it from here.
+        /// </summary>
+        int AimAtSwingingRing(float x, float v, float planned, out float hold)
+        {
+            hold = planned;
+            if (Chandelier.All.Count == 0) return 0;
+            float feet = runner.transform.position.y - 0.92f;
+            foreach (var ch in Chandelier.All)
+            {
+                if (ch == null || !ch.Disturbed || ch.UsedBy(runner)) continue;
+                Vector2 rest = ch.Ring;
+                if (rest.x < x || rest.x > x + v * 1.3f + 2f) continue;
+                if (!JumpCatches(ch, x, feet, v, planned, true)) continue;   // not a jump at this chandelier
+                if (JumpCatches(ch, x, feet, v, planned, false)) return 0;   // the planned one still catches it
+                foreach (float h in AimHolds)
+                    if (JumpCatches(ch, x, feet, v, h, false)) { hold = h; return 1; }
+                return -1;
+            }
+            return 0;
+        }
+
+        /// <summary>Does a jump from x now (hold h) fly into the ring - hanging still (`atRest`) or swinging as it will?</summary>
+        bool JumpCatches(Chandelier ch, float x, float feet, float v, float h, bool atRest)
+        {
+            for (float t = 0.04f; t < 1.3f; t += 0.02f)
+            {
+                float dy = level.FeetAt(h, v, v * t);
+                if (dy < -1f) return false;   // landed again
+                var c = new Vector2(x + v * t, feet + dy + 0.92f);
+                if (ch.Catches(c, atRest ? ch.Ring : ch.RingAfter(t))) return true;
+            }
+            return false;
+        }
+
         /// <summary>Called by the runner every physics step.</summary>
         public void Think()
         {
@@ -472,6 +512,11 @@ namespace MJArena
                     return;   // a castle floor we're not on
                 }
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
+                // a jump at a chandelier somebody left swinging: aim at where its ring will be (or wait a moment)
+                float aimHold = hold;
+                int aim = e.air ? 0 : AimAtSwingingRing(x, v, hold, out aimHold);
+                if (aim < 0 && x < e.x + v * 0.3f) { events.Add(e); return; }   // no jump catches it yet: a step later may
+                if (aim > 0) hold = aimHold;
                 pressPending = true;
                 holdUntil = Time.time + hold;
                 LastPressX = x; LastPressHold = hold; LastPlannedX = e.x;

@@ -1207,6 +1207,7 @@ namespace MJArena
                     NeonDraw.Line(swing, "Up", ring, 0.06f, false, new[] { new Vector3(-0.22f, y - 0.18f), new Vector3(0f, y), new Vector3(0.22f, y - 0.18f) }, 7);
                 }
             var ch = go.AddComponent<Chandelier>();
+            ch.Id = switchId++;   // (built in the same order on every machine: the network names it by this)
             ch.up = up;
             ch.pump = castleAction;
             ch.tilt = castleNew;

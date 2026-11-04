@@ -58,9 +58,14 @@ namespace MJArena.Net
         /// <summary>Counters of double jumps and second lives: a change makes the ghost play that effect in their style.</summary>
         [Networked] public byte AirJumpId { get; set; }
         [Networked] public byte ReviveId { get; set; }
+        /// <summary>The castle: times a pursuer caught them (a change = the big DARK MAGE strike on the ghost), and the
+        /// pursuer after them now (0 none, 1 boulder, 2 spirit) with where it is - drawn only while you spectate them.</summary>
+        [Networked] public byte CatchId { get; set; }
+        [Networked] public byte PursuerKind { get; set; }
+        [Networked] public Vector3 PursuerPos { get; set; }
         /// <summary>The player's level (XP_PLAN.md) for room cards and name tags; 0 for bots (they show none).</summary>
         [Networked] public int Level { get; set; }
-        byte seenAirJump, seenRevive;
+        byte seenAirJump, seenRevive, seenCatch;
         bool seenInit;
         public Look Look { get { return new Look(LookCode, LookCode2); } }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
@@ -73,6 +78,7 @@ namespace MJArena.Net
         [Range(0f, 1f)] public float ghostAlpha = 0.6f;
 
         public StickmanVisual ghost;
+        PursuerView pursuerView;
 
         static readonly Color[] Palette =
         {
@@ -176,6 +182,7 @@ namespace MJArena.Net
         public override void Spawned()
         {
             All.Add(this);
+            Chandelier.Moved += OnChandelierMoved;
             RosterVersion++;
             if (ghost == null) ghost = GetComponentInChildren<StickmanVisual>(true);
 
@@ -304,6 +311,7 @@ namespace MJArena.Net
 
         public override void Despawned(NetworkRunner runner, bool hasState)
         {
+            Chandelier.Moved -= OnChandelierMoved;
             if (localRunner != null && ownsRunner) Destroy(localRunner.gameObject);
             if (badge != null) Destroy(badge.gameObject);
             All.Remove(this);
@@ -347,6 +355,9 @@ namespace MJArena.Net
             ShockId = (byte)localRunner.ShockStyle;
             AirJumpId = (byte)localRunner.AirJumps;
             ReviveId = (byte)localRunner.Revives;
+            CatchId = (byte)localRunner.Catches;
+            PursuerKind = (byte)(live ? localRunner.PursuerKind : 0);
+            PursuerPos = localRunner.PursuerPos;
         }
 
         public override void Render()
@@ -402,7 +413,16 @@ namespace MJArena.Net
             ghost.Dancing = Finished && !Running && !Dead;
             ghost.ShockStyle = ShockId;
             ghost.Stun = Dead ? StunKind.None : (StunKind)StunId;
-            if (!seenInit) { seenInit = true; seenAirJump = AirJumpId; seenRevive = ReviveId; }
+            if (!seenInit) { seenInit = true; seenAirJump = AirJumpId; seenRevive = ReviveId; seenCatch = CatchId; }
+            if (CatchId != seenCatch)
+            {
+                // caught by their castle pursuer (which only they see): the big DARK MAGE strike, so it isn't "dying of nothing"
+                seenCatch = CatchId;
+                if (show) LightningFx.Strike(ghost.transform.position, Cosmetics.DarkMage(CosmeticSlot.Lightning), 2f);
+            }
+            // their pursuer, while you spectate them
+            if (pursuerView == null) pursuerView = new PursuerView(transform);
+            pursuerView.Show(watched && show && !Dead ? PursuerKind : 0, PursuerPos);
             if (AirJumpId != seenAirJump)
             {
                 seenAirJump = AirJumpId;
@@ -528,6 +548,21 @@ namespace MJArena.Net
         }
 
         /// <summary>Someone stepped on the soap with this id: it's gone everywhere.</summary>
+        /// <summary>Our runner (or the host's bot) grabbed / swings / let go of a castle chandelier: everyone's copy of
+        /// it takes over that swing (one chandelier for all).</summary>
+        void OnChandelierMoved(RunnerController r, Chandelier ch, bool hanging)
+        {
+            if (!HasStateAuthority || r == null || r != localRunner || ch == null) return;
+            RPC_Chandelier(ch.Id, ch.theta, ch.omega, hanging);
+        }
+
+        [Rpc(RpcSources.StateAuthority, RpcTargets.Proxies)]
+        public void RPC_Chandelier(int id, float theta, float omega, bool hanging)
+        {
+            foreach (var ch in Chandelier.All)
+                if (ch != null && ch.Id == id) { ch.Remote(theta, omega, hanging); break; }
+        }
+
         [Rpc(RpcSources.All, RpcTargets.All)]
         public void RPC_SoapUsed(int id)
         {

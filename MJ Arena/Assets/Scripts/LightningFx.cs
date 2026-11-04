@@ -19,7 +19,7 @@ namespace MJArena
         Vector3[][] pts;
         readonly Vector3[] branchPts = new Vector3[4];
         Transform dropped;   // hammer / anvil
-        float age, nextJitter, life, glowWidth, coreWidth;
+        float age, nextJitter, life, glowWidth, coreWidth, scale = 1f;
         Color color;
 
         static readonly Color[] Rainbow =
@@ -29,11 +29,13 @@ namespace MJArena
         };
 
         /// <summary>A strike on this world position (a runner's centre) in a LIGHTNING style.</summary>
-        public static void Strike(Vector3 at, int style = 0)
+        public static void Strike(Vector3 at, int style = 0, float scale = 1f)
         {
             var go = new GameObject("Lightning");
             go.transform.position = at;
+            go.transform.localScale = new Vector3(scale, scale, 1f);   // (a castle pursuer's catch: twice as big)
             var fx = go.AddComponent<LightningFx>();
+            fx.scale = scale;
             fx.style = style;
             fx.color = style == 0 ? BoltColor : Cosmetics.ColorOf(CosmeticSlot.Lightning, style);
             if (style == 6) fx.color = Rainbow[Random.Range(0, Rainbow.Length)];
@@ -50,7 +52,7 @@ namespace MJArena
             if (style == 7 || style == 8) fx.MakeDrop();
             else if (dark) { fx.MakeSpiral(); AudioManager.Play(Sfx.DmLightning, 0.8f); }
             else fx.MakeBolts();
-            Explosion.Spawn(at, fx.color, style == 9 ? 3.2f : 2.2f, 0.35f);
+            Explosion.Spawn(at, fx.color, (style == 9 ? 3.2f : 2.2f) * scale, 0.35f);
         }
 
         void MakeBolts()
@@ -113,7 +115,7 @@ namespace MJArena
                     spiralPts[i] = new Vector3(Mathf.Cos(a) * rad, -0.95f + t * height, 0f);
                 }
                 spirals[s].SetPositions(spiralPts);
-                spirals[s].widthMultiplier = 0.16f * (1f - k * 0.7f);
+                spirals[s].widthMultiplier = 0.16f * scale * (1f - k * 0.7f);
             }
         }
 

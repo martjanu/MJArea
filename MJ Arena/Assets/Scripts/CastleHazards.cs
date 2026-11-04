@@ -148,6 +148,9 @@ namespace MJArena
         public bool fair;
         /// <summary>Tests: slams that came down, and ones skipped because a runner would have been under them.</summary>
         public static int Slams, Skips;
+        /// <summary>A slam must be over at least this long before a runner gets there (to see it lying and jump it);
+        /// later than that it doesn't come this time.</summary>
+        public const float SeeItFirst = 0.6f;
         int decided = int.MinValue, skipCycle = int.MinValue, rechecked = int.MinValue;
         const float Shake = 0.45f, Slam = 0.1f, Rise = 0.45f;
         Transform block;
@@ -201,14 +204,14 @@ namespace MJArena
                     decided = cy;
                     // (margins of a few tenths: a runner's speed changes a little - boosts, jolts - and a jump over the
                     // lying slab must not meet it rising)
-                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.2f, slamAt + Slam - t + 0.15f)
+                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.2f, slamAt + Slam - t + SeeItFirst)
                         || TimedHazards.RunnerArrives(x - hw, x + hw, floorY, riseAt - t - 0.25f, riseAt + Rise - t + 0.15f)) { skipCycle = cy; Skips++; }
                 }
                 // a last look just before it falls: someone who came down from the floor above since it began shaking
                 if (t >= slamAt - 0.15f && t < slamAt && rechecked != cy && skipCycle != cy)
                 {
                     rechecked = cy;
-                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.1f, slamAt + Slam - t + 0.15f)) { skipCycle = cy; Skips++; }
+                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.1f, slamAt + Slam - t + SeeItFirst)) { skipCycle = cy; Skips++; }
                 }
             }
             bool shake;
@@ -517,43 +520,73 @@ namespace MJArena
         {
             var pu = new Pursuit { r = r, started = Time.time, px = r.transform.position.x - StartGap, lastX = r.transform.position.x };
             level = r.level;
-            // everyone sees only the boulder / spirit after their own runner: a bot's pursuer chases it unseen
-            if (!r.isLocalPlayer) { pursuits.Add(pu); return; }
-            pu.obj = new GameObject(kind == Kind.Boulder ? "Boulder" : "Spirit").transform;
-            pu.obj.SetParent(transform, false);
-            if (kind == Kind.Boulder)
-            {
-                Color edge = NeonDraw.Hdr(CastleLook.Stone, 2f), crack = NeonDraw.Hdr(CastleLook.Edge, 1.4f, 0.8f);
-                var body = new GameObject("Body").transform;
-                body.SetParent(pu.obj, false);
-                NeonDraw.Fill(body, "Fill", Vector2.zero, new Vector2(BoulderR * 1.4f, BoulderR * 1.4f), CastleLook.Fill, 22);
-                NeonDraw.Line(body, "Rim", edge, 0.1f, true, NeonDraw.CirclePoints(Vector2.zero, BoulderR, 22), 23);
-                NeonDraw.Line(body, "Crack", crack, 0.06f, false, new[] { new Vector3(-0.9f, 0.6f), new Vector3(-0.2f, 0.1f), new Vector3(0.3f, 0.5f), new Vector3(0.9f, -0.2f) }, 23);
-                NeonDraw.Line(body, "Crack", crack, 0.06f, false, new[] { new Vector3(-0.6f, -0.8f), new Vector3(0f, -0.3f), new Vector3(0.4f, -0.9f) }, 23);
-                Particles.DarkFlames(pu.obj, new Vector3(-0.6f, -BoulderR + 0.2f, 0f), 18f, new Vector3(1.2f, 0.2f, 0.01f), 0.6f, 0.35f, 21);
-                if (r.isLocalPlayer) { AudioManager.Play(Sfx.Explosion, 0.7f, 0.45f); CameraFollow.Shake(0.18f, 1.2f); }   // a deep rumble
-            }
-            else
-            {
-                // the Dark Mage himself, three times as big, see-through, floating on dark flames
-                var vis = new GameObject("Mage");
-                vis.transform.SetParent(pu.obj, false);
-                vis.transform.localScale = new Vector3(3f, 3f, 1f);
-                pu.spirit = vis.AddComponent<StickmanVisual>();
-                pu.spirit.SetColor(Cosmetics.DarkLight, 2.4f, 0.75f);
-                var outfit = vis.AddComponent<StickmanOutfit>();
-                var look = new Look(0, 0);
-                for (int i = 0; i < Cosmetics.Slots; i++) { var s = (CosmeticSlot)i; look[s] = Cosmetics.DarkMage(s); }
-                outfit.look = look;
-                Particles.DarkFlames(pu.obj, new Vector3(0f, -2.2f, 0f), 30f, new Vector3(1.6f, 0.4f, 0.01f), 1.2f, 0.6f, 18);
-                if (r.isLocalPlayer) AudioManager.Play(Sfx.DmGoFlames, 0.9f, 0.75f);   // its flames roar up behind you
-            }
             pursuits.Add(pu);
+            if (r.isLocalPlayer)
+            {
+                if (kind == Kind.Boulder) { AudioManager.Play(Sfx.Explosion, 0.7f, 0.45f); CameraFollow.Shake(0.18f, 1.2f); }   // a deep rumble
+                else AudioManager.Play(Sfx.DmGoFlames, 0.9f, 0.75f);   // its flames roar up behind you
+            }
             Place(pu);
+        }
+
+        /// <summary>Is this runner on screen as "the one you play / watch"? Everyone sees only the pursuer after their own
+        /// runner - or after the runner they spectate.</summary>
+        public static bool Shown(RunnerController r)
+        {
+            if (r == null) return false;
+            if (r.isLocalPlayer) return true;
+            if (follow == null && Camera.main != null) follow = Camera.main.GetComponent<CameraFollow>();
+            return follow != null && follow.target == r.transform;
+        }
+        static CameraFollow follow;
+
+        /// <summary>The boulder: a big cracked stone rolling on dark flames (`Body` turns as it rolls).</summary>
+        public static Transform MakeBoulder(Transform parent)
+        {
+            var obj = new GameObject("Boulder").transform;
+            obj.SetParent(parent, false);
+            Color edge = NeonDraw.Hdr(CastleLook.Stone, 2f), crack = NeonDraw.Hdr(CastleLook.Edge, 1.4f, 0.8f);
+            var body = new GameObject("Body").transform;
+            body.SetParent(obj, false);
+            NeonDraw.Fill(body, "Fill", Vector2.zero, new Vector2(BoulderR * 1.4f, BoulderR * 1.4f), CastleLook.Fill, 22);
+            NeonDraw.Line(body, "Rim", edge, 0.1f, true, NeonDraw.CirclePoints(Vector2.zero, BoulderR, 22), 23);
+            NeonDraw.Line(body, "Crack", crack, 0.06f, false, new[] { new Vector3(-0.9f, 0.6f), new Vector3(-0.2f, 0.1f), new Vector3(0.3f, 0.5f), new Vector3(0.9f, -0.2f) }, 23);
+            NeonDraw.Line(body, "Crack", crack, 0.06f, false, new[] { new Vector3(-0.6f, -0.8f), new Vector3(0f, -0.3f), new Vector3(0.4f, -0.9f) }, 23);
+            Particles.DarkFlames(obj, new Vector3(-0.6f, -BoulderR + 0.2f, 0f), 18f, new Vector3(1.2f, 0.2f, 0.01f), 0.6f, 0.35f, 21);
+            return obj;
+        }
+
+        /// <summary>The Dark Mage himself, three times as big, see-through, floating on dark flames.</summary>
+        public static Transform MakeSpirit(Transform parent, out StickmanVisual spirit)
+        {
+            var obj = new GameObject("Spirit").transform;
+            obj.SetParent(parent, false);
+            var vis = new GameObject("Mage");
+            vis.transform.SetParent(obj, false);
+            vis.transform.localScale = new Vector3(3f, 3f, 1f);
+            spirit = vis.AddComponent<StickmanVisual>();
+            spirit.SetColor(Cosmetics.DarkLight, 2.4f, 0.75f);
+            var outfit = vis.AddComponent<StickmanOutfit>();
+            var look = new Look(0, 0);
+            for (int i = 0; i < Cosmetics.Slots; i++) { var s = (CosmeticSlot)i; look[s] = Cosmetics.DarkMage(s); }
+            outfit.look = look;
+            Particles.DarkFlames(obj, new Vector3(0f, -2.2f, 0f), 30f, new Vector3(1.6f, 0.4f, 0.01f), 1.2f, 0.6f, 18);
+            return obj;
+        }
+
+        /// <summary>Draws a pursuer only while its runner is the one you play or watch (others' run unseen).</summary>
+        void UpdateVisual(Pursuit pu)
+        {
+            bool want = Shown(pu.r);
+            if (want && pu.obj == null) pu.obj = kind == Kind.Boulder ? MakeBoulder(transform) : MakeSpirit(transform, out pu.spirit);
+            else if (!want && pu.obj != null) { Destroy(pu.obj.gameObject); pu.obj = null; pu.spirit = null; }
         }
 
         void Place(Pursuit pu)
         {
+            // for the network (someone spectating this runner online) and for drawing it here
+            if (pu.r != null) pu.r.SetPursuer(kind == Kind.Boulder ? 1 : 2, kind == Kind.Boulder ? new Vector3(pu.px, floorTop + BoulderR, 0f) : new Vector3(pu.px, floorTop + 2.9f, 0f));
+            UpdateVisual(pu);
             if (pu.obj == null) return;
             if (kind == Kind.Boulder)
             {
@@ -571,11 +604,47 @@ namespace MJArena
         void End(Pursuit pu)
         {
             pu.done = true;
+            if (pu.r != null) pu.r.SetPursuer(0, Vector3.zero);
             if (oneShot) Destroy(gameObject, 0.05f);
             if (pu.obj == null) return;
             Particles.Burst(pu.obj.position, kind == Kind.Boulder ? CastleLook.Stone : Cosmetics.DarkLight, 30, 6f, 0.35f, 0.7f, Particles.Tex.Spark);
             Destroy(pu.obj.gameObject);
             pu.obj = null;
+        }
+    }
+
+    /// <summary>A pursuer (boulder / spirit) drawn from network data: another player's, while you spectate them.</summary>
+    public class PursuerView
+    {
+        readonly Transform parent;
+        Transform obj;
+        StickmanVisual spirit;
+        int shownKind;
+
+        public PursuerView(Transform parent) { this.parent = parent; }
+
+        public void Show(int kind, Vector3 pos)
+        {
+            if (kind != shownKind)
+            {
+                if (obj != null) Object.Destroy(obj.gameObject);
+                obj = null; spirit = null;
+                shownKind = kind;
+                if (kind == 1) obj = CastleChase.MakeBoulder(parent);
+                else if (kind == 2) obj = CastleChase.MakeSpirit(parent, out spirit);
+            }
+            if (obj == null) return;
+            if (kind == 1)
+            {
+                obj.position = pos;
+                var body = obj.Find("Body");
+                if (body != null) body.localRotation = Quaternion.Euler(0f, 0f, -pos.x / CastleChase.BoulderR * Mathf.Rad2Deg);
+            }
+            else
+            {
+                obj.position = pos + new Vector3(0f, Mathf.Sin(Time.time * 2f) * 0.25f, 0f);
+                if (spirit != null) spirit.SetState(false, 12f, true);
+            }
         }
     }
 }

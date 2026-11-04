@@ -38,6 +38,14 @@ namespace MJArena
             if (hang.done) { LetGo(false); return false; }
             float dt = Time.fixedDeltaTime;
             Chandelier.Step(ref hang, Hanging.pump, GravityUp, dt);
+            // one swing for everyone on it: the first one on it moves it, the others go with it
+            if (Hanging.Driver == this) Hanging.Drive(hang.theta, hang.omega);
+            else { hang.theta = Hanging.theta; hang.omega = Hanging.omega; }
+            if (Time.time >= nextSwingReport && Hanging.Driver == this)
+            {
+                nextSwingReport = Time.time + 0.1f;
+                if (Chandelier.Moved != null) Chandelier.Moved(this, Hanging, true);
+            }
             Vector2 target = Hanging.CenterAt(hang.theta);
             rb.gravityScale = 0f;
             rb.linearVelocity = (target - rb.position) / dt;
@@ -46,13 +54,21 @@ namespace MJArena
 
         void StartHang(Chandelier ch, Vector2 c)
         {
+            bool shared = ch.HasHangers;
             Hanging = ch;
             ch.Grab(this);
-            Vector2 d = c - ch.pivot;
-            hang = new Chandelier.HangState { theta = Mathf.Atan2(d.x, -d.y) };
-            // the swing keeps your running speed: the same throw for everyone who grabs it the same way
-            float v = level != null ? level.SpeedAt(Distance) * BoostFactor() * EffectSpeedFactor() * JoltFactor : CurrentSpeed;
-            hang.omega = (rb.linearVelocity.x < -0.5f ? -v : v) / Chandelier.Radius;   // (flying back into it: swinging back)
+            // you catch it where it is: at its angle now (someone may have left it swinging)
+            hang = new Chandelier.HangState { theta = ch.theta };
+            if (shared) hang.omega = ch.omega;   // someone is already on it: you swing along with them
+            else
+            {
+                // the swing keeps your running speed: the same throw for everyone who grabs it the same way
+                float v = level != null ? level.SpeedAt(Distance) * BoostFactor() * EffectSpeedFactor() * JoltFactor : CurrentSpeed;
+                hang.omega = (rb.linearVelocity.x < -0.5f ? -v : v) / Chandelier.Radius;   // (flying back into it: swinging back)
+                ch.Drive(hang.theta, hang.omega);
+            }
+            nextSwingReport = Time.time + 0.1f;
+            if (Chandelier.Moved != null) Chandelier.Moved(this, ch, true);
             lastJumpPressedTime = -10f;
             canCutJump = false;
             Sound(Sfx.Land, 0.8f, 1.3f);
@@ -87,7 +103,7 @@ namespace MJArena
             return Hanging.CanLetGo(hang) && Hanging.ThrowDir(hang) != 0 && Hanging.ThrowLands(rb.position, Hanging.ThrowVx(hang, CurrentSpeed), Hanging.Kick(hang.pumped, jumpVelocity), GravityUp, GravityDown);
         }
 
-        float throwBonusVx, throwAt;
+        float throwBonusVx, throwAt, nextSwingReport;
 
         /// <summary>Extra forward speed from a chandelier throw, until we land (negative: thrown back, or dropping straight down).</summary>
         float ThrowBonus()
@@ -99,7 +115,14 @@ namespace MJArena
         void EndHang()
         {
             throwBonusVx = 0f;
-            if (Hanging != null) Hanging.LetGo(this);
+            if (Hanging != null)
+            {
+                var ch = Hanging;
+                bool driver = ch.Driver == this;
+                ch.LetGo(this);
+                // let go: it swings on from where we left it (and calms down) - for everyone
+                if (driver && !ch.HasHangers) { ch.Drive(hang.theta, hang.omega); if (Chandelier.Moved != null) Chandelier.Moved(this, ch, false); }
+            }
             Hanging = null;
         }
 
@@ -112,10 +135,21 @@ namespace MJArena
             StartStun(StunKind.Cursed, MagicBook.FrogSeconds);
         }
 
-        /// <summary>Caught by a castle chase (boulder / spirit): a SHIELD breaks instead, else a crash (second life as usual).</summary>
+        /// <summary>How many times a castle pursuer caught this runner (online: the ghost strikes on a change).</summary>
+        public int Catches { get; private set; }
+        /// <summary>The castle pursuer after this runner right now: 0 none, 1 boulder, 2 spirit (sent online, so someone
+        /// spectating this runner sees it) and where it is.</summary>
+        public int PursuerKind { get; private set; }
+        public Vector3 PursuerPos { get; private set; }
+        public void SetPursuer(int kind, Vector3 pos) { PursuerKind = kind; PursuerPos = pos; }
+
+        /// <summary>Caught by a castle chase (boulder / spirit): a SHIELD breaks instead, else a crash (second life as usual).
+        /// Everyone sees a big DARK MAGE lightning strike on the runner (the pursuer itself only its own player sees).</summary>
         public void CaughtBy(string why)
         {
             if (!CanBeHit) return;
+            Catches++;
+            LightningFx.Strike(transform.position, Cosmetics.DarkMage(CosmeticSlot.Lightning), 2f);
             if (HasShield) { BreakShield(); return; }
             Die(why);
         }
