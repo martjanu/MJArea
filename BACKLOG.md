@@ -2,7 +2,7 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends.
+**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends, 14 Coins + reward boxes + shop (plan only).
 **Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard, 13 DARK MAGE CASTLE 2.5 km; both bugs (host double sound, second life + orb).
 **Outside the code - DONE 2026-11-02 (developer):** privacy policy on the itch.io page; Google sign-in app published (Audience); Google sign-in tried in the itch.io WebGL build.
 
@@ -143,6 +143,24 @@ only: the code lives in its own files, not as LevelGenerator defaults.
   NEON GAUNTLET's, so bots slip up more there: `BotBrain.CastleFactor` 5 (Easy `CastleEasyFactor` 3.5).
 - Tests: `Dev/CastleCheck` (21 gadget cases, right and wrong way); TestSuite on NEON GAUNTLET; BotSim on the castle
   (perfect bots finish; Normal mean ~770 m, Easy winner mean ~635 m; NEON GAUNTLET baseline Normal mean ~650 m).
+
+## 14. Coins, reward boxes and a shop (plan only, added 2026-11-04)
+Builds on 2 (XP / levels), 3 (skin unlock) and 4 (rarity); saved with 1 (Sync).
+- **Coins (in-game currency):** earned by playing - per run (place / distance), match wins, first win of the day,
+  level-ups; maybe small amounts in practice. Shown on the main menu and the results card ("+25 coins").
+  No real money for now (itch.io); if real-money purchases ever come, that is a separate decision.
+- **Reward box** (not the race's mystery box - needs its own name, e.g. "CRATE" / "CHEST"): opened for a random
+  cosmetic, the odds by rarity (item 4). Two ways to get one: buy it with coins, or get one free at each level-up.
+  An opening animation; a duplicate turns into coins instead. Show the odds in the game (fair, and the law in some
+  countries asks for it).
+- **Shop** screen (main menu): buy reward boxes and chosen styles directly with coins; maybe a few styles that rotate
+  daily. Locked styles from item 3 can point to the shop ("BUY 500" next to the lock).
+- **Saving / cheating:** coins and owned styles go into the Cloud Save blob (item 1); local saves can be edited by a
+  player, so if coins ever matter (leaderboard, trading) move the balance server-side (Unity Gaming Services
+  Economy / Cloud Code - check their free tier first).
+- **To decide before building:** coin amounts per action and box / style prices; how many box tiers; which styles
+  are shop-only, box-only or level rewards; whether the secret sets (Dark Mage / Spartan) ever appear in boxes
+  (probably never: they stay code-only); bots unaffected.
 
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).

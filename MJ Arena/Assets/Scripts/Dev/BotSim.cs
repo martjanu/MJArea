@@ -102,7 +102,7 @@ namespace MJArena.Dev
                             float d = Mathf.Max(0f, p.Runner.Distance);
                             Distances.Add(d);
                             var pos = p.Runner.transform.position;
-                            string where = Around(pos.x, pos.y);
+                            string where = p.Runner.DeathReason + "/" + p.Runner.DeathBy + " | " + Around(pos.x, pos.y);
                             int c; causes.TryGetValue(where, out c); causes[where] = c + 1;
                             if (perfect && detail) log.AppendLine(Detail(pos.x) + "\n   trace: " + string.Join(" | ", p.Brain.Trace.ToArray()));
                             if (perfect) log.AppendLine("died " + d.ToString("0") + "m (" + p.Runner.DeathReason + " " + p.Runner.DeathBy + ") y=" + pos.y.ToString("0.0") + " grav=" + p.Runner.GravityDir

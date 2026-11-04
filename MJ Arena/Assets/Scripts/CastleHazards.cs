@@ -139,10 +139,15 @@ namespace MJArena
     public class Crusher : MonoBehaviour, ITimedHazard
     {
         public float floorY, period = 2.4f, phase, downBottom = 2.0f, upBottom = 5f, width = 1.6f, height = 1.2f;
+        /// <summary>How long it lies down after a slam (practice: long enough that you often meet it lying there and
+        /// must jump it - the slam itself never lands on you, so this is what makes it dangerous).</summary>
+        public float stay = 0.5f;
         /// <summary>Practice: a slam that would come down on (or rise into) a runner who can't avoid it skips that time.</summary>
         public bool fair;
+        /// <summary>Tests: slams that came down, and ones skipped because a runner would have been under them.</summary>
+        public static int Slams, Skips;
         int decided = int.MinValue, skipCycle = int.MinValue;
-        const float Shake = 0.45f, Slam = 0.1f, Stay = 0.5f, Rise = 0.45f;
+        const float Shake = 0.45f, Slam = 0.1f, Rise = 0.45f;
         Transform block;
         ParticleSystem dust;
         int slamCycle = int.MinValue;
@@ -159,13 +164,13 @@ namespace MJArena
         float BottomAt(float clock, out bool shake)
         {
             float u = clock / period + phase, t = (u - Mathf.Floor(u)) * period;
-            float slamAt = period - Slam - Stay - Rise, shakeAt = slamAt - Shake;
+            float slamAt = period - Slam - stay - Rise, shakeAt = slamAt - Shake;
             if (Mathf.FloorToInt(u) == skipCycle) { shake = false; return upBottom; }
             shake = t >= shakeAt && t < slamAt;
             if (t < slamAt) return upBottom;
             if (t < slamAt + Slam) return Mathf.Lerp(upBottom, downBottom, (t - slamAt) / Slam);
-            if (t < slamAt + Slam + Stay) return downBottom;
-            return Mathf.Lerp(downBottom, upBottom, (t - slamAt - Slam - Stay) / Rise);
+            if (t < slamAt + Slam + stay) return downBottom;
+            return Mathf.Lerp(downBottom, upBottom, (t - slamAt - Slam - stay) / Rise);
         }
 
         public bool Hits(Rect body, float clock)
@@ -187,13 +192,13 @@ namespace MJArena
                 // when the shaking would start: is someone going to be right under it as it slams, or as it rises again?
                 float u = RunClock.Now / period + phase, t = (u - Mathf.Floor(u)) * period;
                 int cy = Mathf.FloorToInt(u);
-                float slamAt = period - Slam - Stay - Rise, shakeAt = slamAt - Shake, riseAt = slamAt + Slam + Stay;
+                float slamAt = period - Slam - stay - Rise, shakeAt = slamAt - Shake, riseAt = slamAt + Slam + stay;
                 if (t >= shakeAt && decided != cy)
                 {
                     decided = cy;
                     float x = transform.position.x, hw = width * 0.5f;
                     if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.1f, slamAt + Slam - t + 0.08f)
-                        || TimedHazards.RunnerArrives(x - hw, x + hw, floorY, riseAt - t - 0.05f, riseAt + Rise - t + 0.08f)) skipCycle = cy;
+                        || TimedHazards.RunnerArrives(x - hw, x + hw, floorY, riseAt - t - 0.05f, riseAt + Rise - t + 0.08f)) { skipCycle = cy; Skips++; }
                 }
             }
             bool shake;
@@ -204,6 +209,7 @@ namespace MJArena
             if (b <= downBottom + 0.01f && slamCycle != cyc)
             {
                 slamCycle = cyc;
+                Slams++;
                 Particles.Burst(transform.position + new Vector3(0f, downBottom + height, 0f), CastleLook.Stone, 8, 3f, 0.2f, 0.4f, Particles.Tex.Spark, -8f);
             }
         }

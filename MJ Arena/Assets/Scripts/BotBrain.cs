@@ -19,8 +19,9 @@ namespace MJArena
         public static float EasyRate = 0.033f, NormalRate = 0.0145f, HardRate = 0.0105f;
         /// <summary>DARK MAGE CASTLE 2.5 km: its obstacles forgive a slightly-off jump more often than NEON GAUNTLET's
         /// gaps and platforms, so bots slip up more there (tuned by simulation to the same distances: 14 bots,
-        /// Normal mean ~700-800 m, Easy winner ~620-650 m).</summary>
-        public static float CastleFactor = 3.3f, CastleEasyFactor = 4.2f;
+        /// Normal mean ~700-800 m, Easy winner ~620-650 m). Retuned 2026-11-04 after the dodge look-ahead stopped rolling
+        /// a mistake every physics step (one roll per hazard now): Normal 790 m, Easy winners ~620 m (6: 675, 7: 562).</summary>
+        public static float CastleFactor = 10f, CastleEasyFactor = 6.5f;
 
         public RunnerController runner;
         Rigidbody2D runnerBody;
@@ -92,6 +93,7 @@ namespace MJArena
         /// <summary>Call when a new run (new track) starts.</summary>
         public void ResetForRun()
         {
+            dodgeRolledUntilX = dodgeSkipUntilX = float.MinValue;
             events.Clear();
             seen.Clear();
             soapSeen.Clear();
@@ -288,6 +290,7 @@ namespace MJArena
         }
 
         float dodgeSkipUntilX = float.MinValue;
+        float dodgeRolledUntilX = float.MinValue;   // the hazard ahead was already rolled for (seen / missed)
 
         /// <summary>
         /// The moving castle hazards follow RunClock, so where they'll be is known: if running on would get us hit within
@@ -302,7 +305,13 @@ namespace MJArena
                 if (h != null && h.ToX > x && h.FromX < x + v * 1.1f + 1f && Mathf.Abs(h.FloorY - feet) < 0.6f) { near = true; break; }
             if (!near || !PathHit(x, feet, v, -1f, DodgePad)) return false;
             if (x < dodgeSkipUntilX) return false;
-            if (!perfect && Rand() < MistakeChance(x)) { dodgeSkipUntilX = x + v * 0.6f; return false; }
+            // one roll per hazard, not per physics step: while it waits for a jump that clears, a bot used to roll
+            // "didn't see it" every step, so a single hazard cost it dozens of mistake chances
+            if (x >= dodgeRolledUntilX)
+            {
+                dodgeRolledUntilX = x + v * 0.6f;
+                if (!perfect && Rand() < MistakeChance(x)) { dodgeSkipUntilX = dodgeRolledUntilX; return false; }
+            }
             // the next planned jump: a dodge that flies over its take-off spot would miss it (a pit or crumbling floor
             // right after the hazard), so those holds are the last resort
             float nextPlan = float.MaxValue;
@@ -378,7 +387,7 @@ namespace MJArena
             hangPlan = null;
 
             // sent back (second life): read the stretch ahead again from scratch
-            if (x < lastX - 2f) { events.Clear(); seen.Clear(); scanned = 0; pressPending = false; holdUntil = -1f; }
+            if (x < lastX - 2f) { events.Clear(); seen.Clear(); scanned = 0; pressPending = false; holdUntil = -1f; dodgeRolledUntilX = dodgeSkipUntilX = float.MinValue; }
             lastX = x;
 
             // read what's coming up (~40 m ahead)

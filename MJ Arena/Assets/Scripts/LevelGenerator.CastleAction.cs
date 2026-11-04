@@ -87,7 +87,8 @@ namespace MJArena
                 float w = n * 2.2f;
                 if (x + w + reach * 0.5f > right) return -1f;
                 if (SmallBlocked(L, x - 1f, x + w + 1f)) return 0f;
-                float ph = R(0f, 1f), per = R(2f, 2.8f);
+                // (practice: it lies longer after a slam, so the cycle is longer too - still >= 1.2 s up to run under)
+                float ph = R(0f, 1f), per = castleNew ? R(3.0f, 3.6f) : R(2f, 2.8f);
                 for (int i = 0; i < n; i++) MakeCrusher(x + 1.1f + i * 2.2f, top, per, ph + i * 0.5f, L.slabAbove || L.ln < 2);
                 L.busy.Add(new Vector2(x - v * 0.5f, x + w + reach * 0.5f));
                 smallLand = x + w;
@@ -314,8 +315,8 @@ namespace MJArena
             var go = new GameObject("Crusher");
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(cx, top, 0f);
-            // (practice: a thin slab - lying on the floor it's a low block an ordinary jump clears)
-            float bw = castleNew ? 1.2f : 1.6f, bh = castleNew ? 0.6f : 1.2f;
+            // (practice: a slab lying on the floor is a low block an ordinary jump clears - 0.9 m, so the jump must be a real one)
+            float bw = castleNew ? 1.2f : 1.6f, bh = castleNew ? 0.9f : 1.2f;
             float upBottom = (underCeiling ? CastleLaneGap - SlabThick : 6.6f) - bh;
             var block = new GameObject("Block").transform;
             block.SetParent(go.transform, false);
@@ -361,6 +362,7 @@ namespace MJArena
             // else it stops over your head
             c.floorY = top; c.period = period; c.phase = phase; c.downBottom = castleNew ? 0f : 2.0f; c.upBottom = upBottom;
             c.width = bw; c.height = bh; c.fair = castleNew;
+            if (castleNew) c.stay = 1.2f;
             Track(go, cx + 1f);
         }
 

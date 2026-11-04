@@ -52,7 +52,7 @@ namespace MJArena
         public const float LoserMax = 2f, LoserShare = 0.75f, LoserSeconds = 20f;
         /// <summary>LOSER BOOST gives +0% while you are this close behind the front-most runner (it carries you up to the
         /// leader, never past), and pushes again once the gap is wider.</summary>
-        public const float LoserCatchUp = 6f;
+        public const float LoserCatchUp = 10f;
         /// <summary>Below this many rivals (4 runners or fewer) LOSER BOOST is for the last place only.</summary>
         public const int LoserMinRivals = 4;
 
