@@ -40,7 +40,9 @@ namespace MJArena
             {
                 if (r == null || r.IsDead || !r.IsRunning) continue;
                 Vector3 p = r.transform.position;
-                if (Mathf.Abs(p.y - 0.92f - floorY) > 2.5f) continue;
+                // on this floor - or above it and coming down onto it (dropping off a floor end / through a hole)
+                float dy = p.y - 0.92f - floorY;
+                if (dy < -2.5f || dy > (r.IsGrounded ? 2.5f : 9f)) continue;
                 float v = Mathf.Max(r.CurrentSpeed, 4f);
                 float tin = (x0 - 0.3f - p.x) / v, tout = (x1 + 0.3f - p.x) / v;
                 if (tout >= from && tin <= to) return true;
@@ -146,7 +148,7 @@ namespace MJArena
         public bool fair;
         /// <summary>Tests: slams that came down, and ones skipped because a runner would have been under them.</summary>
         public static int Slams, Skips;
-        int decided = int.MinValue, skipCycle = int.MinValue;
+        int decided = int.MinValue, skipCycle = int.MinValue, rechecked = int.MinValue;
         const float Shake = 0.45f, Slam = 0.1f, Rise = 0.45f;
         Transform block;
         ParticleSystem dust;
@@ -193,12 +195,20 @@ namespace MJArena
                 float u = RunClock.Now / period + phase, t = (u - Mathf.Floor(u)) * period;
                 int cy = Mathf.FloorToInt(u);
                 float slamAt = period - Slam - stay - Rise, shakeAt = slamAt - Shake, riseAt = slamAt + Slam + stay;
+                float x = transform.position.x, hw = width * 0.5f;
                 if (t >= shakeAt && decided != cy)
                 {
                     decided = cy;
-                    float x = transform.position.x, hw = width * 0.5f;
-                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.1f, slamAt + Slam - t + 0.08f)
-                        || TimedHazards.RunnerArrives(x - hw, x + hw, floorY, riseAt - t - 0.05f, riseAt + Rise - t + 0.08f)) { skipCycle = cy; Skips++; }
+                    // (margins of a few tenths: a runner's speed changes a little - boosts, jolts - and a jump over the
+                    // lying slab must not meet it rising)
+                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.2f, slamAt + Slam - t + 0.15f)
+                        || TimedHazards.RunnerArrives(x - hw, x + hw, floorY, riseAt - t - 0.25f, riseAt + Rise - t + 0.15f)) { skipCycle = cy; Skips++; }
+                }
+                // a last look just before it falls: someone who came down from the floor above since it began shaking
+                if (t >= slamAt - 0.15f && t < slamAt && rechecked != cy && skipCycle != cy)
+                {
+                    rechecked = cy;
+                    if (TimedHazards.RunnerArrives(x - hw, x + hw, floorY, slamAt - t - 0.1f, slamAt + Slam - t + 0.15f)) { skipCycle = cy; Skips++; }
                 }
             }
             bool shake;
@@ -431,6 +441,8 @@ namespace MJArena
         public float triggerX, floorTop, endX;
         /// <summary>Practice (FloorChase): leaving the floor ends the chase, and the chase goes away when it's over.</summary>
         public bool endOnLeave, oneShot;
+        /// <summary>FloorChase: the one runner this chase is after (null = whoever passes triggerX).</summary>
+        public RunnerController only;
         public const float StartGap = 20f, Faster = 2f, MaxSeconds = 13f, BoulderR = 1.4f;   // catches you after ~10 s on its floor
 
         static readonly List<CastleChase> all = new List<CastleChase>();
@@ -463,7 +475,7 @@ namespace MJArena
             if (Time.frameCount - runnersFrame > 15) { runners = FindObjectsByType<RunnerController>(FindObjectsSortMode.None); runnersFrame = Time.frameCount; }
             foreach (var r in runners)
             {
-                if (r == null || begun.Contains(r) || !r.IsRunning || r.IsDead || r.IsHidden) continue;
+                if (r == null || begun.Contains(r) || !r.IsRunning || r.IsDead || r.IsHidden || (only != null && r != only)) continue;
                 Vector3 p = r.transform.position;
                 if (p.x < triggerX || p.x > triggerX + 8f || !OnFloor(p.y)) continue;
                 begun.Add(r);
@@ -505,6 +517,8 @@ namespace MJArena
         {
             var pu = new Pursuit { r = r, started = Time.time, px = r.transform.position.x - StartGap, lastX = r.transform.position.x };
             level = r.level;
+            // everyone sees only the boulder / spirit after their own runner: a bot's pursuer chases it unseen
+            if (!r.isLocalPlayer) { pursuits.Add(pu); return; }
             pu.obj = new GameObject(kind == Kind.Boulder ? "Boulder" : "Spirit").transform;
             pu.obj.SetParent(transform, false);
             if (kind == Kind.Boulder)

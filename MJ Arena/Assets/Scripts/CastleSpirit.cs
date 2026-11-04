@@ -18,7 +18,7 @@ namespace MJArena
             ShieldPush = 20f, HearFrom = 75f, Reach = 1.2f;
 
         public float chairX, floorTop, endX;
-        /// <summary>Tests: chase every runner (bots too), not only your own.</summary>
+        /// <summary>(Old test switch: every runner is chased now - you, bot-match bots, the host's room bots.)</summary>
         public static bool ChaseEveryone;
         /// <summary>Tests: the runner it chases (else your own).</summary>
         public static RunnerController TestTarget;
@@ -61,6 +61,7 @@ namespace MJArena
             var p = Of(caster);
             if (p == null || p.done) return;
             p.stunUntil = Time.time + ZapStun;
+            if (p.mage == null) return;   // a bot's pursuer: nobody sees it
             LightningFx.Strike(p.mage.position, caster.Outfit != null ? caster.Outfit.look[CosmeticSlot.Lightning] : 0);
             if (p.vis != null) p.vis.Stun = StunKind.Zapped;
         }
@@ -68,7 +69,7 @@ namespace MJArena
         bool Chases(RunnerController r)
         {
             if (TestTarget != null) return r == TestTarget;
-            return ChaseEveryone || r.isLocalPlayer;
+            return true;   // every runner run on this machine (others' runners are chased on their own machines)
         }
 
         void FixedUpdate()
@@ -121,6 +122,8 @@ namespace MJArena
         {
             woken.Add(r);
             var p = new Pursuit { r = r, px = chairX, lastX = r.transform.position.x };
+            // everyone sees only the spirit after their own runner: a bot's pursuer chases it unseen
+            if (!r.isLocalPlayer) { pursuits.Add(p); return; }
             if (onChair && mage != null)
             {
                 // the one on the chair gets up for the first runner; the others get a copy of it

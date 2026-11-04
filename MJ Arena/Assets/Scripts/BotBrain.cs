@@ -19,9 +19,10 @@ namespace MJArena
         public static float EasyRate = 0.033f, NormalRate = 0.0145f, HardRate = 0.0105f;
         /// <summary>DARK MAGE CASTLE 2.5 km: its obstacles forgive a slightly-off jump more often than NEON GAUNTLET's
         /// gaps and platforms, so bots slip up more there (tuned by simulation to the same distances: 14 bots,
-        /// Normal mean ~700-800 m, Easy winner ~620-650 m). Retuned 2026-11-04 after the dodge look-ahead stopped rolling
-        /// a mistake every physics step (one roll per hazard now): Normal 790 m, Easy winners ~620 m (6: 675, 7: 562).</summary>
-        public static float CastleFactor = 10f, CastleEasyFactor = 6.5f;
+        /// Normal mean ~700-800 m, Easy winner ~620-650 m). Retuned 2026-11-04 for the castle with everything the practice
+        /// castle had (floor chases, finish spirit after every runner): Normal 4.2 -> 822 m, 5 -> 685 m; Easy run winners
+        /// 3.0 -> 683 m, 3.5 -> 579 m.</summary>
+        public static float CastleFactor = 4.6f, CastleEasyFactor = 3.2f;
 
         public RunnerController runner;
         Rigidbody2D runnerBody;

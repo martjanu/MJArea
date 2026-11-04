@@ -3,9 +3,9 @@ using UnityEngine;
 
 namespace MJArena
 {
-    // Practice castle (castleNew): stay on one floor too long and something comes after you - the boulder on the
-    // ground floor, the Dark Mage spirit on the floors above. The ways off each floor are recorded while building,
-    // so a chase only starts when there is a way out ahead in time.
+    // The castle (castleNew - practice, bot match and online): stay on one floor too long and something comes after
+    // you - the boulder on the ground floor, the Dark Mage spirit on the floors above. The ways off each floor are
+    // recorded while building, so a chase only starts when there is a way out ahead in time.
     public partial class LevelGenerator
     {
         readonly List<float>[] castleExits = { new List<float>(), new List<float>(), new List<float>() };
@@ -43,8 +43,8 @@ namespace MJArena
             Track(go, float.MaxValue);
         }
 
-        /// <summary>Sets a chase off after the runner on its floor right now (it ends when the runner leaves it).</summary>
-        public CastleChase StartFloorChase(int floor, float x)
+        /// <summary>Sets a chase off after this runner on its floor right now (it ends when the runner leaves it).</summary>
+        public CastleChase StartFloorChase(int floor, float x, RunnerController who)
         {
             var go = new GameObject(floor == 0 ? "BoulderChase" : "SpiritChase");
             go.transform.SetParent(transform, false);
@@ -53,14 +53,15 @@ namespace MJArena
             c.kind = floor == 0 ? CastleChase.Kind.Boulder : CastleChase.Kind.Spirit;
             c.triggerX = x - 4f; c.floorTop = LaneTop(floor); c.endX = x + 1000f;
             c.endOnLeave = true; c.oneShot = true;
+            c.only = who;   // its own chase: others passing the same spot keep their own count
             return c;
         }
     }
 
     /// <summary>
-    /// Practice castle: counts how long your runner has been on the same floor; after `Limit` seconds a chase starts
-    /// (as soon as a way off the floor lies ahead, close enough to reach before it catches you). Changing floor
-    /// starts the count again.
+    /// Counts how long each runner run on this machine (you, bot-match bots, the host's room bots; other players count
+    /// on their own machines) has been on the same floor; after `Limit` seconds a chase starts after it (as soon as a
+    /// way off the floor lies ahead, close enough to reach before it catches you). Changing floor starts the count again.
     /// </summary>
     public class FloorChase : MonoBehaviour
     {
@@ -70,35 +71,36 @@ namespace MJArena
         const float ExitWithin = 6.5f;
 
         public LevelGenerator level;
-        RunnerController runner;
+        class Count { public int floor = -1; public float since; public CastleChase active; }
+        readonly Dictionary<RunnerController, Count> counts = new Dictionary<RunnerController, Count>();
+        RunnerController[] runners = new RunnerController[0];
         float nextLook;
-        int floor = -1;
-        float since;
-        CastleChase active;
 
         void Update()
         {
             if (level == null || !CastleChase.Enabled) return;
-            if (runner == null || !runner.isLocalPlayer)
+            if (Time.time >= nextLook)
             {
-                if (Time.time < nextLook) return;
                 nextLook = Time.time + 0.5f;
-                runner = null;
-                foreach (var r in FindObjectsByType<RunnerController>(FindObjectsSortMode.None))
-                    if (r.isLocalPlayer && r.level == level) { runner = r; break; }
-                if (runner == null) return;
+                runners = FindObjectsByType<RunnerController>(FindObjectsSortMode.None);
             }
-            Vector3 p = runner.transform.position;
-            float d = level.DistanceOf(p.x);
-            // only while running in the castle part (not the finish straight)
-            if (!runner.IsRunning || runner.IsDead || runner.IsHidden || d >= level.FlatFromDistance - 5f) { floor = -1; return; }
+            foreach (var r in runners)
+            {
+                if (r == null || r.level != level) continue;
+                Count c;
+                if (!counts.TryGetValue(r, out c)) { c = new Count(); counts[r] = c; }
+                Vector3 p = r.transform.position;
+                float d = level.DistanceOf(p.x);
+                // only while running in the castle part (not the finish straight)
+                if (!r.IsRunning || r.IsDead || r.IsHidden || d >= level.FlatFromDistance - 5f) { c.floor = -1; continue; }
 
-            int f = level.CastleFloorAt(p.y);
-            if (f != floor) { floor = f; since = Time.time; return; }
-            if (active != null || Time.time - since < Limit) return;
-            if (!level.CastleExitAhead(f, p.x, level.SpeedAt(d) * ExitWithin)) return;   // no way out in time: wait for one
-            active = level.StartFloorChase(f, p.x);
-            since = Time.time;   // still here 10 s after this one: another
+                int f = level.CastleFloorAt(p.y);
+                if (f != c.floor) { c.floor = f; c.since = Time.time; continue; }
+                if (c.active != null || Time.time - c.since < Limit) continue;
+                if (!level.CastleExitAhead(f, p.x, level.SpeedAt(d) * ExitWithin)) continue;   // no way out in time: wait for one
+                c.active = level.StartFloorChase(f, p.x, r);
+                c.since = Time.time;   // still here 10 s after this one: another
+            }
         }
     }
 }
