@@ -2,7 +2,7 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 12 Friends, 15 Ranked mode (plan only). (14: real-money coin packs still need a payment provider.)
+**Open:** 15 Ranked extras (crowns, champion trail, season badge, tier badges on cards / name tags). (14: real-money coin packs still need a payment provider.)
 **Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard, 13 DARK MAGE CASTLE 2.5 km; both bugs (host double sound, second life + orb).
 **Outside the code - DONE 2026-11-02 (developer):** privacy policy on the itch.io page; Google sign-in app published (Audience); Google sign-in tried in the itch.io WebGL build.
 
@@ -113,7 +113,7 @@ Needs 1 (Sync / accounts) and 2 (XP) first. Plan: XP_PLAN.md for the XP itself.
   total XP, top 3 yellow, you cyan; "YOU #1 of 1 · LV 1 · 0.8 XP" under the list, guests get a LOG IN button). Tested in
   the editor with the developer's Google account.
 
-## 12. Friends (list, online status, invite)
+## 12. Friends (list, online status, invite) - DONE 2026-11-05 (UGS Friends; not yet tested with two accounts)
 Needs accounts from item 1 (logged-in players only; guests are asked to log in).
 - **Friends list** screen (from the main menu): your friends with their nickname, level and whether they are **online**
   (and, when known, what they are doing: in the menu / in a room / racing).
@@ -185,7 +185,11 @@ Builds on 2 (XP / levels), 3 (skin unlock) and 4 (rarity); saved with 1 (Sync).
   are shop-only, box-only or level rewards; whether the secret sets (Dark Mage / Spartan) ever appear in boxes
   (probably never: they stay code-only); bots unaffected.
 
-## 15. Ranked mode (plan only, added 2026-11-04)
+## 15. Ranked mode (added 2026-11-04) - core DONE 2026-11-05
+- **Built:** RANKED button (MULTIPLAYER), rating matchmaking with widening, auto-start, pairwise Elo, tiers by board
+  percent with divisions, monthly seasons (chests for the peak tier + soft reset), "ranked_rating" board (RANKED tab
+  on TOP 100). **Still open:** top-3 crowns, CHAMPION trail, "S1 GOLD" season badge, tier badges on room cards /
+  name tags (networked), guaranteed EPIC in high-tier boxes, Cloud Code checks.
 Needs 1 (accounts) and the matchmaking part of 6 (public server / quick play); ranked list next to the TOP 100 (11).
 - **RANKED button** (main menu): joins a queue and is matched with players of a similar rank - no room codes,
   no hand-made rooms. Logged-in players only.
@@ -218,6 +222,10 @@ Needs 1 (accounts) and the matchmaking part of 6 (public server / quick play); r
 - **Fairness:** leaving mid-match counts as last place; bots never in ranked (or only to fill an empty seat, with no
   rating change - to decide); the race runs on each player's machine (Photon Shared mode), so results can be faked
   by a modified client - if ranked matters, check results server-side (Cloud Code) or accept the risk at first.
+- **Decided 2026-11-05 (later):** 3 runs, mode + map random per match (like QUICK PLAY); queue starts at +-150
+  rating and widens by 150 every 20 s, with 2+ players it waits up to 30 s more for others (max 8); ratings are
+  counted on each client and sent to a UGS leaderboard "ranked_rating" (monthly reset) - risk of faked results
+  accepted for now (Cloud Code checks later).
 - **To decide before building:** players per match (min / max), how long to wait in the queue before widening the
   rank range, which maps / modes, tier names and thresholds, season length and rewards.
 

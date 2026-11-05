@@ -188,6 +188,7 @@ namespace MJArena.Net
                     MatchXp(true, ms.Winner == net.LocalPlayer);
                     if (ms.Winner == net.LocalPlayer) Economy.MatchWin();
                     CheckAchievements();
+                    RankedMatchOver(ms);
                 }
                 statsNetPhase = p;
             }

@@ -144,12 +144,15 @@ namespace MJArena.UI
             var gear = NeonUI.IconButton(s, "Settings", NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -20));
             NeonUI.IconGear(gear.transform, NeonUI.TextColor);
             gear.onClick.AddListener(() => Show(ScreenId.Settings));
-            var stats = NeonUI.Button(s, "STATS", ButtonStyle.Ghost, 16,
-                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-84, -20), new Vector2(104, 48));
+            var stats = NeonUI.Button(s, "STATS", ButtonStyle.Ghost, 15,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-78, -20), new Vector2(90, 48));
             stats.onClick.AddListener(() => Show(ScreenId.Stats));
-            var top = NeonUI.Button(s, "TOP 100", ButtonStyle.Ghost, 16,
-                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-198, -20), new Vector2(118, 48));
+            var top = NeonUI.Button(s, "TOP 100", ButtonStyle.Ghost, 15,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-174, -20), new Vector2(104, 48));
             top.onClick.AddListener(() => Show(ScreenId.Leaderboard));
+            var friends = NeonUI.Button(s, "FRIENDS", ButtonStyle.Ghost, 15,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-284, -20), new Vector2(104, 48));
+            friends.onClick.AddListener(() => Show(ScreenId.Friends));
 
             NeonUI.Logo(s, new Vector2(64, 10), 1f);
             var customize = NeonUI.Button(s, "CUSTOMIZE", ButtonStyle.Ghost, 18,
@@ -334,22 +337,34 @@ namespace MJArena.UI
         // multiplayer menu (create / join)
         // =====================================================================
 
+        Text onlineRankLine;
+
         void BuildOnline()
         {
             var s = NewScreen(ScreenId.Online);
             NeonUI.BackHeader(s, "MULTIPLAYER", () => Show(ScreenId.Main));
             // QUICK PLAY: straight into a public room that starts by itself (BACKLOG 6)
             var quick = NeonUI.Button(s, "QUICK PLAY", ButtonStyle.Primary, 22,
-                NeonUI.Center, NeonUI.Center, new Vector2(0, 70), new Vector2(300, 56));
+                NeonUI.Center, NeonUI.Center, new Vector2(-160, 40), new Vector2(300, 56));
             quick.onClick.AddListener(() => game.QuickPlay());
-            var create = NeonUI.Button(s, "CREATE ROOM", ButtonStyle.Secondary, 22,
-                NeonUI.Center, NeonUI.Center, new Vector2(0, 4), new Vector2(300, 56));
+            // RANKED (BACKLOG 15): matched by rating, no bots, logged-in players only
+            var ranked = NeonUI.Button(s, "RANKED", ButtonStyle.Secondary, 22,
+                NeonUI.Center, NeonUI.Center, new Vector2(160, 40), new Vector2(300, 56));
+            ranked.onClick.AddListener(() =>
+            {
+                if (!CloudSync.LoggedIn) { ShowChoice("Ranked is for logged-in players.", "LOG IN", "LATER", () => Show(ScreenId.Account)); return; }
+                game.RankedPlay();
+            });
+            onlineRankLine = NeonUI.Label(s, "", NeonUI.Display, 12, NeonUI.Muted, TextAnchor.MiddleCenter,
+                NeonUI.Center, NeonUI.Center, new Vector2(160, 0), new Vector2(300, 18));
+            var create = NeonUI.Button(s, "CREATE ROOM", ButtonStyle.Ghost, 20,
+                NeonUI.Center, NeonUI.Center, new Vector2(-160, -50), new Vector2(300, 50));
             create.onClick.AddListener(() => Show(ScreenId.Create));
-            var join = NeonUI.Button(s, "JOIN ROOM", ButtonStyle.Secondary, 22,
-                NeonUI.Center, NeonUI.Center, new Vector2(0, -62), new Vector2(300, 56));
+            var join = NeonUI.Button(s, "JOIN ROOM", ButtonStyle.Ghost, 20,
+                NeonUI.Center, NeonUI.Center, new Vector2(160, -50), new Vector2(300, 50));
             join.onClick.AddListener(() => Show(ScreenId.Join));
-            NeonUI.Label(s, "QUICK PLAY: join anyone, starts by itself.  ·  Rooms: play with friends using a code.", NeonUI.Body, 13, NeonUI.Muted,
-                TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(700, 20));
+            NeonUI.Label(s, "QUICK PLAY: join anyone.  ·  RANKED: players of your rating, no bots.  ·  Rooms: friends with a code.", NeonUI.Body, 13, NeonUI.Muted,
+                TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(760, 20));
         }
 
         // =====================================================================

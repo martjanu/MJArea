@@ -81,8 +81,10 @@ namespace MJArena.Net
                         { "runs", ms.RunsPerMatch },
                         { "mode", ms.Sprint ? 1 : 0 },
                         { "map", ms.MapId },
-                        { "qp", RoomQuickPlay ? 1 : 0 },
+                        { "qp", RoomQuickPlay && !RoomRanked ? 1 : 0 },
                         { "ver", NetVersion },
+                        { "rk", RoomRanked ? 1 : 0 },
+                        { "rb", RoomBucket },
                     });
                 }
             }

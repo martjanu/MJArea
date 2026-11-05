@@ -248,7 +248,6 @@ namespace MJArena
         int galleryIndex;
         float nextGallery = -1f;
         GameObject galleryItem;
-        const float GalleryEvery = 2f;
 
         static readonly string[] GalleryNames =
             { "SPIKES", "SAW", "PLATFORM", "MOVING PLATFORM", "CRUMBLE", "JUMP PAD", "ORB", "WIND", "GRAVITY GATE", "SPEED PAD", "DOOR + BUTTON", "BOX", "FINISH" };
@@ -300,7 +299,8 @@ namespace MJArena
         {
             ClearGallery();
             if (mode != Mode.Gallery) return;
-            nextGallery = galleryKind == GalleryKind.Obstacles ? Time.time + GalleryEvery : -1f;
+            // no automatic switching: what you picked stays on screen (developer 2026-11-05); < > browse the obstacles
+            nextGallery = -1f;
             if (galleryKind == GalleryKind.Go) return;   // the countdown is a menu text over the scene
             galleryItem = new GameObject("GalleryItem");
             galleryItem.transform.SetParent(transform, false);

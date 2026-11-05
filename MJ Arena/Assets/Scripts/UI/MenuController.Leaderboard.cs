@@ -16,6 +16,9 @@ namespace MJArena.UI
         Text boardStatus, boardMine;
         Button boardLogIn;
         int boardRequest;
+        bool boardRanked;            // the RANKED board instead of total XP
+        Button boardXpTab, boardRankedTab;
+        BoardRow boardHead;
 
         void BuildLeaderboard()
         {
@@ -27,7 +30,11 @@ namespace MJArena.UI
             // column titles
             var head = NeonUI.Node("Head", card);
             NeonUI.TopStretch(head, 8, 22, 0, 12);
-            BoardCells(head, "#", "PLAYER", "LEVEL", "TOTAL XP", NeonUI.Muted, NeonUI.Display, 13);
+            boardHead = BoardCells(head, "#", "PLAYER", "LEVEL", "TOTAL XP", NeonUI.Muted, NeonUI.Display, 13);
+            boardXpTab = NeonUI.Button(s, "XP", ButtonStyle.Ghost, 13, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-180, -26), new Vector2(110, 34));
+            boardXpTab.onClick.AddListener(() => { boardRanked = false; RefreshLeaderboard(); });
+            boardRankedTab = NeonUI.Button(s, "RANKED", ButtonStyle.Ghost, 13, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-64, -26), new Vector2(110, 34));
+            boardRankedTab.onClick.AddListener(() => { boardRanked = true; RefreshLeaderboard(); });
             var list = NeonUI.Node("List", card);
             NeonUI.Stretch(list, 0, 8, 32, 8);
             boardContent = NeonUI.VerticalScroll(list, 4f);
@@ -67,6 +74,11 @@ namespace MJArena.UI
         async void RefreshLeaderboard()
         {
             int request = ++boardRequest;
+            NeonUI.SetToggle(boardXpTab, !boardRanked);
+            NeonUI.SetToggle(boardRankedTab, boardRanked);
+            boardHead.level.text = boardRanked ? "TIER" : "LEVEL";
+            boardHead.xp.text = boardRanked ? "RATING" : "TOTAL XP";
+            if (boardRanked) { RefreshRankedBoard(request); return; }
             bool loggedIn = CloudSync.LoggedIn;
             NeonUI.SetShown(boardLogIn, !loggedIn && CloudSync.Status == CloudSync.State.Guest);
             boardMine.color = loggedIn ? NeonUI.Cyan : NeonUI.Muted;
@@ -109,6 +121,53 @@ namespace MJArena.UI
                 boardMine.text = me.rank > 0
                     ? "YOU   #" + me.rank + (total > 0 ? " of " + total : "") + "   ·   LV " + me.Level + "   ·   " + PlayerLevel.Format(me.xp) + " XP"
                     : "YOU   not on the board yet: win some XP in online rooms or bot matches.";
+        }
+
+        async void RefreshRankedBoard(int request)
+        {
+            bool loggedIn = CloudSync.LoggedIn;
+            NeonUI.SetShown(boardLogIn, !loggedIn && CloudSync.Status == CloudSync.State.Guest);
+            boardMine.color = loggedIn ? NeonUI.Cyan : NeonUI.Muted;
+            boardMine.text = loggedIn ? "" : "Ranked is for logged-in players. Log in to play!";
+            if (CloudSync.Status == CloudSync.State.Unavailable) { ShowBoardStatus("The leaderboard is unavailable right now."); return; }
+            ShowBoardStatus("Loading...");
+            foreach (var r in boardRows) NeonUI.SetShown(r.root, false);
+            int total = 0;
+            KeyValuePair<List<Ranked.Entry>, Ranked.Entry> result;
+            try { result = await Ranked.Load(t => total = t); }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning("Ranked board: couldn't load (" + e.Message + ")");
+                if (request == boardRequest && current == ScreenId.Leaderboard) ShowBoardStatus("Couldn't load the ranked board. Check your connection.");
+                return;
+            }
+            if (request != boardRequest || this == null) return;
+            var entries = result.Key;
+            for (int i = 0; i < Mathf.Max(entries.Count, boardRows.Count); i++)
+            {
+                var row = BoardRowAt(i);
+                bool on = i < entries.Count;
+                NeonUI.SetShown(row.root, on);
+                if (!on) continue;
+                var e = entries[i];
+                int tier, div;
+                Ranked.TierFor(e.rank, total, out tier, out div);
+                Color c = e.isMe ? NeonUI.Cyan : (e.rank <= 3 ? NeonUI.Yellow : NeonUI.TextColor);
+                row.place.text = e.rank + ".";
+                row.name.text = e.isMe ? e.nick + " (you)" : e.nick;
+                row.level.text = Ranked.TierName(tier, div);
+                row.xp.text = e.rating.ToString();
+                row.place.color = row.name.color = row.xp.color = c;
+                row.level.color = Ranked.TierColors[tier];
+                row.name.font = e.isMe ? NeonUI.BodyBold : NeonUI.Body;
+            }
+            boardContent.sizeDelta = new Vector2(0, entries.Count * 30f);
+            ShowBoardStatus(entries.Count == 0 ? "No ranked players yet this season. Be the first!" : "");
+            var me = result.Value;
+            if (loggedIn)
+                boardMine.text = me.rank > 0
+                    ? "YOU   #" + me.rank + (total > 0 ? " of " + total : "") + "   ·   " + Ranked.TierText + "   ·   RATING " + me.rating
+                    : "YOU   not ranked this season yet: play a RANKED match (MULTIPLAYER).";
         }
 
         void ShowBoardStatus(string text)

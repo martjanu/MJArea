@@ -28,6 +28,8 @@ namespace MJArena.UI
         {
             public RectTransform root;
             public Text place, name, pts, total;
+            public Button add;     // friend request (online results only)
+            public string addId;
         }
 
         /// <summary>One line of the standings, the same for online and bot matches.</summary>
@@ -37,6 +39,7 @@ namespace MJArena.UI
             public Color color;
             public int total, runPoints, runPlace;
             public bool ran, isMe;
+            public string ugsId;   // another logged-in player: can be added as a friend
         }
         readonly List<Standing> standings = new List<Standing>();
         // by total points; equal totals: better place in this run first
@@ -100,7 +103,17 @@ namespace MJArena.UI
             r.place = NeonUI.Label(r.root, "", NeonUI.Display, 18, placeColor, TextAnchor.MiddleLeft,
                 NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(28, 0), new Vector2(40, 30));
             r.name = NeonUI.Label(r.root, "", NeonUI.BodyBold, 18, NeonUI.TextColor, TextAnchor.MiddleLeft,
-                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(72, 0), new Vector2(230, 30));
+                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(72, 0), new Vector2(200, 30));
+            r.add = NeonUI.Button(r.root, "+", ButtonStyle.Ghost, 16, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(274, 0), new Vector2(28, 26));
+            var row = r;
+            r.add.onClick.AddListener(() =>
+            {
+                string id = row.addId;
+                NeonUI.SetText(row.add, "...");
+                NeonUI.SetEnabled(row.add, false);
+                Friends.Add(id, m => NeonUI.SetText(row.add, m == "Request sent." || m == "Already sent." ? "OK" : "!"));
+            });
+            r.add.gameObject.SetActive(false);
             r.pts = NeonUI.Label(r.root, "", NeonUI.Display, 16, NeonUI.Cyan, TextAnchor.MiddleRight,
                 NeonUI.MidRight, NeonUI.MidRight, new Vector2(-150, 0), new Vector2(70, 30));
             r.total = NeonUI.Label(r.root, "", totalFont, 16, NeonUI.TextColor, TextAnchor.MiddleRight,
@@ -239,6 +252,7 @@ namespace MJArena.UI
                 key = key * 31 + (st.ran ? 1 : 0) + (st.isMe ? 2 : 0);
                 key = key * 31 + st.name.GetHashCode();
                 key = key * 31 + st.color.GetHashCode();
+                key = key * 31 + (st.ugsId ?? "").GetHashCode();
             }
             if (key == shownStandings) return;
             shownStandings = key;
@@ -266,6 +280,16 @@ namespace MJArena.UI
                 string ptsText = (!matchOver && st.ran) ? "+" + st.runPoints : "";
                 string totalText = st.total + " pts";
                 FillRow(r, placeText, nameText, st.color, ptsText, totalText);
+                // friend request: other logged-in players who aren't your friends yet (you must be logged in too)
+                bool canAdd = !string.IsNullOrEmpty(st.ugsId) && Friends.Status == Friends.State.Ready && !Friends.IsFriend(st.ugsId);
+                if (canAdd != r.add.gameObject.activeSelf || r.addId != st.ugsId)
+                {
+                    r.add.gameObject.SetActive(canAdd);
+                    r.addId = st.ugsId;
+                    bool sent = canAdd && Friends.RequestSent(st.ugsId);
+                    NeonUI.SetText(r.add, sent ? "OK" : "+");
+                    NeonUI.SetEnabled(r.add, !sent);
+                }
                 if (st.isMe) { FillRow(myRow, placeText, nameText, NeonUI.Cyan, ptsText, totalText); mine = true; }
             }
 
@@ -409,6 +433,7 @@ namespace MJArena.UI
                 standings.Add(new Standing
                 {
                     name = np == null ? "(left)" : game.DisplayName(kv.Key), tag = isMe ? " (you)" : "",
+                    ugsId = np == null || isMe || np.IsBot ? null : np.UgsId.ToString(),
                     color = np == null ? NeonUI.Muted : (isMe ? NeonUI.Cyan : np.PlayerColor),
                     total = kv.Value, runPoints = pts, runPlace = place, ran = ran, isMe = isMe,
                 });

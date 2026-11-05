@@ -61,7 +61,7 @@ namespace MJArena.UI
 
         // ---------- READY: a unique set's own, otherwise the READY style chosen in Customize ----------
 
-        static StickPose ReadyPose(Cosmetics.SecretSet set, int style, float age, float seed)
+        internal static StickPose ReadyPose(Cosmetics.SecretSet set, int style, float age, float seed)
         {
             float t = age + seed;
             float hipY = StickmanVisual.HipY, neckY = StickmanVisual.NeckY;

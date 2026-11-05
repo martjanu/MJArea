@@ -46,8 +46,9 @@ namespace MJArena
         public const int ChestPrice = 150, LevelUpCoins = 50, MatchWinCoins = 25;
         static readonly int[] placeCoins = { 0, 10, 7, 5 };   // 1st, 2nd, 3rd; the rest 2
         static readonly int[] prices = { 100, 300, 600, 1500, 3000 };
-        /// <summary>CHEST odds in % by rarity (COMMON .. MYTHIC) - shown in the shop.</summary>
-        public static readonly int[] ChestOdds = { 50, 30, 14, 5, 1 };
+        /// <summary>CHEST odds in 0.1 % steps by rarity (COMMON .. MYTHIC; decided 2026-11-05: LEGENDARY 3 %, MYTHIC 0.1 %,
+        /// the rest to COMMON) - shown in the shop.</summary>
+        public static readonly int[] ChestOdds = { 529, 300, 140, 30, 1 };
 
         static Wallet mine;
         /// <summary>Raised when coins, styles or chests change (the save and the screens follow).</summary>
@@ -138,7 +139,7 @@ namespace MJArena
         {
             prize = new ChestPrize();
             if (Mine.chests <= 0) return false;
-            int roll = UnityEngine.Random.Range(0, 100), acc = 0;
+            int roll = UnityEngine.Random.Range(0, 1000), acc = 0;
             var rarity = Rarity.Common;
             for (int i = 0; i < ChestOdds.Length; i++) { acc += ChestOdds[i]; if (roll < acc) { rarity = (Rarity)i; break; } }
             var pool = new List<KeyValuePair<CosmeticSlot, int>>();

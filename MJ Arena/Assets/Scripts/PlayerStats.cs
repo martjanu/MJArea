@@ -53,6 +53,11 @@ namespace MJArena
         public int botMatches, botMatchWins;
         /// <summary>Runs won in online rooms (achievements, Economy).</summary>
         public int onlineRunWins;
+        /// <summary>RANKED (Ranked.cs): rating (0 = never played: 1000), the season it belongs to ("2026-11"), the best tier
+        /// reached this season (-1 none), matches in all / this season, match wins.</summary>
+        public int rankedRating, rankedMatches, rankedSeasonMatches, rankedWins;
+        public int rankedPeakTier = -1;
+        public string rankedSeason = "";
         public int onlineMatches, onlineMatchWins;
 
         // ---- mystery boxes ----

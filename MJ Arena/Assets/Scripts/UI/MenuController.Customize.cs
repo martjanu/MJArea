@@ -1,39 +1,59 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace MJArena.UI
 {
-    // Customize screen: your stickman running on the left, CHARACTER / EFFECTS / OBSTACLES tabs with < style > rows on the right.
+    // Customize screen: your stickman running on the left; on the right a sideways-scrolling row of category icons
+    // (every slot: clothes, effects, obstacles), ALL / OWNED / LOCKED filters and a scrolling grid of item icons.
+    // Tap an item to try it on; a locked one can be bought from the bar under the grid (BACKLOG 3 + 14). Built for
+    // many items: the grid reuses its tiles and every icon is one small mesh.
     public partial class MenuController
     {
-        const int CustomRows = 8;
         enum CustomTab { Character, Effects, Track }
+        enum ItemFilter { All, Owned, Locked }
+
         CustomizeStage stage;
         CustomTab customTab;
+        CosmeticSlot customSlot = CosmeticSlot.Head;
+        ItemFilter customFilter = ItemFilter.All;
         bool customEffects { get { return customTab == CustomTab.Effects; } }
-        Button tabCharacter, tabEffects, tabTrack;
-        Text goPreview;   // the countdown in your GO style (OBSTACLES tab)
+
+        Text goPreview;   // the countdown in your GO style (OBSTACLES)
         Button darkMageSet, spartanSet;
         Text setHint;
-        UIStickman readyPreview;   // CHARACTER tab: you, doing your READY animation
-        Text galleryTitle;         // OBSTACLES tab: the name of what the gallery shows
+        UIStickman readyPreview;   // CHARACTER: you, doing your READY animation
+        Text galleryTitle;         // OBSTACLES: the name of what the gallery shows
         Button galleryPrev, galleryNext;
         float goPreviewStart;
-        readonly RectTransform[] customRowNodes = new RectTransform[CustomRows];
-        readonly Text[] customTitles = new Text[CustomRows];
-        readonly Text[] customValues = new Text[CustomRows];
-        readonly Text[] customTiers = new Text[CustomRows];   // the style's rarity under its name (BACKLOG 4)
-        readonly Rarity[] customRarity = new Rarity[CustomRows];
-        // style locks (BACKLOG 3): a locked style can be tried on here; leaving puts back what you wore when you came in
-        int[] lookOnEnter;
-        int buyArmedRow = -1;
-        float buyArmedUntil;
-        Text customCoins;
-        readonly Button[] customPrev = new Button[CustomRows], customNext = new Button[CustomRows];
 
-        CosmeticSlot[] CustomSlots
+        // style locks: a locked style can be tried on here; leaving puts back what you wore when you came in
+        int[] lookOnEnter;
+        Text customCoins;
+
+        const float CustomCardW = 400f, CustomCardH = 312f;
+        const float CatW = 50f, CatH = 54f, CatGroupGap = 10f;
+        const int GridCols = 5;
+        const float TileW = 72f, TileH = 80f, TileGap = 4f;
+
+        class CatCell { public CosmeticSlot slot; public Button button; public NeonBox box; public UIItemIcon icon; public Text label; }
+        class ItemTile { public int style; public Button button; public NeonBox box; public UIItemIcon icon; public Text name, price; public Image strip; }
+
+        readonly List<CatCell> catCells = new List<CatCell>();
+        readonly List<ItemTile> tiles = new List<ItemTile>();
+        ScrollRect catScroll, gridScroll;
+        RectTransform gridContent;
+        Text slotInfo, gridEmpty;
+        Button filterAll, filterOwned, filterLocked;
+        Text selName, selTier;
+        Button selBuy;
+        Rarity selRarity;
+
+        static CustomTab GroupOf(CosmeticSlot s)
         {
-            get { return customTab == CustomTab.Effects ? Cosmetics.EffectSlots : (customTab == CustomTab.Track ? Cosmetics.TrackSlots : Cosmetics.CharacterSlots); }
+            if (System.Array.IndexOf(Cosmetics.EffectSlots, s) >= 0) return CustomTab.Effects;
+            if (System.Array.IndexOf(Cosmetics.TrackSlots, s) >= 0) return CustomTab.Track;
+            return CustomTab.Character;
         }
 
         void BuildCustomize()
@@ -42,30 +62,15 @@ namespace MJArena.UI
             NeonUI.BackHeader(s, "CUSTOMIZE", () => Show(ScreenId.Main));
 
             var card = NeonUI.Box(s, "Card", NeonUI.Alpha(NeonUI.Surface, 0.92f), NeonUI.Border);
-            NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-12, -28), new Vector2(296, 306));
-
-            tabCharacter = NeonUI.Button(card, "CHARACTER", ButtonStyle.Ghost, 11, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(8, -8), new Vector2(90, 32));
-            tabCharacter.onClick.AddListener(() => SetCustomTab(CustomTab.Character));
-            tabEffects = NeonUI.Button(card, "EFFECTS", ButtonStyle.Ghost, 11, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(103, -8), new Vector2(90, 32));
-            tabEffects.onClick.AddListener(() => SetCustomTab(CustomTab.Effects));
-            tabTrack = NeonUI.Button(card, "OBSTACLES", ButtonStyle.Ghost, 11, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(198, -8), new Vector2(90, 32));
-            tabTrack.onClick.AddListener(() => SetCustomTab(CustomTab.Track));
+            NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-12, -32), new Vector2(CustomCardW, CustomCardH));
 
             spartanSet = NeonUI.Button(s, "SPARTAN SET", ButtonStyle.Secondary, 12, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-170, -12), new Vector2(140, 30));
-            spartanSet.onClick.AddListener(() =>
-            {
-                Cosmetics.Wear(Cosmetics.SecretSet.Spartan);
-                SetCustomTab(customTab);
-            });
+            spartanSet.onClick.AddListener(() => { Cosmetics.Wear(Cosmetics.SecretSet.Spartan); RefreshCustomizeAll(); });
             darkMageSet = NeonUI.Button(s, "DARK MAGE SET", ButtonStyle.Secondary, 12, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-12, -12), new Vector2(150, 30));
+            darkMageSet.onClick.AddListener(() => { Cosmetics.WearDarkMage(); RefreshCustomizeAll(); });
             setHint = NeonUI.Label(s, "Full set: own music, room animation & GO", NeonUI.Body, 10, NeonUI.Muted, TextAnchor.MiddleRight,
                 NeonUI.TopRight, NeonUI.TopRight, new Vector2(-14, -44), new Vector2(300, 14));
             setHint.raycastTarget = false;
-            darkMageSet.onClick.AddListener(() =>
-            {
-                Cosmetics.WearDarkMage();
-                SetCustomTab(customTab);   // refresh the rows (and the preview)
-            });
 
             // your READY animation, as the others will see it on your room card
             var rp = NeonUI.Node("ReadyPreview", s);
@@ -77,7 +82,7 @@ namespace MJArena.UI
             var rl = NeonUI.Label(rp, "READY", NeonUI.Display, 11, NeonUI.Muted, TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, -8), new Vector2(90, 16));
             rl.raycastTarget = false;
 
-            // the gallery's name with < > over the scene (left two thirds of the screen)
+            // the gallery's name with < > over the scene (left of the card)
             galleryTitle = NeonUI.Label(s, "", NeonUI.Display, 18, NeonUI.TextColor, TextAnchor.MiddleCenter,
                 NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(140, 34), new Vector2(230, 30));
             galleryTitle.raycastTarget = false;
@@ -87,56 +92,172 @@ namespace MJArena.UI
             galleryNext.onClick.AddListener(() => { if (stage != null) stage.GalleryStep(1); });
 
             goPreview = NeonUI.Label(s, "3", NeonUI.Display, 64, NeonUI.Cyan, TextAnchor.MiddleCenter,
-                NeonUI.TopLeft, NeonUI.Center, new Vector2(270, -150), new Vector2(240, 90));
+                NeonUI.TopLeft, NeonUI.Center, new Vector2(240, -150), new Vector2(240, 90));
             NeonUI.GlowText(goPreview, NeonUI.Cyan);
             goPreview.raycastTarget = false;
 
-            for (int i = 0; i < CustomRows; i++)
-            {
-                var row = NeonUI.Node("Row" + i, card);
-                NeonUI.Place(row, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(8, -44 - i * 32), new Vector2(282, 30));
-                customRowNodes[i] = row;
-                customTitles[i] = NeonUI.Label(row, "", NeonUI.Display, 10, NeonUI.Muted, TextAnchor.MiddleLeft,
-                    NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(2, 0), new Vector2(76, 18));
-                int captured = i;
-                customPrev[i] = NeonUI.Button(row, "<", ButtonStyle.Ghost, 15, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(78, 0), new Vector2(32, 32));
-                customPrev[i].onClick.AddListener(() => StepStyle(captured, -1));
-                var box = NeonUI.Box(row, "Value", NeonUI.Alpha(NeonUI.Bg, 0.6f), NeonUI.Border);
-                NeonUI.Place(box, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(113, 0), new Vector2(132, 32));
-                customValues[i] = NeonUI.Label(box, "", NeonUI.Display, 11, NeonUI.Cyan, TextAnchor.MiddleCenter);
-                NeonUI.Stretch(customValues[i].rectTransform, 0, 0, 0, 9);
-                customTiers[i] = NeonUI.Label(box, "", NeonUI.Display, 7, NeonUI.Muted, TextAnchor.MiddleCenter);
-                NeonUI.Stretch(customTiers[i].rectTransform, 0, 0, 21, 1);
-                // tapping the box buys a locked style (twice: the first tap asks)
-                var buyBtn = box.gameObject.AddComponent<Button>();
-                buyBtn.targetGraphic = box.GetComponent<NeonBox>().fill;
-                buyBtn.onClick.AddListener(() => TryBuyRow(captured));
-                customNext[i] = NeonUI.Button(row, ">", ButtonStyle.Ghost, 15, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(248, 0), new Vector2(32, 32));
-                customNext[i].onClick.AddListener(() => StepStyle(captured, 1));
-            }
+            customCoins = NeonUI.Label(s, "", NeonUI.Display, 15, NeonUI.Yellow, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(100, -78), new Vector2(300, 20));
+            customCoins.raycastTarget = false;
+
+            BuildCategoryRow(card);
+
+            // the slot's name + how many you own, and the filters
+            slotInfo = NeonUI.Label(card, "", NeonUI.Display, 11, NeonUI.TextColor, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(10, -64), new Vector2(200, 22));
+            filterAll = FilterButton(card, "ALL", 3, ItemFilter.All);
+            filterOwned = FilterButton(card, "OWNED", 2, ItemFilter.Owned);
+            filterLocked = FilterButton(card, "LOCKED", 1, ItemFilter.Locked);
+
+            // the item grid
+            var area = NeonUI.Node("Grid", card);
+            NeonUI.Stretch(area, 6, 4, 90, 46);
+            gridContent = NeonUI.VerticalScroll(area, 6);
+            gridScroll = area.GetComponent<ScrollRect>();
+            gridEmpty = NeonUI.Label(area, "", NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleCenter);
+            NeonUI.Stretch(gridEmpty.rectTransform);
+            gridEmpty.raycastTarget = false;
+
+            // the selected item: name, rarity and BUY
+            selName = NeonUI.Label(card, "", NeonUI.Display, 13, NeonUI.TextColor, TextAnchor.MiddleLeft,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(12, 20), new Vector2(240, 18));
+            selTier = NeonUI.Label(card, "", NeonUI.Display, 9, NeonUI.Muted, TextAnchor.MiddleLeft,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(12, 6), new Vector2(240, 14));
+            selBuy = NeonUI.Button(card, "BUY", ButtonStyle.Primary, 13, NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-8, 6), new Vector2(124, 32));
+            selBuy.onClick.AddListener(BuySelected);
         }
+
+        Button FilterButton(RectTransform card, string text, int fromRight, ItemFilter f)
+        {
+            var b = NeonUI.Button(card, text, ButtonStyle.Ghost, 9, NeonUI.TopRight, NeonUI.TopRight,
+                new Vector2(-8 - (fromRight - 1) * 60f, -64), new Vector2(56, 22));
+            b.onClick.AddListener(() => { customFilter = f; RefreshGrid(true); });
+            return b;
+        }
+
+        void BuildCategoryRow(RectTransform card)
+        {
+            var area = NeonUI.Node("Categories", card);
+            NeonUI.Stretch(area, 6, 6, 6, CustomCardH - 6 - CatH);
+            catScroll = area.gameObject.AddComponent<ScrollRect>();
+            catScroll.horizontal = true;
+            catScroll.vertical = false;
+            catScroll.movementType = ScrollRect.MovementType.Elastic;
+            catScroll.elasticity = 0.1f;
+            catScroll.inertia = true;
+            catScroll.decelerationRate = 0.135f;
+            catScroll.scrollSensitivity = 25f;
+            var viewport = NeonUI.Node("Viewport", area);
+            NeonUI.Stretch(viewport);
+            viewport.gameObject.AddComponent<RectMask2D>();
+            viewport.gameObject.AddComponent<Image>().color = Color.clear;
+            var content = NeonUI.Node("Cells", viewport);
+            content.anchorMin = new Vector2(0f, 0f);
+            content.anchorMax = new Vector2(0f, 1f);
+            content.pivot = new Vector2(0f, 0.5f);
+            catScroll.viewport = viewport;
+            catScroll.content = content;
+
+            float x = 0f;
+            var groups = new[] { Cosmetics.CharacterSlots, Cosmetics.EffectSlots, Cosmetics.TrackSlots };
+            for (int g = 0; g < groups.Length; g++)
+            {
+                if (g > 0)
+                {
+                    // a thin divider between clothes, effects and obstacles
+                    var line = NeonUI.Img(content, "Divider", null, NeonUI.Alpha(NeonUI.Border, 0.9f), false);
+                    NeonUI.Place(line.rectTransform, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(x + CatGroupGap * 0.5f - 1f, 4), new Vector2(2, 36));
+                    x += CatGroupGap;
+                }
+                foreach (var slot in groups[g])
+                {
+                    var cell = new CatCell { slot = slot };
+                    cell.button = NeonUI.Button(content, "", ButtonStyle.Ghost, 10, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(x + 2, 0), new Vector2(CatW - 4, 38));
+                    cell.box = cell.button.GetComponent<NeonBox>();
+                    cell.icon = ItemIcon(cell.button.transform, 3f);
+                    cell.label = NeonUI.Label(content, Short(Cosmetics.SlotTitle(slot)), NeonUI.Display, 7, NeonUI.Muted, TextAnchor.MiddleCenter,
+                        NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(x - 2, -40), new Vector2(CatW + 4, 12));
+                    cell.label.raycastTarget = false;
+                    var captured = slot;
+                    cell.button.onClick.AddListener(() => SelectSlot(captured));
+                    catCells.Add(cell);
+                    x += CatW;
+                }
+            }
+            content.sizeDelta = new Vector2(x, 0f);
+        }
+
+        static string Short(string title)
+        {
+            // "HAIR / HAT" -> "HAT", long names cut so they fit under a 50 px cell
+            int slash = title.LastIndexOf('/');
+            if (slash >= 0) title = title.Substring(slash + 1).Trim();
+            if (title == "DOUBLE JUMP") return "2X JUMP";
+            if (title == "SECOND LIFE") return "2ND LIFE";
+            return title.Length > 9 ? title.Substring(0, 9) : title;
+        }
+
+        UIItemIcon ItemIcon(Transform parent, float pad)
+        {
+            var node = NeonUI.Node("Icon", parent);
+            NeonUI.Stretch(node, pad, pad, pad, pad);
+            node.gameObject.AddComponent<CanvasRenderer>();   // code-made graphics draw nothing without it
+            var icon = node.gameObject.AddComponent<UIItemIcon>();
+            icon.raycastTarget = false;
+            return icon;
+        }
+
+        ItemTile NewTile()
+        {
+            var t = new ItemTile();
+            t.button = NeonUI.Button(gridContent, "", ButtonStyle.Ghost, 10, NeonUI.TopLeft, NeonUI.TopLeft, Vector2.zero, new Vector2(TileW, TileH));
+            t.box = t.button.GetComponent<NeonBox>();
+            var iconNode = NeonUI.Node("IconArea", t.button.transform);
+            NeonUI.Stretch(iconNode, 8, 8, 13, 21);   // clear of the price (top) and the name (bottom)
+            t.icon = ItemIcon(iconNode, 0f);
+            t.name = NeonUI.Label(t.button.transform, "", NeonUI.Display, 7, NeonUI.TextColor, TextAnchor.MiddleCenter,
+                NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 7), new Vector2(TileW - 4, 12));
+            t.name.raycastTarget = false;
+            t.price = NeonUI.Label(t.button.transform, "", NeonUI.Display, 8, NeonUI.Yellow, TextAnchor.MiddleRight,
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-4, -2), new Vector2(TileW - 8, 12));
+            t.price.raycastTarget = false;
+            t.strip = NeonUI.Img(t.button.transform, "Rarity", null, Color.white, false);
+            NeonUI.Place(t.strip.rectTransform, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 2), new Vector2(TileW - 16, 3));
+            t.strip.raycastTarget = false;
+            var tile = t;
+            t.button.onClick.AddListener(() => PickStyle(tile.style));
+            tiles.Add(t);
+            return t;
+        }
+
+        // ---------- screen life ----------
 
         void EnterCustomize()
         {
             lookOnEnter = new int[Cosmetics.Slots];
             for (int i = 0; i < Cosmetics.Slots; i++) lookOnEnter[i] = Cosmetics.Mine[(CosmeticSlot)i];
-            buyArmedRow = -1;
-            if (customCoins == null)
-                customCoins = NeonUI.Label(screens[ScreenId.Customize], "", NeonUI.Display, 15, NeonUI.Yellow, TextAnchor.MiddleLeft,
-                    NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(100, -78), new Vector2(380, 20));
-            RefreshCustomCoins();
             stage = CustomizeStage.Begin(game.cameraFollow);
             NeonUI.SetShown(darkMageSet, Cosmetics.DarkMageUnlocked);   // a secret until the code is used
             NeonUI.SetShown(spartanSet, Cosmetics.SpartanUnlocked);
             NeonUI.SetShown(setHint, Cosmetics.DarkMageUnlocked || Cosmetics.SpartanUnlocked);
             // with only Spartan unlocked, it takes the Dark Mage button's place
             ((RectTransform)spartanSet.transform).anchoredPosition = new Vector2(Cosmetics.DarkMageUnlocked ? -170 : -12, -12);
-            SetCustomTab(CustomTab.Character);
+            customTab = (CustomTab)(-1);   // force the stage set-up
+            SelectSlot(customSlot);
+            catScroll.horizontalNormalizedPosition = 0f;
+        }
+
+        /// <summary>From the SHOP: open on the locked styles.</summary>
+        void OpenCustomizeLocked()
+        {
+            customFilter = ItemFilter.Locked;
+            Show(ScreenId.Customize);
         }
 
         void LeaveCustomize()
         {
             if (stage != null) stage.End();
+            customFilter = ItemFilter.All;
             // styles only tried on (not bought) go back to what you wore before
             for (int i = 0; i < Cosmetics.Slots; i++)
             {
@@ -148,67 +269,150 @@ namespace MJArena.UI
             }
         }
 
-        void SetCustomTab(CustomTab tab)
+        void SelectSlot(CosmeticSlot slot)
+        {
+            customSlot = slot;
+            var tab = GroupOf(slot);
+            if (tab != customTab) SetStageFor(tab);
+            if (stage != null)
+            {
+                if (tab == CustomTab.Effects) stage.Demo(slot);
+                if (tab == CustomTab.Track)
+                {
+                    var kind = slot == CosmeticSlot.Boxes ? CustomizeStage.GalleryKind.Box
+                             : (slot == CosmeticSlot.Go ? CustomizeStage.GalleryKind.Go : CustomizeStage.GalleryKind.Obstacles);
+                    if (kind != stage.Gallery) stage.Gallery = kind;
+                    if (slot == CosmeticSlot.Doors) stage.GalleryShow("DOOR + BUTTON");
+                    ShowGalleryUi();
+                }
+            }
+            RefreshCustomizeAll();
+            gridScroll.verticalNormalizedPosition = 1f;
+        }
+
+        /// <summary>CHARACTER: running; EFFECTS: standing, the camera pulled back, effects replaying; OBSTACLES: a gallery.</summary>
+        void SetStageFor(CustomTab tab)
         {
             customTab = tab;
             bool effects = tab == CustomTab.Effects;
-            NeonUI.SetToggle(tabCharacter, tab == CustomTab.Character);
-            NeonUI.SetToggle(tabEffects, effects);
-            NeonUI.SetToggle(tabTrack, tab == CustomTab.Track);
             NeonUI.SetShown(readyPreview, tab == CustomTab.Character);
             goPreviewStart = Time.unscaledTime;
             if (stage != null)
             {
-                // CHARACTER: running; EFFECTS: standing, the camera pulled back, effects replaying; OBSTACLES: a gallery
-                stage.Current = tab == CustomTab.Effects ? CustomizeStage.Mode.Showcase : (tab == CustomTab.Track ? CustomizeStage.Mode.Gallery : CustomizeStage.Mode.Run);
-                stage.ShowShield = effects;   // the shield is the first EFFECTS row: show it while there
+                stage.Current = effects ? CustomizeStage.Mode.Showcase : (tab == CustomTab.Track ? CustomizeStage.Mode.Gallery : CustomizeStage.Mode.Run);
+                stage.ShowShield = effects;
                 if (effects) stage.CycleDemos();   // lightning, soap, freeze, teleport, fog in turn
                 if (tab == CustomTab.Track) stage.Gallery = CustomizeStage.GalleryKind.Obstacles;
             }
             ShowGalleryUi();
-            var slots = CustomSlots;
-            for (int i = 0; i < CustomRows; i++)
+        }
+
+        void RefreshCustomizeAll()
+        {
+            var look = Cosmetics.Mine;
+            foreach (var c in catCells)
             {
-                bool used = i < slots.Length;
-                NeonUI.SetShown(customRowNodes[i], used);
-                if (used) RefreshCustomRow(i);
+                c.icon.Set(c.slot, look[c.slot], false);
+                bool on = c.slot == customSlot;
+                NeonUI.SetToggle(c.button, on);
+                NeonUI.SetColor(c.label, on ? NeonUI.Cyan : NeonUI.Muted);
             }
+            NeonUI.SetText(customCoins, Economy.Mine.coins + " COINS");
+            RefreshGrid(false);
         }
 
-        void RefreshCustomRow(int row)
+        // ---------- the grid ----------
+
+        readonly List<int> shownStyles = new List<int>();
+
+        void RefreshGrid(bool toTop)
         {
-            var slot = CustomSlots[row];
-            int style = Cosmetics.Mine[slot];
-            NeonUI.SetText(customTitles[row], Cosmetics.SlotTitle(slot));
-            NeonUI.SetText(customValues[row], Cosmetics.StyleName(slot, style));
-            // the name in its rarity's colour, the tier written small under it (UNIQUE: colours change, UpdateCustomize)
-            var rarity = Rarities.Of(slot, style);
-            customRarity[row] = rarity;
-            NeonUI.SetColor(customValues[row], Rarities.ColorOf(rarity, Time.unscaledTime));
-            bool owned = Economy.Owns(slot, style);
-            int price = Economy.Price(slot, style);
-            string tier = Rarities.Name(rarity);
-            if (!owned) tier += buyArmedRow == row && Time.unscaledTime < buyArmedUntil ? " · TAP TO BUY " + price : " · BUY " + price;
-            NeonUI.SetText(customTiers[row], tier);
-            if (!owned) NeonUI.SetColor(customValues[row], NeonUI.Alpha(Rarities.ColorOf(rarity, Time.unscaledTime), 0.55f));
-            NeonUI.SetColor(customTiers[row], owned ? NeonUI.Alpha(Rarities.ColorOf(rarity, Time.unscaledTime), 0.8f) : NeonUI.Yellow);
-            bool choice = Cosmetics.StyleCount(slot) > 1;
-            NeonUI.SetEnabled(customPrev[row], choice);
-            NeonUI.SetEnabled(customNext[row], choice);
+            var slot = customSlot;
+            int owned = 0, total = 0;
+            shownStyles.Clear();
+            for (int st = 0; st <= Cosmetics.Spartan(slot); st++)
+            {
+                if (!Listed(slot, st)) continue;
+                total++;
+                bool own = Economy.Owns(slot, st);
+                if (own) owned++;
+                if (customFilter == ItemFilter.Owned && !own) continue;
+                if (customFilter == ItemFilter.Locked && own) continue;
+                shownStyles.Add(st);
+            }
+            // cheapest first within the list (rarity order), the free first style always in front
+            shownStyles.Sort((a, b) =>
+            {
+                int ra = a == 0 ? -1 : (int)Rarities.Of(slot, a), rb = b == 0 ? -1 : (int)Rarities.Of(slot, b);
+                return ra != rb ? ra.CompareTo(rb) : a.CompareTo(b);
+            });
+
+            NeonUI.SetText(slotInfo, Cosmetics.SlotTitle(slot) + "   " + owned + " / " + total);
+            NeonUI.SetToggle(filterAll, customFilter == ItemFilter.All);
+            NeonUI.SetToggle(filterOwned, customFilter == ItemFilter.Owned);
+            NeonUI.SetToggle(filterLocked, customFilter == ItemFilter.Locked);
+
+            while (tiles.Count < shownStyles.Count) NewTile();
+            int worn = Cosmetics.Mine[slot];
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                var t = tiles[i];
+                bool used = i < shownStyles.Count;
+                t.button.gameObject.SetActive(used);
+                if (!used) continue;
+                int st = shownStyles[i];
+                t.style = st;
+                var rt = (RectTransform)t.button.transform;
+                rt.anchoredPosition = new Vector2((i % GridCols) * (TileW + TileGap), -(i / GridCols) * (TileH + TileGap));
+                bool own = Economy.Owns(slot, st);
+                var rarity = Rarities.Of(slot, st);
+                var rc = Rarities.ColorOf(rarity, 0f);
+                t.icon.Set(slot, st, !own);
+                NeonUI.SetText(t.name, Cosmetics.StyleName(slot, st));
+                NeonUI.SetColor(t.name, own ? NeonUI.TextColor : NeonUI.Muted);
+                NeonUI.SetText(t.price, own ? "" : Economy.Price(slot, st).ToString());
+                t.strip.color = NeonUI.Alpha(rc, st == 0 ? 0.25f : 0.9f);
+                bool on = st == worn;
+                t.box.border.color = on ? NeonUI.Cyan : NeonUI.Alpha(rc, st == 0 ? 0.25f : 0.55f);
+                t.box.fill.color = on ? NeonUI.Alpha(NeonUI.Cyan, 0.16f) : NeonUI.Alpha(NeonUI.Bg, 0.55f);
+            }
+            int rows = (shownStyles.Count + GridCols - 1) / GridCols;
+            gridContent.sizeDelta = new Vector2(0f, Mathf.Max(0f, rows * (TileH + TileGap) - TileGap));
+            NeonUI.SetText(gridEmpty, shownStyles.Count > 0 ? "" : (customFilter == ItemFilter.Locked ? "You own them all!" : "Nothing here yet"));
+            if (toTop) gridScroll.verticalNormalizedPosition = 1f;
+            RefreshSelected();
         }
 
-        void StepStyle(int row, int dir)
+        /// <summary>Is this style in the list? Secret sets only once unlocked.</summary>
+        static bool Listed(CosmeticSlot slot, int st)
         {
-            var slots = CustomSlots;
-            if (row >= slots.Length) return;
-            var slot = slots[row];
-            Cosmetics.SetMine(slot, Cosmetics.NextStyle(slot, Cosmetics.Mine[slot], dir));   // locked secret sets are skipped
-            buyArmedRow = -1;
-            RefreshCustomRow(row);
+            if (Cosmetics.IsDarkMage(slot, st)) return Cosmetics.DarkMageUnlocked;
+            if (Cosmetics.IsSpartan(slot, st)) return Cosmetics.SpartanUnlocked;
+            return true;
+        }
+
+        void RefreshSelected()
+        {
+            var slot = customSlot;
+            int st = Cosmetics.Mine[slot];
+            bool own = Economy.Owns(slot, st);
+            selRarity = Rarities.Of(slot, st);
+            NeonUI.SetText(selName, Cosmetics.StyleName(slot, st));
+            NeonUI.SetColor(selName, Rarities.ColorOf(selRarity, Time.unscaledTime));
+            NeonUI.SetText(selTier, Rarities.Name(selRarity) + (own ? "   ·   OWNED" : "   ·   TRYING ON"));
+            NeonUI.SetColor(selTier, NeonUI.Alpha(Rarities.ColorOf(selRarity, Time.unscaledTime), 0.8f));
+            int price = Economy.Price(slot, st);
+            NeonUI.SetShown(selBuy, !own && price > 0);
+            NeonUI.SetText(selBuy, "BUY  " + price);
+        }
+
+        void PickStyle(int style)
+        {
+            var slot = customSlot;
+            Cosmetics.SetMine(slot, style);
             if (stage != null && customEffects) stage.Demo(slot);   // show the effect in its new style
             if (stage != null && customTab == CustomTab.Track)
             {
-                // the gallery shows what you just changed: the obstacles, your box, or the countdown
                 var kind = slot == CosmeticSlot.Boxes ? CustomizeStage.GalleryKind.Box
                          : (slot == CosmeticSlot.Go ? CustomizeStage.GalleryKind.Go : CustomizeStage.GalleryKind.Obstacles);
                 if (kind != stage.Gallery) stage.Gallery = kind;
@@ -217,42 +421,26 @@ namespace MJArena.UI
                 ShowGalleryUi();
             }
             if (slot == CosmeticSlot.Go) goPreviewStart = Time.unscaledTime;
+            RefreshCustomizeAll();
         }
 
-        void TryBuyRow(int row)
+        void BuySelected()
         {
-            var slots = CustomSlots;
-            if (row >= slots.Length) return;
-            var slot = slots[row];
+            var slot = customSlot;
             int style = Cosmetics.Mine[slot];
-            if (Economy.Owns(slot, style)) return;
             int price = Economy.Price(slot, style);
-            if (price <= 0) return;
+            if (Economy.Owns(slot, style) || price <= 0) return;
             if (Economy.Mine.coins < price)
             {
                 ShowPopup("NOT ENOUGH COINS\n" + Cosmetics.StyleName(slot, style) + " costs " + price + ", you have " + Economy.Mine.coins + ".\nRace for coins or try a CHEST in the SHOP.");
                 return;
             }
-            if (buyArmedRow != row || Time.unscaledTime > buyArmedUntil)
-            {
-                buyArmedRow = row;            // first tap: ask
-                buyArmedUntil = Time.unscaledTime + 3f;
-                RefreshCustomRow(row);
-                return;
-            }
-            buyArmedRow = -1;
             if (Economy.TryBuy(slot, style))
             {
                 AudioManager.Play(Sfx.Winner);
-                lookOnEnter[(int)slot] = style;
+                if (lookOnEnter != null) lookOnEnter[(int)slot] = style;
             }
-            RefreshCustomRow(row);
-            RefreshCustomCoins();
-        }
-
-        void RefreshCustomCoins()
-        {
-            if (customCoins != null) NeonUI.SetText(customCoins, Economy.Mine.coins + " COINS   ·   tap a locked style to buy it");
+            RefreshCustomizeAll();
         }
 
         void ShowGalleryUi()
@@ -267,24 +455,15 @@ namespace MJArena.UI
             if (!go && goShield != null) NeonUI.SetShown(goShield, false);
         }
 
-        /// <summary>OBSTACLES tab: the countdown 3, 2, 1, GO! over and over in your GO style.</summary>
+        /// <summary>Every frame on the screen: the UNIQUE colours, the READY preview, the gallery title and the GO countdown.</summary>
         void UpdateCustomize()
         {
-            // UNIQUE styles (DARK MAGE, SPARTAN) glow through their colours
-            var shownSlots = CustomSlots;
-            if (buyArmedRow >= 0 && Time.unscaledTime > buyArmedUntil)
+            if (selRarity == Rarity.Unique && selName != null)
             {
-                int r = buyArmedRow;
-                buyArmedRow = -1;
-                if (r < shownSlots.Length) RefreshCustomRow(r);
+                var c = Rarities.ColorOf(Rarity.Unique, Time.unscaledTime);
+                selName.color = c;
+                selTier.color = NeonUI.Alpha(c, 0.8f);
             }
-            for (int i = 0; i < CustomRows && i < shownSlots.Length; i++)
-                if (customRarity[i] == Rarity.Unique && customValues[i] != null)
-                {
-                    var c = Rarities.ColorOf(Rarity.Unique, Time.unscaledTime);
-                    customValues[i].color = c;
-                    customTiers[i].color = NeonUI.Alpha(c, 0.8f);
-                }
             if (readyPreview != null && readyPreview.isActiveAndEnabled) readyPreview.Set(NeonUI.Cyan, Cosmetics.Mine);
             if (stage != null && galleryTitle != null && galleryTitle.isActiveAndEnabled) NeonUI.SetText(galleryTitle, stage.GalleryTitle);
             if (stage == null || stage.Gallery != CustomizeStage.GalleryKind.Go) return;
@@ -296,7 +475,7 @@ namespace MJArena.UI
             if (sparta) goPreview.text = n >= 3 ? "THIS" : (n > 0 ? "IS" : "SPARTA!");   // THIS - IS - SPARTA! instead of 3-2-1-GO
             else goPreview.text = n > 0 ? n.ToString() : (style == 8 ? "BOOM!" : (style == 3 ? "GO! GO!" : "GO!"));
             float age = n > 0 ? t - (3 - n) : t - 3f;
-            StyleCountText(goPreview, style, n, age, new Vector2(270, -150));
+            StyleCountText(goPreview, style, n, age, new Vector2(240, -150));
             PlaceGoShield(goPreview, age, n > 0 && sparta);
             if (sparta)
             {

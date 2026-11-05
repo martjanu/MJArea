@@ -18,7 +18,7 @@ namespace MJArena.UI
     {
         public MultiplayerGame game;
 
-        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup, PracticeSetup, Customize, Stats, Account, Leaderboard, Shop }
+        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup, PracticeSetup, Customize, Stats, Account, Leaderboard, Shop, Friends }
 
         ScreenId current = ScreenId.Main;
         readonly Dictionary<ScreenId, RectTransform> screens = new Dictionary<ScreenId, RectTransform>();
@@ -59,6 +59,7 @@ namespace MJArena.UI
             BuildAccount();
             BuildLeaderboard();
             BuildShop();
+            BuildFriends();
             BuildOverlays();
 
             game.Notice += ShowPopup;
@@ -163,8 +164,15 @@ namespace MJArena.UI
                 case ScreenId.Leaderboard:
                     RefreshLeaderboard();
                     break;
+                case ScreenId.Online:
+                    NeonUI.SetText(onlineRankLine, CloudSync.LoggedIn ? Ranked.TierText + "   ·   RATING " + Ranked.Rating : "LOG IN TO PLAY RANKED");
+                    NeonUI.SetColor(onlineRankLine, CloudSync.LoggedIn ? Ranked.TierColor : NeonUI.Muted);
+                    break;
                 case ScreenId.Shop:
                     RefreshShop();
+                    break;
+                case ScreenId.Friends:
+                    RefreshFriends();
                     break;
                 case ScreenId.Join:
                     codeInput.text = "";
@@ -185,8 +193,12 @@ namespace MJArena.UI
             NeonUI.FullScreen(dim.rectTransform);
             dim.raycastTarget = true;
             var t = NeonUI.Label(connectingOverlay, "CONNECTING...", NeonUI.Display, 24, NeonUI.Cyan, TextAnchor.MiddleCenter,
-                NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(400, 40));
+                NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(600, 40));
             NeonUI.GlowText(t, NeonUI.Cyan);
+            connectingText = t;
+            connectingCancel = NeonUI.Button(connectingOverlay, "CANCEL", ButtonStyle.Secondary, 16,
+                NeonUI.Center, NeonUI.Center, new Vector2(0, -64), new Vector2(160, 44), Sfx.Back);
+            connectingCancel.onClick.AddListener(() => game.CancelRanked());
             connectingOverlay.gameObject.SetActive(false);
 
             popup = NeonUI.Node("Popup", root);
@@ -198,17 +210,51 @@ namespace MJArena.UI
             NeonUI.Place(card, NeonUI.Center, NeonUI.Center, Vector2.zero, new Vector2(420, 180));
             popupText = NeonUI.Label(card, "", NeonUI.Body, 17, NeonUI.TextColor, TextAnchor.MiddleCenter,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -20), new Vector2(372, 90));
-            var ok = NeonUI.Button(card, "OK", ButtonStyle.Primary, 18,
+            popupOk = NeonUI.Button(card, "OK", ButtonStyle.Primary, 18,
                 NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 20), new Vector2(160, 48));
-            ok.onClick.AddListener(() => popup.gameObject.SetActive(false));
+            popupOk.onClick.AddListener(() =>
+            {
+                popup.gameObject.SetActive(false);
+                var yes = popupYes;
+                popupYes = null;
+                if (yes != null) yes();
+            });
+            // a second button for questions (ShowChoice): the answer that does nothing
+            popupNo = NeonUI.Button(card, "NO", ButtonStyle.Ghost, 18,
+                NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(90, 20), new Vector2(160, 48), Sfx.Back);
+            popupNo.onClick.AddListener(() => { popupYes = null; popup.gameObject.SetActive(false); });
+            popupNo.gameObject.SetActive(false);
             popup.gameObject.SetActive(false);
             BuildGameMenu();
             BuildGoFlash();
             BuildMapPicker();
         }
 
+        Button popupOk, popupNo;
+        Text connectingText;
+        Button connectingCancel;
+        System.Action popupYes;
+
+        /// <summary>A question with two answers: `yes` runs only on the first button.</summary>
+        void ShowChoice(string message, string yesText, string noText, System.Action yes)
+        {
+            ShowPopup(message);
+            popupYes = yes;
+            NeonUI.SetText(popupOk, yesText);
+            NeonUI.SetText(popupNo, noText);
+            popupNo.gameObject.SetActive(true);
+            ((RectTransform)popupOk.transform).anchoredPosition = new Vector2(-90, 20);
+        }
+
         void ShowPopup(string message)
         {
+            popupYes = null;
+            if (popupNo != null)
+            {
+                popupNo.gameObject.SetActive(false);
+                NeonUI.SetText(popupOk, "OK");
+                ((RectTransform)popupOk.transform).anchoredPosition = new Vector2(0, 20);
+            }
             popupText.supportRichText = true;
             popupText.text = message;
             popup.gameObject.SetActive(true);
@@ -225,7 +271,11 @@ namespace MJArena.UI
             if (game == null) return;
             UpdateBoxHud();
 
-            NeonUI.SetShown(connectingOverlay, game.Status == MultiplayerGame.State.Connecting);
+            // connecting, or between the tries of a ranked search
+            bool searching = game.RankedSearching && game.Status != MultiplayerGame.State.InRoom;
+            NeonUI.SetShown(connectingOverlay, game.Status == MultiplayerGame.State.Connecting || searching);
+            NeonUI.SetText(connectingText, game.RankedSearching ? "FINDING A RANKED MATCH..." : "CONNECTING...");
+            NeonUI.SetShown(connectingCancel, game.RankedSearching);
 
             if (game.Status == MultiplayerGame.State.InRoom)
             {
@@ -241,7 +291,7 @@ namespace MJArena.UI
             {
                 if (current != ScreenId.Match) Show(ScreenId.Match);
             }
-            else if (current == ScreenId.Room || current == ScreenId.Match || current == ScreenId.Practice)
+            else if ((current == ScreenId.Room || current == ScreenId.Match || current == ScreenId.Practice) && !searching)
             {
                 Show(game.ReturnToBotSetup ? ScreenId.BotSetup : ScreenId.Main);
                 game.ReturnToBotSetup = false;
@@ -284,6 +334,8 @@ namespace MJArena.UI
                     break;
             }
 
+            UpdateFriends();
+            UpdateRankedNotes();
             UpdateTrackBar();
             UpdateGameMenu();
             UpdateGoStyle();
@@ -317,6 +369,7 @@ namespace MJArena.UI
                 case ScreenId.Stats:
                 case ScreenId.Leaderboard:
                 case ScreenId.Shop:
+                case ScreenId.Friends:
                     Show(ScreenId.Main);
                     break;
                 case ScreenId.Create:

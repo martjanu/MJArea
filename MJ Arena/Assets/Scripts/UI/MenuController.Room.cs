@@ -187,6 +187,16 @@ namespace MJArena.UI
 
             // QUICK PLAY runs itself: no READY / PLAY, just how long until it starts
             NeonUI.SetShown(roomMainBtn, !game.RoomQuickPlay);
+            if (game.RoomRanked)
+            {
+                int people = game.HumansInRoom();
+                float wait = game.RankedStartsIn;
+                string range = game.RankedRange > 0 ? "  (range +-" + (game.RankedRange * Ranked.BucketSize) + ")" : "";
+                if (people < MultiplayerGame.RankedMinHumans) roomStatus.text = "RANKED  ·  looking for players near your rating" + range + "...";
+                else if (iAmHost && wait >= 0f) roomStatus.text = "RANKED  ·  starting in " + Mathf.CeilToInt(wait) + " s  (up to 8 players, no bots)";
+                else roomStatus.text = "RANKED  ·  starting soon...";
+                return;
+            }
             if (game.RoomQuickPlay)
             {
                 int humans = game.HumansInRoom();

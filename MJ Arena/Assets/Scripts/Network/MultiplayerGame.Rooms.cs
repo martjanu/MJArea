@@ -93,7 +93,8 @@ namespace MJArena.Net
         }
 
         /// <param name="quick">A QUICK PLAY room: with no code, join a random open one (none: CreateQuickPlayRoom).</param>
-        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint, int map, bool quick = false)
+        /// <param name="rankedBucket">A RANKED room (BACKLOG 15): join one in this rating bucket, or make one carrying it (-1 = not ranked).</param>
+        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint, int map, bool quick = false, int rankedBucket = -1)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
@@ -118,6 +119,7 @@ namespace MJArena.Net
             };
             // QUICK PLAY: no code = any open room marked "qp" (the marker is the matchmaking filter)
             if (quick && !create) args.SessionProperties = new Dictionary<string, SessionProperty> { { "qp", 1 }, { "ver", NetVersion } };
+            if (rankedBucket >= 0 && !create) args.SessionProperties = RankedFilter(rankedBucket);
             if (create)
             {
                 args.IsVisible = isPublic;
@@ -130,6 +132,8 @@ namespace MJArena.Net
                     { "map", map },
                     { "qp", quick ? 1 : 0 },
                     { "ver", NetVersion },
+                    { "rk", rankedBucket >= 0 ? 1 : 0 },
+                    { "rb", rankedBucket },
                 };
             }
 
@@ -159,7 +163,14 @@ namespace MJArena.Net
                 RoomRuns = Mathf.Clamp(ReadIntProperty(r.SessionInfo.Properties, "runs", create ? runs : 3), 1, MatchState.MaxRuns);
                 RoomSprint = ReadIntProperty(r.SessionInfo.Properties, "mode", create && sprint ? 1 : 0) == 1;
                 RoomMap = ReadIntProperty(r.SessionInfo.Properties, "map", create ? map : 0);
-                RoomQuickPlay = ReadIntProperty(r.SessionInfo.Properties, "qp", quick ? 1 : 0) == 1;
+                RoomRanked = ReadIntProperty(r.SessionInfo.Properties, "rk", rankedBucket >= 0 ? 1 : 0) == 1;
+                RoomBucket = ReadIntProperty(r.SessionInfo.Properties, "rb", rankedBucket);
+                // a ranked room runs itself like QUICK PLAY (no READY / host buttons), but never with bots
+                RoomQuickPlay = RoomRanked || ReadIntProperty(r.SessionInfo.Properties, "qp", quick ? 1 : 0) == 1;
+                rankedAloneSince = -1f;
+                rankedStartAt = -1f;
+                rankedRatings.Clear();
+                rankedCounted = false;
                 RoomCode = r.SessionInfo.Name;   // (a quick-play join had no code of its own)
                 quickPlayAt = -1f;
                 connectedTime = Time.time;
@@ -168,6 +179,14 @@ namespace MJArena.Net
                 startedRunId = -1;
                 lastPhase = MatchPhase.Waiting;
                 r.Spawn(playerPrefab, SpawnPoint, Quaternion.identity, r.LocalPlayer);
+            }
+            else if (rankedBucket >= 0 && !create && RankedSearching)
+            {
+                // no ranked room in that bucket: the next one, or make our own
+                net = null;
+                Status = State.Offline;
+                if (go != null) Destroy(go);
+                TryNextRanked();
             }
             else if (quick && !create)
             {
@@ -203,6 +222,9 @@ namespace MJArena.Net
 
         public void Leave()
         {
+            RankedForfeit();          // leaving a ranked match early = last place
+            RankedSearching = false;
+            RoomRanked = false;
             ChaseTarget = -1f;
             BotFastForward = false;
             if (Status == State.InRoom && !Mathf.Approximately(Time.timeScale, 1f)) Time.timeScale = 1f;   // bots-only fast-forward
@@ -270,6 +292,7 @@ namespace MJArena.Net
             {
                 if (s == null || !s.IsValid || !s.IsVisible) continue;
                 if (ReadIntProperty(s.Properties, "qp", 0) == 1) continue;   // quick-play rooms are found by QUICK PLAY, not listed
+                if (ReadIntProperty(s.Properties, "rk", 0) == 1) continue;   // ranked rooms: only by RANKED matchmaking
                 if (ReadIntProperty(s.Properties, "ver", 0) != NetVersion) continue;   // another game version: can't play together
                 PublicRooms.Add(new RoomListing
                 {

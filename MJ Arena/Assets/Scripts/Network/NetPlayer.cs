@@ -65,6 +65,10 @@ namespace MJArena.Net
         [Networked] public Vector3 PursuerPos { get; set; }
         /// <summary>The player's level (XP_PLAN.md) for room cards and name tags; 0 for bots (they show none).</summary>
         [Networked] public int Level { get; set; }
+        /// <summary>The player's UGS id (logged-in players; empty for guests and bots): friend requests from the results table.</summary>
+        [Networked] public NetworkString<_32> UgsId { get; set; }
+        /// <summary>The player's ranked rating (for everyone's rating maths in a ranked match).</summary>
+        [Networked] public int Rating { get; set; }
         byte seenAirJump, seenRevive, seenCatch;
         bool seenInit;
         public Look Look { get { return new Look(LookCode, LookCode2); } }
@@ -204,6 +208,8 @@ namespace MJArena.Net
                 LookCode = Cosmetics.Mine.code;
                 LookCode2 = Cosmetics.Mine.code2;
                 Level = PlayerLevel.Mine;
+                UgsId = Friends.MyId;
+                Rating = Ranked.Rating;
                 // your own runner (FindFirstObjectByType could return a bot's clone of it)
                 localRunner = MultiplayerGame.Instance != null ? MultiplayerGame.Instance.runner : FindFirstObjectByType<RunnerController>();
                 if (ghost != null) ghost.gameObject.SetActive(false);
@@ -325,6 +331,8 @@ namespace MJArena.Net
             if (!IsBot && LookCode != Cosmetics.Mine.code) LookCode = Cosmetics.Mine.code;
             if (!IsBot && LookCode2 != Cosmetics.Mine.code2) LookCode2 = Cosmetics.Mine.code2;
             if (!IsBot && Level != PlayerLevel.Mine) Level = PlayerLevel.Mine;   // levels up mid-match
+            if (!IsBot && UgsId.ToString() != Friends.MyId) UgsId = Friends.MyId;   // logged in while in the room
+            if (!IsBot && Rating != Ranked.Rating && (MatchState.Instance == null || MatchState.Instance.Phase == MatchPhase.Waiting)) Rating = Ranked.Rating;
             if (IsBot && localRunner == null) MakeBotRunner();   // host changed: the new host takes the bot over
             if (localRunner == null) return;
             if (IsBot)

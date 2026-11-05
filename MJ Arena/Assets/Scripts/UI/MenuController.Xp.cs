@@ -87,7 +87,7 @@ namespace MJArena.UI
             RectTransform track;
             menuXpFill = XpBar(node, NeonUI.TopLeft, new Vector2(0, -26), MenuBarW, out track);
             menuCoins = NeonUI.Label(s, "", NeonUI.Display, 14, NeonUI.Yellow, TextAnchor.MiddleLeft,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(186, -64), new Vector2(360, 18));
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(186, -64), new Vector2(220, 18));
         }
 
         void RefreshMenuLevel()

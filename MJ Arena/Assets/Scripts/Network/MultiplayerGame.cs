@@ -63,6 +63,7 @@ namespace MJArena.Net
         public int RoomMap { get; private set; }
         /// <summary>The current room is a QUICK PLAY room (starts and fills itself, BACKLOG 6).</summary>
         public bool RoomQuickPlay { get; private set; }
+        public int RoomBucket { get; private set; }
 
         const string MaxPlayersKey = "MJArena.CreateMaxPlayers";
         const string RunsKey = "MJArena.CreateRuns", SprintKey = "MJArena.CreateSprint";
@@ -237,7 +238,8 @@ namespace MJArena.Net
             }
             ShowChaseLine(ChaseTarget);
             if (ms.HasStateAuthority) UpdateBotFastForward(ms, phase);
-            if (ms.HasStateAuthority && RoomQuickPlay) UpdateQuickPlay(ms);
+            if (RoomRanked && UpdateRanked(ms)) return;   // left the empty room to look around: the room is gone
+            else if (ms.HasStateAuthority && RoomQuickPlay) UpdateQuickPlay(ms);
 
             if (phase == MatchPhase.Waiting && lastPhase != MatchPhase.Waiting)
             {

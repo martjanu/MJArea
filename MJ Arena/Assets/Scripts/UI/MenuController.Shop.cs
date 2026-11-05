@@ -17,14 +17,17 @@ namespace MJArena.UI
             var s = NewScreen(ScreenId.Shop);
             NeonUI.BackHeader(s, "SHOP", () => Show(ScreenId.Main));
             shopCoins = NeonUI.Label(s, "", NeonUI.Display, 18, NeonUI.Yellow, TextAnchor.MiddleRight,
-                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -22), new Vector2(300, 26));
+                NeonUI.TopRight, NeonUI.TopRight, new Vector2(-24, -22), new Vector2(180, 26));
+            // every style, as icons, with the locked ones first: buying happens there
+            var browse = NeonUI.Button(s, "BROWSE STYLES", ButtonStyle.Primary, 14, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-214, -16), new Vector2(170, 38));
+            browse.onClick.AddListener(OpenCustomizeLocked);
             NeonUI.GlowText(shopCoins, NeonUI.Yellow);
 
             // CHEST
             var chest = StatCard(s, "CHEST", NeonUI.Magenta, -(ShopCardW + 10f));
             string odds = "";
             for (int i = 0; i < Economy.ChestOdds.Length; i++)
-                odds += Rarities.Name((Rarity)i) + "  " + Economy.ChestOdds[i] + " %\n";
+                odds += Rarities.Name((Rarity)i) + "  " + (Economy.ChestOdds[i] / 10f).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " %\n";
             NeonUI.Label(chest, "A random style:\n" + odds + "Duplicate = half its price back", NeonUI.Body, 12, NeonUI.Muted, TextAnchor.UpperLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(20, -48), new Vector2(ShopCardW - 40, 120));
             shopChestInfo = NeonUI.Label(chest, "", NeonUI.BodyBold, 14, NeonUI.TextColor, TextAnchor.MiddleLeft,
