@@ -458,7 +458,9 @@ namespace MJArena
         public float maxSeconds = MaxSeconds;
         /// <summary>FloorChase: the one runner this chase is after (null = whoever passes triggerX).</summary>
         public RunnerController only;
-        public const float StartGap = 20f, Faster = 2f, MaxSeconds = 13f, BoulderR = 1.4f;   // catches you after ~10 s on its floor
+        // StartGap: it appears right at the left edge of the screen (about 7.5 m behind you) - at 20 m it stayed off screen
+        // until the last ~2 s, so a chase you escaped from was never seen at all (developer: "nothing changed")
+        public const float StartGap = 8f, Faster = 2f, MaxSeconds = 13f, BoulderR = 1.4f;
 
         static readonly List<CastleChase> all = new List<CastleChase>();
         public static List<CastleChase> All { get { return all; } }
@@ -509,15 +511,19 @@ namespace MJArena
             if (level == null) level = r.level;
             if (endOnLeave)
             {
-                // off its floor for a moment (not just a jump): got away
-                if (OnFloor(p.y)) pu.offSince = -1f;
+                // got away only once you stand on another floor (developer): a jump, a jump pad or a swing in the air
+                // doesn't count - before, 0.4 s higher than 3.6 m (a high jump) already "escaped" it
+                bool otherFloor = r.IsGrounded && Mathf.Abs(p.y - (floorTop + 0.92f)) > 2f;
+                if (!otherFloor) pu.offSince = -1f;
                 else if (pu.offSince < 0f) pu.offSince = Time.time;
-                else if (Time.time - pu.offSince > 0.4f) { if (endOnLeave) { if (FloorEnded(r)) EndedByFloorEnd++; else Escaped++; } End(pu); return; }
+                else if (Time.time - pu.offSince > 0.1f) { if (FloorEnded(r)) EndedByFloorEnd++; else Escaped++; End(pu); return; }
             }
             // sent back by a red mirror: the pursuer drops back as far (being thrown into its arms isn't a chase)
             if (p.x < pu.lastX - 2f) pu.px -= pu.lastX - p.x;
             pu.lastX = p.x;
-            float v = (level != null ? level.SpeedAt(level.DistanceOf(pu.px)) : r.CurrentSpeed) + faster;
+            // always faster than the runner's normal speed where the RUNNER is (developer): only a SPEED / LOSER BOOST
+            // outruns it (track speed where the pursuer is - a little behind - was a touch slower)
+            float v = (level != null ? level.SpeedAt(level.DistanceOf(p.x)) : r.CurrentSpeed) + Mathf.Max(faster, 0.6f);
             pu.px += v * Time.deltaTime;
             Place(pu);
             float reach = kind == Kind.Boulder ? BoulderR : 1.2f;

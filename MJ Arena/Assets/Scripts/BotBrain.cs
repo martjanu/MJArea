@@ -24,7 +24,7 @@ namespace MJArena
         /// deaths even a perfect bot can't avoid set the limit); Easy run winners 3.5 -> 729 m, 5 -> 568 m. 2026-11-05 (left
         /// swings capped at 30 deg, faster floor chases, one fireball): Normal 3.0 -> 750 m; Easy 3.8 -> 700 m, 4.3 -> 555 m.
         /// Then floor chases after 10 s on any floor, whatever is ahead: Normal 3.0 -> 854 m, 3.6 -> 774 m; Easy 4.6 -> 632 m.</summary>
-        public static float CastleFactor = 3.6f, CastleEasyFactor = 4.6f;
+        public static float CastleFactor = 2.5f, CastleEasyFactor = 4.6f;
 
         public RunnerController runner;
         Rigidbody2D runnerBody;

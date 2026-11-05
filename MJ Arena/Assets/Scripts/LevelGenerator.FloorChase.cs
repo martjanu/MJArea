@@ -93,9 +93,13 @@ namespace MJArena
         public LevelGenerator level;
         /// <summary>It catches you a little after the next way out you could have taken: never before you had a chance
         /// to get off the floor, never so late that just dodging the obstacles is enough.</summary>
-        public const float CatchMin = 5f, AfterExit = 1.5f;
+        // AfterExit 3 s: taking the way off takes time (a cube climb, a swing) - at 1.5 s the boulder crushed runners
+        // still on the first cubes, now that a high jump no longer counts as getting away
+        public const float CatchMin = 5f, AfterExit = 3f;
         /// <summary>Tests: floor chases started.</summary>
         public static int Started;
+        /// <summary>Tests: floor changes counted (a new floor = the 10 s start again).</summary>
+        public static int FloorChanges;
         class Count { public int floor = -1; public float since; public CastleChase active; }
         readonly Dictionary<RunnerController, Count> counts = new Dictionary<RunnerController, Count>();
         RunnerController[] runners = new RunnerController[0];
@@ -119,9 +123,14 @@ namespace MJArena
                 // only while running in the castle part (not the finish straight)
                 if (!r.IsRunning || r.IsDead || r.IsHidden || d >= level.FlatFromDistance - 5f) { c.floor = -1; continue; }
 
+                // the floor changes only when you stand on another one: a high jump, a jump pad or a swing in the air
+                // is still the floor you took off from (before, a jump over 3.5 m restarted the 10 s)
                 int f = level.CastleFloorAt(p.y);
-                if (f != c.floor) { c.floor = f; c.since = Time.time; continue; }
+                if (c.floor < 0) { c.floor = f; c.since = Time.time; continue; }
+                if (f != c.floor && r.IsGrounded) { c.floor = f; c.since = Time.time; FloorChanges++; continue; }
+                f = c.floor;
                 if (c.active != null || Time.time - c.since < Limit) continue;
+                if (!r.IsGrounded) continue;   // it sets off once you are back on this floor
                 // 10 s on one floor: it comes, whatever is ahead - get off the floor (a mirror, a chandelier, a climb,
                 // a hole) to survive. It reaches you a moment after the next way off.
                 float v = level.SpeedAt(d);

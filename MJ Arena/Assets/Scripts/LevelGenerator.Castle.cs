@@ -75,6 +75,8 @@ namespace MJArena
             /// <summary>Holes you can drop through to the floor below (a spirit chase ends at one).</summary>
             public readonly List<Vector2> holes = new List<Vector2>();
             public readonly List<float> mirrors = new List<float>();
+            /// <summary>Where an obstacle really stands (its own extent, no run-up): the density pass fills between them.</summary>
+            public readonly List<Vector2> solid = new List<Vector2>();
             /// <summary>A hole planned here (the spirit chase's escape; 0 = none).</summary>
             public float forcedHole;
             /// <summary>A blue mirror planned here (a chase's escape; 0 = none), to that floor.</summary>
@@ -99,7 +101,8 @@ namespace MJArena
 
         /// <summary>A stretch kept clear for whoever arrives there (a landing, a drop, a mirror's way out). Practice: the
         /// first 60 % of it is enough - the whole of it left a floor with hardly an obstacle.</summary>
-        Vector2 Land(float a, float b) { return new Vector2(a, castleNew ? a + (b - a) * 0.6f : b); }
+        /// Now also at most 14 m (~1.5 s of running after a landing): long landing spans left whole floors nearly empty.
+        Vector2 Land(float a, float b) { return new Vector2(a, castleNew ? a + Mathf.Min((b - a) * 0.6f, 14f) : b); }
 
         /// <summary>The floor under a hole at x0..x1 is clear for whoever drops through it.</summary>
         bool LowerFree(Lane below, float x0, float x1, float v)
@@ -113,6 +116,7 @@ namespace MJArena
         /// <summary>An obstacle on the ground floor: second life comes back to before it.</summary>
         void CastleSection(Lane L, float a, float b)
         {
+            L.solid.Add(new Vector2(a, b));
             if (L.ln == 0) sections.Add(new Section { start = a, end = b, speed = SpeedAt(Dist(a)) });
         }
 
@@ -190,7 +194,9 @@ namespace MJArena
 
             // the chandelier and its throw (practice: just the run-up, the jump into it and its whole swing - under the
             // throw the floor goes on with obstacles for whoever stays down)
-            L0.reserved.Add(castleNew && cubes1 == null ? new Vector2(px - v * 0.6f - 2f, px + 6f) : new Vector2(xs, Mathf.Max(S1, px + 4f) + v * 0.9f + 3f));
+            // (a cube climb: from its run-up on, not from the stretch's start - that kept the whole ground floor before it empty)
+            L0.reserved.Add(castleNew && cubes1 == null ? new Vector2(px - v * 0.6f - 2f, px + 6f)
+                : new Vector2(castleNew ? Mathf.Max(xs, px - v * 1.2f - 3f) : xs, Mathf.Max(S1, px + 4f) + v * 0.9f + 3f));
             L0.reserved.Add(Land(E1 - 2f, endX));                                  // landing from the upper path
             L1.reserved.Add(Land(S1, S1 + v1 * 0.9f + 4f));                        // landing from the throw
             if (L2 != null)
@@ -262,6 +268,16 @@ namespace MJArena
             TagOption(0, 0);
             float x = a;
             int guard = 0;
+            // 1-2 MYSTERY mirrors on every floor stretch (developer): spread over it, built when the filling gets there
+            var mystery = new List<float>();
+            int mysteryBuilt = 0;
+            if (castleAction && b - a > 40f)
+            {
+                int n = b - a > 120f && Chance(0.5f) ? 2 : 1;
+                // (the first one early enough that a miss still leaves room to try again further on)
+                for (int i = 0; i < n; i++) mystery.Add(a + (b - a) * (i + 1f) / (n + 2f) + R(-5f, 5f));
+                MysteryStretches++;
+            }
             while (x < b - 0.5f && guard++ < 80)
             {
                 float d = DifficultyAt(Dist(x)), reach = Reach(x, 0f);
@@ -279,6 +295,21 @@ namespace MJArena
                     L.forcedHole = 0f;
                     continue;
                 }
+                if (mystery.Count > 0 && runEnd > mystery[0] - 3f)
+                {
+                    // the planned mystery mirror comes first; no room right there: a little further on
+                    float mpos = Mathf.Max(x, mystery[0] - 3f);
+                    if (mpos > x) RunLane(L, x, mpos, false);
+                    float nx = MysteryMirror(L, mpos, b);
+                    if (nx > mpos) { mystery.RemoveAt(0); x = nx; mysteryBuilt++; continue; }
+                    x = mpos;
+                    mystery[0] = mpos + 13f;
+                    if (mystery[0] > b - 15f) mystery.RemoveAt(0);   // (out of room on this stretch)
+                    float step = Mathf.Min(b, x + 10f);
+                    RunLane(L, x, step, false);
+                    x = step;
+                    continue;
+                }
                 if (L.forcedMirror > 0f && runEnd > L.forcedMirror - 3f)
                 {
                     // the planned mirror comes first
@@ -293,9 +324,107 @@ namespace MJArena
                 // now and then a castle gadget (another kind if the first doesn't fit here)
                 if (Chance(castleAction ? 0.9f : 0.5f)) for (int tries = 0; tries < (castleAction ? 5 : 3); tries++) { float nx = CastleFeature(L, x, b); if (nx > x) { x = nx; break; } }
             }
+            // none fitted where planned: any free spot on this floor stretch will do (before the gaps get small obstacles)
+            if (castleAction && b - a > 40f && mysteryBuilt == 0)
+                for (float sx = a + 4f; sx < b - 12f && mysteryBuilt == 0; sx += 1.5f)
+                    if (MysteryMirror(L, sx, b) > sx) mysteryBuilt++;
+            if (castleAction && b - a > 40f && mysteryBuilt == 0)   // a short, crowded stretch: one way will do
+                for (float sx = a + 4f; sx < b - 8f && mysteryBuilt == 0; sx += 1.5f)
+                    if (MysteryMirror(L, sx, b, 1) > sx) mysteryBuilt++;
+            if (castleAction && b - a > 40f && mysteryBuilt == 0) MysteryMissed++;
+            if (L.ln >= 0 && L.ln < 3)
+            {
+                // (tests: how much of each floor is kept clear / busy)
+                LaneLen[L.ln] += b - a;
+                LaneReserved[L.ln] += Covered(L.reserved, a, b);
+                LaneBusy[L.ln] += Covered(L.busy, a, b);
+            }
             if (castleNew) FillGaps(L, a, b);
+            if (castleNew) EnsureDensity(L, a, b);
             TagOption(0, 0);
             FlushFloor();
+        }
+
+        /// <summary>
+        /// No long empty floor (developer: "often a whole floor has hardly any obstacles - boring"): wherever more than
+        /// ~1.1 s of running passes between two obstacles (with their run-ups and landings), a small one (a book or a low block) goes
+        /// in the middle - again until no such stretch is left. Never into a gadget's zone, a hole, a box's hop or the
+        /// first metres after a landing.
+        /// </summary>
+        void EnsureDensity(Lane L, float a, float b)
+        {
+            for (int pass = 0; pass < 4; pass++)
+            {
+                // every obstacle's real extent with its run-up before and its landing after (a gadget's whole zone
+                // was far wider than that: whole floors stayed bare between them)
+                var taken = new List<Vector2>();
+                foreach (var o in L.solid) { float vo = SpeedAt(Dist(o.x)); taken.Add(new Vector2(o.x - vo * 0.8f - 1f, o.y + Reach(o.y, 0f) * 0.8f + 1f)); }
+                taken.AddRange(L.holes);   // (box hops don't split a stretch: nothing just goes into them)
+                taken.Add(new Vector2(a - 1f, a + 6f));
+                taken.Add(new Vector2(b - 6f, b + 1f));
+                taken.Sort((p, q) => p.x.CompareTo(q.x));
+                int added = 0;
+                float from = a;
+                for (int i = 0; i <= taken.Count; i++)
+                {
+                    float to = i < taken.Count ? taken[i].x : b;
+                    float v = SpeedAt(Dist(from));
+                    if (to - from > v * 1.1f + 4f)
+                    {
+                        // the middle, or the nearest spot to it that is clear (a landing, a box's hop)
+                        float mid = (from + to) * 0.5f, half = (to - from) * 0.5f - v * 0.6f - 2f;
+                        for (float off = 0f; off <= half; off += 1.5f)
+                        {
+                            if (DensityBlock(L, mid + off, v) || (off > 0f && DensityBlock(L, mid - off, v))) { added++; break; }
+                        }
+                    }
+                    if (i < taken.Count) from = Mathf.Max(from, taken[i].y);
+                }
+                DensityAdded += added;
+                if (added == 0) break;
+            }
+        }
+
+        /// <summary>A book or a low block at c (always one jump); false where a landing needs the floor clear.</summary>
+        bool DensityBlock(Lane L, float c, float v)
+        {
+            DensityGaps++;
+            // a kept-clear stretch (a landing, a mirror's way out) only needs its first ~0.8 s clear: whoever arrives
+            // there has time to jump after that
+            foreach (var r in L.reserved)
+                if (c + 1.5f > r.x - 2f && c - 1.5f < r.y && c - r.x < v * 0.8f + 3f) { DensityNoReserved++; return false; }
+            if (Lane.Hits(L.boxZones, c - 3f, c + 3f)) return false;    // not into a box's hop
+            bool floor = false;                                          // and only on the floor (not over a pit)
+            foreach (var f in pendingFloor) if (f.x <= c - 2f && f.y >= c + 2f) { floor = true; break; }
+            if (!floor) { DensityNoFloor++; return false; }
+            bool book = Chance(0.5f);
+            float w = book ? 0.8f * S : R(0.9f, 1.3f) * S, h = book ? 0.35f * S : 1f * S;
+            float x = c - w * 0.5f;
+            if (book) MakeBook(x, L.top);
+            else MakeStone("CastleWall", x, x + w, L.top + h, L.top, Mathf.RoundToInt(h / 0.4f), CastleLook.Edge);
+            HintJumpOver(x, x + w, h);
+            L.busy.Add(new Vector2(x - v * 0.5f, x + w + Reach(x, 0f) * 0.8f));
+            CastleSection(L, x, x + w);
+            return true;
+        }
+
+        /// <summary>Tests: small obstacles the density pass added.</summary>
+        public static int DensityAdded, DensityGaps, DensityNoReserved, DensityNoFloor;
+
+        /// <summary>Tests: floor stretches that should get a mystery mirror, and those that got none.</summary>
+        public static int MysteryStretches, MysteryMissed;
+        public static readonly float[] LaneLen = new float[3], LaneReserved = new float[3], LaneBusy = new float[3];
+        public static readonly int[] SmallPlaced = new int[3], SmallClear = new int[3], SmallNoRoom = new int[3], SmallCalls = new int[3];
+        public static readonly float[] SmallSpan = new float[3];
+
+        static float Covered(List<Vector2> spans, float a, float b)
+        {
+            var l = new List<Vector2>();
+            foreach (var r in spans) { float x0 = Mathf.Max(a, r.x), x1 = Mathf.Min(b, r.y); if (x1 > x0) l.Add(new Vector2(x0, x1)); }
+            l.Sort((p, q) => p.x.CompareTo(q.x));
+            float sum = 0f, end = float.MinValue;
+            foreach (var r in l) { float s0 = Mathf.Max(r.x, end); if (r.y > s0) sum += r.y - s0; end = Mathf.Max(end, r.y); }
+            return sum;
         }
 
         /// <summary>
@@ -340,6 +469,7 @@ namespace MJArena
         /// `left`, so room to take off again before the first one).</summary>
         void PlaceSmalls(Lane L, float left, float right, float d, bool afterGadget)
         {
+            if (L.ln >= 0 && L.ln < 3) { SmallCalls[L.ln]++; SmallSpan[L.ln] += right - left; }
             float reach = Reach(left, 0f);
             float x = left + (castleAction ? Mathf.Max(2.5f, reach * 0.4f) : Mathf.Max(3f, reach * 0.6f));
             if (castleAction && afterGadget) { smallLand = left + SpeedAt(Dist(left)) * 0.15f; x = Mathf.Max(x, smallLand + SpeedAt(Dist(left)) * 0.4f + 1f); }
@@ -349,6 +479,7 @@ namespace MJArena
             for (int guard = 0; guard < (castleNew ? 90 : 24) && placed < (castleAction ? 12 : 9); guard++)
             {
                 float used = SmallObstacle(L, x, right, d, reach);
+                if (L.ln >= 0 && L.ln < 3) { if (used < 0f) SmallNoRoom[L.ln]++; else if (used == 0f) SmallClear[L.ln]++; else SmallPlaced[L.ln]++; }
                 // no room left for that one (practice: try a smaller kind first - a long one rolled at the end of a
                 // short stretch used to leave the whole stretch empty)
                 if (used < 0f) { if (castleNew && ++noRoom < 5) continue; break; }
@@ -368,7 +499,14 @@ namespace MJArena
         {
             float v = SpeedAt(Dist(x)), top = L.top;
             if (castleNew ? Lane.Hits(L.boxZones, x - 1f, x + 2.5f) : Lane.Hits(L.boxZones, x - v * 0.2f, x + 1.5f + v * 0.2f)) return 0f;   // a box spot: plain floor
-            if (castleAction) { float a = ActionSmall(L, x, right, d, reach); if (a != float.MinValue) return a; }
+            // a moving hazard needs ~8 m clear (boxes come every 20-30 m): where it doesn't fit, a plain small one
+            // (book, block, bats) still does - before, the spot just stayed empty and floors were nearly bare (developer)
+            if (castleAction)
+            {
+                float a = ActionSmall(L, x, right, d, reach);
+                // (moving hazards mark where they stand too: the density pass must not put a block right next to an axe)
+                if (a > 0f) { L.solid.Add(new Vector2(x, x + a)); return a; }
+            }
             float wBook = 0.7f, wWall = 1.2f, wIllusion = 0.15f, wBats = d > 0.1f ? 0.6f + 0.6f * d : 0f;
             if (castleAction) { wIllusion = 0f; wBook = 0.4f; wWall = 0.6f; wBats = 1.2f; }   // (no illusion walls; mostly bats)
             float roll = R(0f, wBook + wWall + wIllusion + wBats);
@@ -411,6 +549,7 @@ namespace MJArena
                 if (castleAction) { w *= S; h = Mathf.Min(h * S, 2.05f); w = Mathf.Min(w, MaxJumpWidth(h, v)); }   // bigger, but always jumpable
                 if (x + w + reach * 0.8f > right) return -1f;
                 if (Lane.Hits(L.reserved, x - v * 0.5f - 1f, x + w + reach * 0.8f)) return 0f;
+                if (castleNew && Lane.Hits(L.boxZones, x - 1f, x + w + 1f)) return 0f;   // (not into a box's hop)
                 MakeStone("CastleWall", x, x + w, top + h, top, Mathf.RoundToInt(h / 0.4f), CastleLook.Edge);
                 smallLand = HintJumpOver(x, x + w, h);
                 L.busy.Add(new Vector2(x - v * 0.5f, x + w + reach * 0.8f));
@@ -421,6 +560,7 @@ namespace MJArena
                 float w = 0.8f * S;
                 if (x + w + reach * 0.8f > right) return -1f;
                 if (Lane.Hits(L.reserved, x - v * 0.5f - 1f, x + w + reach * 0.8f)) return 0f;
+                if (castleNew && Lane.Hits(L.boxZones, x - 1f, x + w + 1f)) return 0f;   // (not into a box's hop)
                 MakeBook(x, top);
                 smallLand = HintJumpOver(x, x + w, 0.35f * S);
                 L.busy.Add(new Vector2(x - v * 0.5f, x + w + reach * 0.8f));
@@ -599,6 +739,55 @@ namespace MJArena
             TagOption(0, 0);
             Feat(L, new Vector2(x, after));
             if (green) L.reserved.Add(new Vector2(d0, d1));
+            CastleSection(L, mx - 1f, mx + 1f);
+            return after;
+        }
+
+        /// <summary>
+        /// A MYSTERY mirror (violet, a "?" on the glass): run into it and it sends you somewhere at random - another
+        /// floor, 10 m back or 20 m forward - and gives you a mystery box's effect too. Jump over it to stay.
+        /// Every place it may send you is kept clear while building.
+        /// </summary>
+        float MysteryMirror(Lane L, float x, float b, int minWays = 2)
+        {
+            float v = SpeedAt(Dist(x));
+            float mx = x + 3f, after = mx + v * 0.8f + 3f;
+            if (after > b - 1f || !L.Free(x, after)) return x;
+            var dest = new List<Vector3>();
+            var keep = new List<KeyValuePair<Lane, Vector2>>();
+            // forward ~20 m on this floor (the first free landing 16-30 m ahead)
+            for (float fd = 20f; fd <= 30f; fd += 2f)
+            {
+                float f0 = mx + fd - 1.5f, f1 = mx + fd + 1f + v * 0.6f + 3f;
+                if (f1 >= b - 1f || !L.Free(f0, f1)) continue;
+                dest.Add(new Vector3(mx + fd, L.top + 0.92f, 0f));
+                keep.Add(new KeyValuePair<Lane, Vector2>(L, new Vector2(f0, f1)));
+                break;
+            }
+            // 10 m back on this floor (already built there: the lottery mirror's red one does the same)
+            if (mx - 10f > L.from + 2f) dest.Add(new Vector3(mx - 10f, L.top + 0.92f, 0f));
+            // another floor (above or below), if one runs here with room to land
+            float z0 = mx + 0.5f, z1 = mx + 2f + v * 0.7f + 3f;
+            foreach (int dl in new[] { -1, 1 })
+            {
+                int t = L.ln + dl;
+                if (t < 0 || t > 2 || lanes[t] == null) continue;
+                var T = lanes[t];
+                if (!T.Covers(z0 - 1f, z1) || !T.Free(z0, z1)) continue;
+                dest.Add(new Vector3(mx + 1.5f, T.top + 0.92f, 0f));
+                keep.Add(new KeyValuePair<Lane, Vector2>(T, Land(z0, z1)));
+            }
+            if (dest.Count < minWays) return x;   // (a "mystery" with one outcome only as the last resort)
+            CastleFloorPiece(L.ln, x, after);
+            MakeMirror(mx, L.top, CastleMirror.Kind.Mystery, dest[0]);
+            lastMirror.destinations = dest.ToArray();
+            foreach (var kv in keep) kv.Key.reserved.Add(kv.Value);
+            // bots: run in or jump over it, either is fine (no chase escape: nobody knows where it goes)
+            int g = NewChoice(2, 0);
+            TagOption(g, 1); HintAvoid(mx - v * 0.6f, mx + 0.4f);
+            TagOption(g, 2); HintJumpOver(mx - MirrorW * 0.5f, mx + MirrorW * 0.5f, MirrorH);
+            TagOption(0, 0);
+            Feat(L, new Vector2(x, after));
             CastleSection(L, mx - 1f, mx + 1f);
             return after;
         }
@@ -1081,18 +1270,33 @@ namespace MJArena
         float MirrorH { get { return castleAction ? 1.85f : 1.3f; } }
         float MirrorW { get { return castleAction ? 1.0f : 0.6f; } }
 
+        CastleMirror lastMirror;
+
         void MakeMirror(float mx, float top, CastleMirror.Kind kind, Vector3 destination)
         {
             var go = new GameObject("Mirror");
             go.transform.SetParent(transform, false);
             go.transform.position = new Vector3(mx, top, 0f);
-            Color glass = kind == CastleMirror.Kind.Lane ? CastleLook.Mirror : (kind == CastleMirror.Kind.Forward ? CastleLook.Lucky : CastleLook.Unlucky);
+            Color glass = kind == CastleMirror.Kind.Lane ? CastleLook.Mirror : kind == CastleMirror.Kind.Forward ? CastleLook.Lucky
+                        : kind == CastleMirror.Kind.Mystery ? CastleLook.Mystery : CastleLook.Unlucky;
             float k = MirrorH / 1.3f, cy = 0.72f * k;   // the "more action" castle: about the runner's size, still low enough to jump
             NeonDraw.Line(go.transform, "Frame", NeonDraw.Hdr(CastleLook.Gold, 2f), 0.07f, true, Ellipse(new Vector2(0f, cy), 0.32f * k * 1.15f, 0.52f * k), 6);
             NeonDraw.Line(go.transform, "Stand", NeonDraw.Hdr(CastleLook.Gold, 1.6f), 0.06f, false, new[] { new Vector3(-0.25f * k, 0f), new Vector3(0f, 0.2f * k), new Vector3(0.25f * k, 0f) }, 6);
-            NeonDraw.Line(go.transform, "Glass", NeonDraw.Hdr(glass, 2.2f, 0.7f), 0.3f * k, true, Ellipse(new Vector2(0f, cy), 0.15f * k * 1.15f, 0.34f * k), 5);
+            bool mystery = kind == CastleMirror.Kind.Mystery;   // dimmer glass so its gold "?" shows through the glow
+            NeonDraw.Line(go.transform, "Glass", NeonDraw.Hdr(glass, mystery ? 1.1f : 2.2f, mystery ? 0.55f : 0.7f), 0.3f * k, true, Ellipse(new Vector2(0f, cy), 0.15f * k * 1.15f, 0.34f * k), 5);
             var sp = Particles.DarkFlames(go.transform, new Vector3(0f, 0.75f * k, 0f), 6f * k, new Vector3(0.5f * k, 0.9f * k, 0.01f), 0.3f, 0.12f, 6);
             var m = sp.main; m.startColor = new ParticleSystem.MinMaxGradient(glass, Color.white);
+            if (kind == CastleMirror.Kind.Mystery)
+            {
+                // a question mark on the glass: nobody knows where this one sends you
+                float q = 0.22f * k;
+                NeonDraw.Line(go.transform, "Q", NeonDraw.Hdr(CastleLook.Gold, 2.2f), 0.07f * k, false, new[]
+                {
+                    new Vector3(-q * 0.7f, cy + q * 0.9f), new Vector3(-q * 0.2f, cy + q * 1.35f), new Vector3(q * 0.55f, cy + q * 1.1f),
+                    new Vector3(q * 0.6f, cy + q * 0.45f), new Vector3(0f, cy + q * 0.05f), new Vector3(0f, cy - q * 0.4f),
+                }, 7);
+                NeonDraw.Line(go.transform, "Dot", NeonDraw.Hdr(CastleLook.Gold, 2.2f), 0.09f * k, false, new[] { new Vector3(0f, cy - q * 0.85f), new Vector3(0f, cy - q * 1.0f) }, 7);
+            }
             var col = go.AddComponent<BoxCollider2D>();
             col.isTrigger = true;
             col.size = new Vector2(MirrorW - 0.1f, MirrorH - 0.05f);
@@ -1101,6 +1305,7 @@ namespace MJArena
             mir.kind = kind;
             mir.destination = destination;
             mir.givesEffect = castleAction;
+            lastMirror = mir;
             Track(go, mx + 0.5f);
         }
 

@@ -18,7 +18,8 @@ namespace MJArena
         public static readonly Color Stone = new Color(0.25f, 0.3f, 0.7f), Edge = new Color(0.45f, 0.78f, 1f),
             Violet = new Color(0.45f, 0.3f, 0.95f), Wall = new Color(0.035f, 0.04f, 0.1f, 1f),
             Fill = new Color(0.05f, 0.055f, 0.13f, 1f), Gold = new Color(1f, 0.78f, 0.35f), Wood = new Color(0.75f, 0.45f, 0.25f),
-            Mirror = new Color(0.3f, 0.6f, 1f), Lucky = new Color(0.3f, 1f, 0.45f), Unlucky = new Color(1f, 0.25f, 0.3f);
+            Mirror = new Color(0.3f, 0.6f, 1f), Lucky = new Color(0.3f, 1f, 0.45f), Unlucky = new Color(1f, 0.25f, 0.3f),
+            Mystery = new Color(0.85f, 0.35f, 1f);
 
         /// <summary>Dark-blue torch flames (or warm ones for the door torch).</summary>
         public static ParticleSystem Flames(Transform parent, Vector3 at, float rate, float size, int order, bool warm = false)
@@ -347,10 +348,18 @@ namespace MJArena
     public class CastleMirror : MonoBehaviour
     {
         public static readonly List<CastleMirror> All = new List<CastleMirror>();
-        public enum Kind { Lane, Forward, Back }
+        public enum Kind { Lane, Forward, Back, Mystery }
         public Kind kind;
         /// <summary>Where it sends you (the runner's centre).</summary>
         public Vector3 destination;
+        /// <summary>MYSTERY mirror: the places it may send you (another floor, back, forward) - one at random each time.</summary>
+        public Vector3[] destinations;
+        /// <summary>Where this runner goes this time (a mystery mirror rolls once per use).</summary>
+        public Vector3 DestinationFor()
+        {
+            if (kind != Kind.Mystery || destinations == null || destinations.Length == 0) return destination;
+            return destinations[Random.Range(0, destinations.Length)];
+        }
         /// <summary>Going through it also gives you a mystery box's effect (the "more action" castle).</summary>
         public bool givesEffect;
         readonly HashSet<RunnerController> used = new HashSet<RunnerController>();

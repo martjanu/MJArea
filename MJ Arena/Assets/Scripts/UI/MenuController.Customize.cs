@@ -17,6 +17,8 @@ namespace MJArena.UI
         CustomTab customTab;
         CosmeticSlot customSlot = CosmeticSlot.Head;
         ItemFilter customFilter = ItemFilter.All;
+        int customRarityFilter = -1;   // -1 = every rarity, else only that Rarity (tap the button to step through them)
+        Button rarityFilterBtn;
         bool customEffects { get { return customTab == CustomTab.Effects; } }
 
         Text goPreview;   // the countdown in your GO style (OBSTACLES)
@@ -103,8 +105,16 @@ namespace MJArena.UI
             BuildCategoryRow(card);
 
             // the slot's name + how many you own, and the filters
-            slotInfo = NeonUI.Label(card, "", NeonUI.Display, 11, NeonUI.TextColor, TextAnchor.MiddleLeft,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(10, -64), new Vector2(200, 22));
+            slotInfo = NeonUI.Label(card, "", NeonUI.Display, 10, NeonUI.TextColor, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(10, -64), new Vector2(128, 22));
+            // rarity filter: ALL TIERS -> COMMON -> RARE -> EPIC -> LEGENDARY -> MYTHIC -> UNIQUE -> ALL TIERS
+            rarityFilterBtn = NeonUI.Button(card, "ALL TIERS", ButtonStyle.Ghost, 9, NeonUI.TopLeft, NeonUI.TopLeft,
+                new Vector2(140, -64), new Vector2(92, 22));
+            rarityFilterBtn.onClick.AddListener(() =>
+            {
+                customRarityFilter = customRarityFilter >= (int)Rarity.Unique ? -1 : customRarityFilter + 1;
+                RefreshGrid(true);
+            });
             filterAll = FilterButton(card, "ALL", 3, ItemFilter.All);
             filterOwned = FilterButton(card, "OWNED", 2, ItemFilter.Owned);
             filterLocked = FilterButton(card, "LOCKED", 1, ItemFilter.Locked);
@@ -130,7 +140,7 @@ namespace MJArena.UI
         Button FilterButton(RectTransform card, string text, int fromRight, ItemFilter f)
         {
             var b = NeonUI.Button(card, text, ButtonStyle.Ghost, 9, NeonUI.TopRight, NeonUI.TopRight,
-                new Vector2(-8 - (fromRight - 1) * 60f, -64), new Vector2(56, 22));
+                new Vector2(-8 - (fromRight - 1) * 54f, -64), new Vector2(50, 22));
             b.onClick.AddListener(() => { customFilter = f; RefreshGrid(true); });
             return b;
         }
@@ -258,6 +268,7 @@ namespace MJArena.UI
         {
             if (stage != null) stage.End();
             customFilter = ItemFilter.All;
+            customRarityFilter = -1;
             // styles only tried on (not bought) go back to what you wore before
             for (int i = 0; i < Cosmetics.Slots; i++)
             {
@@ -338,6 +349,7 @@ namespace MJArena.UI
                 if (own) owned++;
                 if (customFilter == ItemFilter.Owned && !own) continue;
                 if (customFilter == ItemFilter.Locked && own) continue;
+                if (customRarityFilter >= 0 && (int)Rarities.Of(slot, st) != customRarityFilter) continue;
                 shownStyles.Add(st);
             }
             // cheapest first within the list (rarity order), the free first style always in front
@@ -378,7 +390,15 @@ namespace MJArena.UI
             }
             int rows = (shownStyles.Count + GridCols - 1) / GridCols;
             gridContent.sizeDelta = new Vector2(0f, Mathf.Max(0f, rows * (TileH + TileGap) - TileGap));
-            NeonUI.SetText(gridEmpty, shownStyles.Count > 0 ? "" : (customFilter == ItemFilter.Locked ? "You own them all!" : "Nothing here yet"));
+            bool anyTier = customRarityFilter < 0;
+            NeonUI.SetText(rarityFilterBtn, anyTier ? "ALL TIERS" : Rarities.Name((Rarity)customRarityFilter));
+            NeonUI.SetToggle(rarityFilterBtn, false);
+            var rl = rarityFilterBtn.GetComponent<NeonBox>();
+            if (rl != null && rl.label != null) rl.label.color = anyTier ? NeonUI.TextColor : Rarities.ColorOf((Rarity)customRarityFilter, 0f);   // the tier in its own colour
+            if (rl != null && rl.border != null) rl.border.color = anyTier ? NeonUI.Border : Rarities.ColorOf((Rarity)customRarityFilter, 0f);
+            NeonUI.SetText(gridEmpty, shownStyles.Count > 0 ? ""
+                : !anyTier ? "No " + Rarities.Name((Rarity)customRarityFilter) + (customFilter == ItemFilter.Locked ? " items left to buy here" : customFilter == ItemFilter.Owned ? " items owned here" : " items here")
+                : customFilter == ItemFilter.Locked ? "You own them all!" : "Nothing here yet");
             if (toTop) gridScroll.verticalNormalizedPosition = 1f;
             RefreshSelected();
         }
