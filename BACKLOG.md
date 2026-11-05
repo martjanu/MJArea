@@ -2,7 +2,7 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 3 Skin unlock, 4 Skin rarity, 6 Public server, 12 Friends, 14 Coins + reward boxes + shop (plan only), 15 Ranked mode (plan only), 16 Remove practice best score.
+**Open:** 12 Friends, 15 Ranked mode (plan only). (14: real-money coin packs still need a payment provider.)
 **Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard, 13 DARK MAGE CASTLE 2.5 km; both bugs (host double sound, second life + orb).
 **Outside the code - DONE 2026-11-02 (developer):** privacy policy on the itch.io page; Google sign-in app published (Audience); Google sign-in tried in the itch.io WebGL build.
 
@@ -46,22 +46,37 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
   bottom-left corner, main-menu LEVEL badge + bar), level on room cards and name tags (`NetPlayer.Level`, new networked
   field - new builds), STATS shows level + total XP. Level-ups give nothing yet (skins: item 3).
 
-## 3. Skin unlock
+## 3. Skin unlock - DONE 2026-11-05 (with 14: buy in CUSTOMIZE, CHEST, starters free)
 - Today every style is free. Lock some behind levels / achievements (e.g. "win 10 online runs").
 - Customize screen: locked styles shown with a lock and how to get them.
 - Bots keep random styles (locks don't apply to them).
+- **Decided 2026-11-05:** styles unlock through **achievements**, the **shop** (coins) and **reward boxes** (item 14),
+  not through levels. Free from the start: **one style per CHARACTER slot** (plus NONE); EFFECTS and OBSTACLES start
+  with only their **default**.
+- **Achievements (decided 2026-11-05):** wins (win 1 / 10 / 50 / 100 online runs), distance (run 10 / 100 / 1000 km in
+  all), boxes and effects (open 100 boxes, strike 50 rivals with lightning, make 20 players slip on your soap).
+  Each gives coins and some give a style. Still to decide: the exact steps and which style each one gives.
 
-## 4. Skin rarity
+## 4. Skin rarity - DONE 2026-11-05 (tiers shown in Customize; locks / shop / boxes use them later)
 - Rarity tiers (e.g. Common / Rare / Epic / Legendary) with a colour on the style name and maybe a glow.
 - Ties in with unlocks (rarer = harder to get).
+- **Decided 2026-11-05:** five tiers plus a sixth for the secret sets: COMMON, RARE, EPIC, LEGENDARY, MYTHIC and
+  **UNIQUE** (Dark Mage / Spartan - code-only, never in boxes or the shop).
+- **Colours:** COMMON grey, RARE blue, EPIC violet, LEGENDARY gold, MYTHIC pink (magenta); UNIQUE glows and changes
+  colour every 2 s, fading smoothly through 7 colours.
+- **Which style is which tier:** by how fancy it is - plain ones (CAP, T-SHIRT, JEANS...) COMMON, more interesting
+  RARE / EPIC, the showiest (CROWN, CAPE, RAINBOW trail, ATOM shield...) LEGENDARY / MYTHIC, a similar mix in every
+  slot. The building session proposes the full list, the developer approves it.
 
 ## 5. Statistics tracking - DONE 2026-11-02
 - Per player: runs, wins, podiums, best distance, best sprint time, km run, boxes opened, lightning hits, soap slips...
 - A STATS screen; feeds XP and unlock goals; saved with Sync.
 - Done: `PlayerStats` (one JSON blob in PlayerPrefs `MJArena.Stats`, ready for Cloud Save), counted in `Network/MultiplayerGame.Stats.cs` (local runner only) + soap hits in `Soap.cs`; STATS button top-right of the main menu (`UI/MenuController.Stats.cs`: RACES / RECORDS / BOXES); "+1 WIN" / "NEW BEST ..." line on the results card. The blob is synced by item 1 and holds the XP of item 2; skin unlocks (item 3) can read it later.
 
-## 6. Public server
-- To be defined: quick play into public rooms (join a game without a code), always-on public rooms, and/or our own dedicated server.
+## 6. Public server - DONE 2026-11-05 (QUICK PLAY + version check)
+- **Decided 2026-11-05: QUICK PLAY.** A button drops you into a free public room; if there is none it makes one and
+  waits for others (no own server). It starts once **at least 2 humans** are in: then it waits **30 s** more and
+  fills the empty seats with bots.
 - Note: Photon Fusion is free up to 100 concurrent online players (launch plan); 500 CCU is $125/month.
 - Before release: a version check so old and new builds never meet in one room ("Update required").
 
@@ -107,6 +122,7 @@ Needs accounts from item 1 (logged-in players only; guests are asked to log in).
   (ACCEPT / DECLINE); remove a friend from the list.
 - **Invite a friend:** from the friends list, invite an online friend into your room; they get a popup
   ("X invites you to a room" JOIN / NO) that joins with the room code.
+- **Join a friend (decided 2026-11-05, both ways):** a JOIN button next to a friend who is in a room takes you there.
 - Likely tech: Unity Gaming Services **Friends** (com.unity.services.friends: requests, friend list, presence,
   messages for the invite) on top of the Authentication from item 1; online players need to know each other's UGS
   player id (e.g. a new networked field on `NetPlayer`, so the results table can send the request: new builds).
@@ -144,11 +160,18 @@ only: the code lives in its own files, not as LevelGenerator defaults.
 - Tests: `Dev/CastleCheck` (21 gadget cases, right and wrong way); TestSuite on NEON GAUNTLET; BotSim on the castle
   (perfect bots finish; Normal mean ~770 m, Easy winner mean ~635 m; NEON GAUNTLET baseline Normal mean ~650 m).
 
-## 14. Coins, reward boxes and a shop (plan only, added 2026-11-04)
+## 14. Coins, reward boxes and a shop (added 2026-11-04) - DONE 2026-11-05 except real-money payment (packs show "not available yet")
 Builds on 2 (XP / levels), 3 (skin unlock) and 4 (rarity); saved with 1 (Sync).
 - **Coins (in-game currency):** earned by playing - per run (place / distance), match wins, first win of the day,
   level-ups; maybe small amounts in practice. Shown on the main menu and the results card ("+25 coins").
   No real money for now (itch.io); if real-money purchases ever come, that is a separate decision.
+- **Decided 2026-11-05:** coins for the **place in a run**, a **match win**, each **new level** and **achievements**.
+  **Buy coins for real money in the shop:** build the code and the UI now (coin packs, a BUY button, a "purchase
+  complete" flow) but the actual payment does **not** work yet - it is connected later, once the store / payment
+  provider is chosen (itch.io has no in-game purchases; e.g. Stripe / Xsolla, or a store's own billing).
+  **3 coin packs**, e.g. 500 / 1500 / 5000 coins for 0.99 / 2.99 / 7.99 EUR (prices to confirm).
+- **Amounts (decided 2026-11-05, small numbers, to tune):** 1st place in a run ~10 coins (less for lower places),
+  match win +25, new level +50; reward box ~150; styles from ~100 (COMMON) to ~1500 (LEGENDARY).
 - **Reward box** (not the race's mystery box - needs its own name, e.g. "CRATE" / "CHEST"): opened for a random
   cosmetic, the odds by rarity (item 4). Two ways to get one: buy it with coins, or get one free at each level-up.
   An opening animation; a duplicate turns into coins instead. Show the odds in the game (fair, and the law in some
@@ -168,12 +191,29 @@ Needs 1 (accounts) and the matchmaking part of 6 (public server / quick play); r
   no hand-made rooms. Logged-in players only.
 - **Fixed rules** so every ranked match is the same kind: set number of runs, map / mode chosen by the game
   (e.g. a rotation), no host settings.
+- **Decided 2026-11-05:** **2-8 players** per match (starts at 2, waits a while for more), **no bots ever**, seasons of
+  **1 month** (changed from 3 months the same day).
 - **Rating** after each match from your place against everyone in it (a multi-player rating, e.g. Elo counted
   pairwise or a TrueSkill-like system): beating higher-rated players gives more, losing to lower ones costs more.
 - **Tiers** shown as a badge: e.g. BRONZE / SILVER / GOLD / PLATINUM / DIAMOND / NEON (with divisions), on the main
   menu, room / match cards and name tags (a new networked field: new builds).
 - **Seasons:** rating resets softly every season (e.g. a month); end-of-season rewards (a badge / style, ties in
   with 3 and 14).
+- **Season rewards (decided 2026-11-05):** when a season ends, every player gets a reward for the **highest tier
+  they reached** that season (higher tier = better reward), and the **top 3 of the ranked leaderboard** get an extra
+  reward on top.
+  - For the tier reached: **reward boxes** (more / rarer for a higher tier) and a **season badge** (e.g. "S1 GOLD")
+    next to the name, seen by everyone.
+  - **Top 3:** a gold / silver / bronze **crown** next to the name for the whole next season (only the crown).
+  - **Season champion (1st place):** wears the **CHAMPION trail** for the whole next season; it passes to the new
+    champion every month (one player at a time has it).
+- Tiers: BRONZE, SILVER, GOLD, PLATINUM, DIAMOND, NEON, each with 3 divisions (e.g. GOLD II). Season start: a soft
+  reset - everyone drops about one tier.
+- **Tier thresholds by percentage** of ranked players (always fair, however many play): NEON top 1 %, DIAMOND top 5 %,
+  PLATINUM top 15 %, GOLD top 35 %, SILVER top 65 %, the rest BRONZE (numbers to tune).
+- **Boxes for the tier reached:** BRONZE 1, SILVER 2, GOLD 3, PLATINUM 4, DIAMOND 5, NEON 6 (the higher tiers with at
+  least an EPIC guaranteed).
+- **CHAMPION trail:** a gold chain of little glowing crowns with sparks, fading through the UNIQUE colours.
 - **Ranked leaderboard:** a separate UGS leaderboard of ratings (top players + your place).
 - **Fairness:** leaving mid-match counts as last place; bots never in ranked (or only to fill an empty seat, with no
   rating change - to decide); the race runs on each player's machine (Photon Shared mode), so results can be faked
@@ -181,12 +221,14 @@ Needs 1 (accounts) and the matchmaking part of 6 (public server / quick play); r
 - **To decide before building:** players per match (min / max), how long to wait in the queue before widening the
   rank range, which maps / modes, tier names and thresholds, season length and rewards.
 
-## 16. Remove the best score from practice (added 2026-11-04)
-- Practice no longer keeps or shows a best result: no "NEW BEST" on the practice end card, no yellow best mark on
-  the progress strip, no best-time line for sprint practice (`MultiplayerGame.Offline.cs` `PracticeNewBest`,
-  `MJArena.PracticeSprintBest` / the full-track best, `MenuController.Practice.cs`, `MenuController.TrackBar.cs`).
-- Check what else reads those bests before removing them: STATS records (`PlayerStats`), the Cloud Save blob
-  (`CloudSync.SaveData` practice bests) - decide whether STATS keeps its own records.
+## 16. Practice: best TIME instead of best score (added 2026-11-04, changed 2026-11-05) - DONE 2026-11-05
+- **Decided 2026-11-05:** practice keeps a **best time** instead of a best score (distance), in **both** modes:
+  the 1 km sprint and the 2.5 km full track. Only a **finished** run counts (time from the start to the finish line,
+  `RunnerController.CrossTime`); a crash sets no record. Until you have finished once: "NO TIME YET".
+- Where: `MultiplayerGame.Offline.cs` (`PracticeNewBest`, `MJArena.PracticeSprintBest`, the full-track best),
+  the practice end card (`MenuController.Practice.cs`: "NEW BEST TIME"), the progress strip's yellow best mark
+  (`MenuController.TrackBar.cs` - now where your best-time ghost would be, or drop it), STATS records
+  (`PlayerStats`), and the Cloud Save blob (`CloudSync.SaveData`).
 
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).

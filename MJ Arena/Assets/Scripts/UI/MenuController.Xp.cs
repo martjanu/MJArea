@@ -14,7 +14,7 @@ namespace MJArena.UI
         RectTransform resultsXpBar;
         int shownXpKey = int.MinValue;
 
-        Text menuLevel, menuXp;
+        Text menuLevel, menuXp, menuCoins, resultsCoins;
         Image menuXpFill;
 
         /// <summary>A thin bar: dark track + fill anchored left, width set by SetBar.</summary>
@@ -42,6 +42,9 @@ namespace MJArena.UI
             resultsXp = NeonUI.Label(card, "", NeonUI.BodyBold, 12, NeonUI.Lime, TextAnchor.LowerLeft,
                 NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(14, 22), new Vector2(160, 32));
             resultsXpFill = XpBar(card, NeonUI.BottomLeft, new Vector2(14, 12), XpBarW, out resultsXpBar);
+            // the coins this match brought so far (Economy), right of the XP bar
+            resultsCoins = NeonUI.Label(card, "", NeonUI.BodyBold, 12, NeonUI.Yellow, TextAnchor.LowerLeft,
+                NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(XpBarW + 22, 8), new Vector2(120, 16));
         }
 
         /// <summary>Every frame while the results card is open: the bar fills from the old total to the new one.</summary>
@@ -51,6 +54,8 @@ namespace MJArena.UI
             bool on = XpAward.Given;
             NeonUI.SetShown(resultsXp, on);
             NeonUI.SetShown(resultsXpBar, on);
+            NeonUI.SetShown(resultsCoins, on && CoinAward.Gain > 0);
+            if (CoinAward.Gain > 0) NeonUI.SetText(resultsCoins, "+" + CoinAward.Gain + " COINS");
             if (!on) { shownXpKey = int.MinValue; return; }
 
             float t = Mathf.Clamp01((Time.unscaledTime - XpAward.At) / XpFillSeconds);
@@ -81,6 +86,8 @@ namespace MJArena.UI
                 NeonUI.TopRight, NeonUI.TopRight, Vector2.zero, new Vector2(MenuBarW, 20));
             RectTransform track;
             menuXpFill = XpBar(node, NeonUI.TopLeft, new Vector2(0, -26), MenuBarW, out track);
+            menuCoins = NeonUI.Label(s, "", NeonUI.Display, 14, NeonUI.Yellow, TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(186, -64), new Vector2(360, 18));
         }
 
         void RefreshMenuLevel()
@@ -90,6 +97,19 @@ namespace MJArena.UI
             menuLevel.text = "LEVEL " + level;
             menuXp.text = PlayerLevel.Format(PlayerLevel.IntoLevel(q)) + " / " + PlayerLevel.NeedFor(level) + " XP";
             SetBar(menuXpFill, MenuBarW, PlayerLevel.Fraction(q));
+            // achievements reached in the last match (or earlier, before achievements existed)
+            Economy.CheckAchievements();
+            var w = Economy.Mine;
+            menuCoins.text = w.coins + " COINS" + (w.chests > 0 ? "   ·   " + w.chests + (w.chests == 1 ? " CHEST" : " CHESTS") : "");
+            MJArena.Net.MultiplayerGame.PendingAchievements = "";
+            if (Economy.UnseenCount > 0)
+            {
+                // one achievement by name, several summed up (the list is in the SHOP)
+                string head = Economy.UnseenCount == 1 ? "ACHIEVEMENT!\n" + Economy.UnseenTitle : Economy.UnseenCount + " ACHIEVEMENTS!";
+                string gain = "+" + Economy.UnseenCoins + " COINS" + (Economy.UnseenChests > 0 ? "   +" + Economy.UnseenChests + (Economy.UnseenChests == 1 ? " CHEST" : " CHESTS") : "");
+                ShowPopup(head + "\n" + gain + "\nSee them in the SHOP");
+                Economy.UnseenCount = 0; Economy.UnseenCoins = 0; Economy.UnseenChests = 0;
+            }
         }
     }
 }

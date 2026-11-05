@@ -18,7 +18,7 @@ namespace MJArena.UI
     {
         public MultiplayerGame game;
 
-        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup, PracticeSetup, Customize, Stats, Account, Leaderboard }
+        enum ScreenId { Nickname, Main, Settings, Create, Join, Room, Match, Practice, Online, BotSetup, PracticeSetup, Customize, Stats, Account, Leaderboard, Shop }
 
         ScreenId current = ScreenId.Main;
         readonly Dictionary<ScreenId, RectTransform> screens = new Dictionary<ScreenId, RectTransform>();
@@ -58,6 +58,7 @@ namespace MJArena.UI
             BuildStats();
             BuildAccount();
             BuildLeaderboard();
+            BuildShop();
             BuildOverlays();
 
             game.Notice += ShowPopup;
@@ -162,6 +163,9 @@ namespace MJArena.UI
                 case ScreenId.Leaderboard:
                     RefreshLeaderboard();
                     break;
+                case ScreenId.Shop:
+                    RefreshShop();
+                    break;
                 case ScreenId.Join:
                     codeInput.text = "";
                     searchInput.text = "";
@@ -205,6 +209,7 @@ namespace MJArena.UI
 
         void ShowPopup(string message)
         {
+            popupText.supportRichText = true;
             popupText.text = message;
             popup.gameObject.SetActive(true);
             popup.SetAsLastSibling();
@@ -311,6 +316,7 @@ namespace MJArena.UI
                 case ScreenId.Customize:
                 case ScreenId.Stats:
                 case ScreenId.Leaderboard:
+                case ScreenId.Shop:
                     Show(ScreenId.Main);
                     break;
                 case ScreenId.Create:

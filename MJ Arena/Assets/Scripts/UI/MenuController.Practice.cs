@@ -58,12 +58,12 @@ namespace MJArena.UI
             bool crashed = phase == MultiplayerGame.PracticePhase.Crashed;
             NeonUI.SetShown(practiceDistance, !crashed);
             NeonUI.SetShown(practiceBest, !crashed);
-            // texts are only rebuilt when the number on screen changes. A sprint shows your time (that's
-            // its score); the full track shows how far you got.
+            // texts are only rebuilt when the number on screen changes. A sprint shows your time; the full track shows
+            // how far you got. The best is a time in both (a finished run, BACKLOG 16).
             bool sprint = game.PracticeIsSprint;
             NeonUI.SetText(practiceTag, sprint ? "SPRINT PRACTICE  ·  1 KM" : "SOLO PRACTICE");
             int main = sprint ? Mathf.FloorToInt(game.PracticeTime * 10f) * 2 + 1 : NeonUI.DistanceKey(game.PracticeDistance) * 2;
-            int best = sprint ? Mathf.RoundToInt(game.PracticeBest * 10f) * 2 + 1 : NeonUI.DistanceKey(game.PracticeBest) * 2;
+            int best = Mathf.RoundToInt(game.PracticeBest * 10f);
             if (main != shownPracticeDistance)
             {
                 shownPracticeDistance = main;
@@ -73,8 +73,7 @@ namespace MJArena.UI
             if (best != shownPracticeBest)
             {
                 shownPracticeBest = best;
-                if (!sprint) practiceBest.text = "BEST " + NeonUI.FormatDistance(game.PracticeBest);
-                else practiceBest.text = game.PracticeBest > 0f ? "BEST " + NeonUI.FormatTime(game.PracticeBest) : "";
+                practiceBest.text = game.PracticeBest > 0f ? "BEST " + NeonUI.FormatTime(game.PracticeBest) : "NO TIME YET";
             }
 
             bool counting = phase == MultiplayerGame.PracticePhase.Countdown;
@@ -98,8 +97,9 @@ namespace MJArena.UI
             {
                 bool fin = runner != null && runner.Finished;
                 NeonUI.SetText(crashTitle, fin ? "FINISH!" : "CRASHED");
+                if (fin) NeonUI.SetText(crashDistance, NeonUI.FormatTime(game.PracticeTime));   // a finish shows its time
                 NeonUI.SetColor(crashTitle, fin ? NeonUI.Yellow : NeonUI.Magenta);
-                NeonUI.SetText(crashBest, game.PracticeNewBest ? "NEW BEST!" : practiceBest.text);
+                NeonUI.SetText(crashBest, game.PracticeNewBest ? "NEW BEST TIME!" : practiceBest.text);
                 NeonUI.SetColor(crashBest, game.PracticeNewBest ? NeonUI.Yellow : NeonUI.Muted);
                 if (EnterPressed()) game.RestartPractice();
             }

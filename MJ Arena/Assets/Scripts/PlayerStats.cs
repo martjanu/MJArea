@@ -36,6 +36,8 @@ namespace MJArena
         public float playSeconds;
         /// <summary>Fastest 1 km sprint to the line, in seconds (0 = none yet). Sprint mode, sprint practice and tie-break runs.</summary>
         public float bestSprintSeconds;
+        /// <summary>Fastest full 2.5 km track to the line, in seconds (0 = never finished). Every mode.</summary>
+        public float bestFullSeconds;
 
         // ---- races against rivals (bot match + online, not practice) ----
         /// <summary>Runs placed against at least one rival.</summary>
@@ -49,6 +51,8 @@ namespace MJArena
 
         // ---- whole matches (counted when the match-over card shows) ----
         public int botMatches, botMatchWins;
+        /// <summary>Runs won in online rooms (achievements, Economy).</summary>
+        public int onlineRunWins;
         public int onlineMatches, onlineMatchWins;
 
         // ---- mystery boxes ----

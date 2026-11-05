@@ -307,8 +307,22 @@ namespace MJArena
             {
                 // the mage robe down to the ground (the legs are hidden), wide sleeves
                 float hem = animate ? Mathf.Sin(time * 8f) * 0.05f : 0f;
-                dm.Add(f.P(-0.1f, L * 0.98f)); dm.Add(f.P(0.1f, L * 0.98f)); dm.Add(f.P(0.3f + hem, -0.84f));
-                dm.Add(f.P(0.05f, -0.8f)); dm.Add(f.P(-0.2f, -0.84f)); dm.Add(f.P(-0.38f - hem, -0.82f));
+                // sitting on a chair, legs forward (the spirit on its chair): the robe goes over the lap and the legs,
+                // not straight down to the floor in front of the chair (the lotus pose keeps the plain robe)
+                bool seated = Mathf.Abs(p.kneeF.y - p.hip.y) < 0.15f && p.kneeF.x > p.hip.x + 0.2f && p.footF.y < p.kneeF.y - 0.25f;
+                if (seated)
+                {
+                    // over the lap to the knee, then down the shins to the floor (the chair seat shows behind the legs)
+                    dm.Add(f.P(-0.1f, L * 0.98f)); dm.Add(f.P(0.1f, L * 0.98f)); dm.Add(f.P(0.2f, 0.1f));
+                    dm.Add(p.kneeF + new Vector2(0.12f, 0.12f)); dm.Add(p.footF + new Vector2(0.18f + hem, -0.04f));
+                    dm.Add(p.footF + new Vector2(-0.14f, -0.04f)); dm.Add(p.kneeF + new Vector2(-0.12f, -0.12f));
+                    dm.Add(p.hip + new Vector2(-0.05f, -0.12f)); dm.Add(f.P(-0.24f, -0.06f));
+                }
+                else
+                {
+                    dm.Add(f.P(-0.1f, L * 0.98f)); dm.Add(f.P(0.1f, L * 0.98f)); dm.Add(f.P(0.3f + hem, -0.84f));
+                    dm.Add(f.P(0.05f, -0.8f)); dm.Add(f.P(-0.2f, -0.84f)); dm.Add(f.P(-0.38f - hem, -0.82f));
+                }
                 DarkStroke(s, 0, true);
                 for (int k = 0; k < 2; k++)
                 {

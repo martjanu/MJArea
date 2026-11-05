@@ -61,6 +61,23 @@ namespace MJArena.Net
             StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, Maps.Choice(sprint));
         }
 
+        /// <summary>
+        /// QUICK PLAY (BACKLOG 6): drop into any open quick-play room; if there is none, make one (a random mode and
+        /// map, 3 runs, up to 8) and wait there. No room code, no settings: it starts by itself (UpdateQuickPlay).
+        /// </summary>
+        public void QuickPlay()
+        {
+            StartSession(null, null, true, false, QuickPlayMaxPlayers, QuickPlayRuns, false, 0, true);
+        }
+
+        /// <summary>No open quick-play room to join: make a new one.</summary>
+        void CreateQuickPlayRoom()
+        {
+            bool sprint = UnityEngine.Random.value < 0.5f;
+            int map = UnityEngine.Random.Range(0, Maps.Count(sprint));
+            StartSession(NewCode(), "QUICK PLAY", true, true, QuickPlayMaxPlayers, QuickPlayRuns, sprint, map, true);
+        }
+
         public void JoinRoom(string code)
         {
             code = (code ?? "").Trim().ToUpperInvariant();
@@ -75,7 +92,8 @@ namespace MJArena.Net
             return new string(chars);
         }
 
-        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint, int map)
+        /// <param name="quick">A QUICK PLAY room: with no code, join a random open one (none: CreateQuickPlayRoom).</param>
+        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint, int map, bool quick = false)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
@@ -98,6 +116,8 @@ namespace MJArena.Net
                 ObjectProvider = objectProvider,
                 EnableClientSessionCreation = create,
             };
+            // QUICK PLAY: no code = any open room marked "qp" (the marker is the matchmaking filter)
+            if (quick && !create) args.SessionProperties = new Dictionary<string, SessionProperty> { { "qp", 1 }, { "ver", NetVersion } };
             if (create)
             {
                 args.IsVisible = isPublic;
@@ -108,6 +128,8 @@ namespace MJArena.Net
                     { "runs", runs },
                     { "mode", sprint ? 1 : 0 },
                     { "map", map },
+                    { "qp", quick ? 1 : 0 },
+                    { "ver", NetVersion },
                 };
             }
 
@@ -116,6 +138,16 @@ namespace MJArena.Net
             catch (Exception e) { Debug.LogException(e); }
 
             if (net != r) return; // left while connecting
+
+            // a room made by another game version: leave at once ("Update required")
+            if (result != null && result.Ok && !create && ReadIntProperty(r.SessionInfo.Properties, "ver", 0) != NetVersion)
+            {
+                net = null;
+                Status = State.Offline;
+                r.Shutdown();
+                if (Notice != null) Notice("This room uses a different version of the game. Update required.");
+                return;
+            }
 
             if (result != null && result.Ok)
             {
@@ -127,12 +159,23 @@ namespace MJArena.Net
                 RoomRuns = Mathf.Clamp(ReadIntProperty(r.SessionInfo.Properties, "runs", create ? runs : 3), 1, MatchState.MaxRuns);
                 RoomSprint = ReadIntProperty(r.SessionInfo.Properties, "mode", create && sprint ? 1 : 0) == 1;
                 RoomMap = ReadIntProperty(r.SessionInfo.Properties, "map", create ? map : 0);
+                RoomQuickPlay = ReadIntProperty(r.SessionInfo.Properties, "qp", quick ? 1 : 0) == 1;
+                RoomCode = r.SessionInfo.Name;   // (a quick-play join had no code of its own)
+                quickPlayAt = -1f;
                 connectedTime = Time.time;
                 matchSpawnTime = -10f;
                 localRunId = -1;
                 startedRunId = -1;
                 lastPhase = MatchPhase.Waiting;
                 r.Spawn(playerPrefab, SpawnPoint, Quaternion.identity, r.LocalPlayer);
+            }
+            else if (quick && !create)
+            {
+                // no open quick-play room: start one and wait in it for others
+                net = null;
+                Status = State.Offline;
+                if (go != null) Destroy(go);
+                CreateQuickPlayRoom();
             }
             else
             {
@@ -226,6 +269,8 @@ namespace MJArena.Net
             foreach (var s in sessionList)
             {
                 if (s == null || !s.IsValid || !s.IsVisible) continue;
+                if (ReadIntProperty(s.Properties, "qp", 0) == 1) continue;   // quick-play rooms are found by QUICK PLAY, not listed
+                if (ReadIntProperty(s.Properties, "ver", 0) != NetVersion) continue;   // another game version: can't play together
                 PublicRooms.Add(new RoomListing
                 {
                     Code = s.Name,

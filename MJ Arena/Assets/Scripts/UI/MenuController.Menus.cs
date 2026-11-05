@@ -153,8 +153,11 @@ namespace MJArena.UI
 
             NeonUI.Logo(s, new Vector2(64, 10), 1f);
             var customize = NeonUI.Button(s, "CUSTOMIZE", ButtonStyle.Ghost, 18,
-                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(64, -112), new Vector2(240, 50));
+                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(64, -112), new Vector2(190, 50));
             customize.onClick.AddListener(() => Show(ScreenId.Customize));
+            var shop = NeonUI.Button(s, "SHOP", ButtonStyle.Ghost, 18,
+                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(262, -112), new Vector2(120, 50));
+            shop.onClick.AddListener(() => Show(ScreenId.Shop));
 
             var practice = NeonUI.Button(s, "PRACTICE", ButtonStyle.Ghost, 22,
                 NeonUI.MidRight, NeonUI.MidRight, new Vector2(-64, 72), new Vector2(280, 60));
@@ -335,13 +338,17 @@ namespace MJArena.UI
         {
             var s = NewScreen(ScreenId.Online);
             NeonUI.BackHeader(s, "MULTIPLAYER", () => Show(ScreenId.Main));
-            var create = NeonUI.Button(s, "CREATE ROOM", ButtonStyle.Primary, 22,
-                NeonUI.Center, NeonUI.Center, new Vector2(0, 40), new Vector2(300, 64));
+            // QUICK PLAY: straight into a public room that starts by itself (BACKLOG 6)
+            var quick = NeonUI.Button(s, "QUICK PLAY", ButtonStyle.Primary, 22,
+                NeonUI.Center, NeonUI.Center, new Vector2(0, 70), new Vector2(300, 56));
+            quick.onClick.AddListener(() => game.QuickPlay());
+            var create = NeonUI.Button(s, "CREATE ROOM", ButtonStyle.Secondary, 22,
+                NeonUI.Center, NeonUI.Center, new Vector2(0, 4), new Vector2(300, 56));
             create.onClick.AddListener(() => Show(ScreenId.Create));
             var join = NeonUI.Button(s, "JOIN ROOM", ButtonStyle.Secondary, 22,
-                NeonUI.Center, NeonUI.Center, new Vector2(0, -40), new Vector2(300, 64));
+                NeonUI.Center, NeonUI.Center, new Vector2(0, -62), new Vector2(300, 56));
             join.onClick.AddListener(() => Show(ScreenId.Join));
-            NeonUI.Label(s, "Play online with friends: create a room and share the code, or join one.", NeonUI.Body, 13, NeonUI.Muted,
+            NeonUI.Label(s, "QUICK PLAY: join anyone, starts by itself.  ·  Rooms: play with friends using a code.", NeonUI.Body, 13, NeonUI.Muted,
                 TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(700, 20));
         }
 

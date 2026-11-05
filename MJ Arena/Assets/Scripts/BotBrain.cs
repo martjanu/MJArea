@@ -21,8 +21,10 @@ namespace MJArena
         /// gaps and platforms, so bots slip up more there (tuned by simulation to the same distances: 14 bots,
         /// Normal mean ~700-800 m, Easy winner ~620-650 m). Retuned 2026-11-04 for the castle with everything the practice
         /// castle had and one chandelier for everyone: Normal 2.5 -> 858 m, 3.5 -> 684 m, 4.0 -> 689 m (below ~3.5 the
-        /// deaths even a perfect bot can't avoid set the limit); Easy run winners 3.5 -> 729 m, 5 -> 568 m.</summary>
-        public static float CastleFactor = 3.0f, CastleEasyFactor = 4.3f;
+        /// deaths even a perfect bot can't avoid set the limit); Easy run winners 3.5 -> 729 m, 5 -> 568 m. 2026-11-05 (left
+        /// swings capped at 30 deg, faster floor chases, one fireball): Normal 3.0 -> 750 m; Easy 3.8 -> 700 m, 4.3 -> 555 m.
+        /// Then floor chases after 10 s on any floor, whatever is ahead: Normal 3.0 -> 854 m, 3.6 -> 774 m; Easy 4.6 -> 632 m.</summary>
+        public static float CastleFactor = 3.6f, CastleEasyFactor = 4.6f;
 
         public RunnerController runner;
         Rigidbody2D runnerBody;
@@ -376,9 +378,12 @@ namespace MJArena
             float feet = runner.transform.position.y - 0.92f;
             foreach (var ch in Chandelier.All)
             {
-                if (ch == null || !ch.Disturbed || ch.UsedBy(runner)) continue;
+                if (ch == null || ch.UsedBy(runner)) continue;
                 Vector2 rest = ch.Ring;
                 if (rest.x < x || rest.x > x + v * 1.3f + 2f) continue;
+                if (TraceOn && Mathf.Abs(rest.y - (feet + 4f)) < 3f)
+                    T("ring@" + rest.x.ToString("0.0") + (ch.Disturbed ? " swinging th=" + ch.theta.ToString("0.00") : " still") + " plannedCatchesAtRest=" + JumpCatches(ch, x, feet, v, planned, true));
+                if (!ch.Disturbed) continue;
                 if (!JumpCatches(ch, x, feet, v, planned, true)) continue;   // not a jump at this chandelier
                 if (JumpCatches(ch, x, feet, v, planned, false)) return 0;   // the planned one still catches it
                 foreach (float h in AimHolds)

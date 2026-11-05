@@ -444,6 +444,18 @@ namespace MJArena
         public float triggerX, floorTop, endX;
         /// <summary>Practice (FloorChase): leaving the floor ends the chase, and the chase goes away when it's over.</summary>
         public bool endOnLeave, oneShot;
+        /// <summary>How much faster than the runner it comes (a floor chase: faster, so doing nothing gets you caught).</summary>
+        public float faster = Faster;
+        /// <summary>Tests: floor chases that ended because the runner got off the floor (a way out it took / the floor simply
+        /// ending) or caught it.</summary>
+        public static int Escaped, EndedByFloorEnd, Caught;
+        static bool FloorEnded(RunnerController r)
+        {
+            // dropped off the end of an upper floor (not through a hole / mirror / chandelier): no floor piece right under where it left
+            return r.level != null && r.level.CastleEndAhead(r.level.CastleFloorAt(r.transform.position.y) + 1, r.transform.position.x - 12f, 14f);
+        }
+        /// <summary>It gives up after this long (a floor chase: a little after it would have caught you).</summary>
+        public float maxSeconds = MaxSeconds;
         /// <summary>FloorChase: the one runner this chase is after (null = whoever passes triggerX).</summary>
         public RunnerController only;
         public const float StartGap = 20f, Faster = 2f, MaxSeconds = 13f, BoulderR = 1.4f;   // catches you after ~10 s on its floor
@@ -493,24 +505,25 @@ namespace MJArena
             if (r == null) { End(pu); return; }
             Vector3 p = r.transform.position;
             // over: crashed, sent back (second life), out of time, or the pursuer hit the end wall
-            if (r.IsDead || !r.IsRunning || p.x < pu.px - 6f || Time.time - pu.started > MaxSeconds || pu.px > endX) { End(pu); return; }
+            if (r.IsDead || !r.IsRunning || p.x < pu.px - 6f || Time.time - pu.started > maxSeconds || pu.px > endX) { End(pu); return; }
             if (level == null) level = r.level;
             if (endOnLeave)
             {
                 // off its floor for a moment (not just a jump): got away
                 if (OnFloor(p.y)) pu.offSince = -1f;
                 else if (pu.offSince < 0f) pu.offSince = Time.time;
-                else if (Time.time - pu.offSince > 0.4f) { End(pu); return; }
+                else if (Time.time - pu.offSince > 0.4f) { if (endOnLeave) { if (FloorEnded(r)) EndedByFloorEnd++; else Escaped++; } End(pu); return; }
             }
             // sent back by a red mirror: the pursuer drops back as far (being thrown into its arms isn't a chase)
             if (p.x < pu.lastX - 2f) pu.px -= pu.lastX - p.x;
             pu.lastX = p.x;
-            float v = (level != null ? level.SpeedAt(level.DistanceOf(pu.px)) : r.CurrentSpeed) + Faster;
+            float v = (level != null ? level.SpeedAt(level.DistanceOf(pu.px)) : r.CurrentSpeed) + faster;
             pu.px += v * Time.deltaTime;
             Place(pu);
             float reach = kind == Kind.Boulder ? BoulderR : 1.2f;
             if (OnFloor(p.y) && pu.px + reach >= p.x - 0.3f)
             {
+                if (endOnLeave) Caught++;
                 r.CaughtBy(kind == Kind.Boulder ? "crushed" : "spirit");
                 End(pu);
             }

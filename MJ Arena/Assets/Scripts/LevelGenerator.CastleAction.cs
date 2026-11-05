@@ -490,7 +490,8 @@ namespace MJArena
             bool high = Chance(0.5f);
             float lift = high ? 2.75f : 0.7f;
             var eyes = MakeGargoyle(a1 + 0.9f, L.top, lift);
-            int balls = Mathf.Clamp(Mathf.FloorToInt(len / ((v + 7f) * 1.1f)), 1, 2);
+            // one ball at a time: two close behind each other can't both be jumped (developer, 2026-11-05)
+            const int balls = 1;
             float phase = R(0f, 1f);
             for (int i = 0; i < balls; i++)
             {

@@ -29,7 +29,8 @@ namespace MJArena.UI
             StatRow(races, 6, "Online matches won", p => p.onlineMatchWins + " / " + p.onlineMatches);
 
             var records = StatCard(s, "RECORDS", NeonUI.Yellow, 0f);
-            StatRow(records, 0, "Best distance", p => p.bestDistance > 0f ? NeonUI.FormatDistance(p.bestDistance) : "-", NeonUI.Yellow);
+            // the full track: your best time once you have finished it, until then how far you got
+            StatRow(records, 0, "Best 2.5 km", p => p.bestFullSeconds > 0f ? NeonUI.FormatTime(p.bestFullSeconds) : (p.bestDistance > 0f ? NeonUI.FormatDistance(p.bestDistance) : "-"), NeonUI.Yellow);
             StatRow(records, 1, "Best 1 km sprint", p => p.bestSprintSeconds > 0f ? NeonUI.FormatTime(p.bestSprintSeconds) : "-", NeonUI.Yellow);
             StatRow(records, 2, "Total run", p => (p.totalMeters / 1000f).ToString(p.totalMeters < 100000f ? "0.0" : "0", inv) + " km");
             StatRow(records, 3, "Finish lines", p => p.finishes.ToString());

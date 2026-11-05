@@ -158,7 +158,7 @@ namespace MJArena.UI
                 if (!filled)
                 {
                     NeonUI.SetBoxColors(slot.box, NeonUI.Alpha(NeonUI.Surface, 0.5f), NeonUI.Alpha(NeonUI.Border, 0.6f), 0f);
-                    bool showAdd = iAmHost && i == players.Count && ms.Phase == MatchPhase.Waiting;
+                    bool showAdd = iAmHost && i == players.Count && ms.Phase == MatchPhase.Waiting && !game.RoomQuickPlay;   // (quick play adds its own bots)
                     NeonUI.SetShown(slot.addBots, showAdd);
                     NeonUI.SetShown(slot.waiting, !showAdd);
                     continue;
@@ -175,13 +175,25 @@ namespace MJArena.UI
                 slot.avatar.Set(isMe ? NeonUI.Cyan : np.PlayerColor, isMe ? Cosmetics.Mine : np.Look);
                 slot.avatar.Ready = np.Ready && !isHost;   // dances once ready
                 NeonUI.SetBoxColors(slot.box, NeonUI.Surface, (np.Ready && !isHost) ? NeonUI.Alpha(NeonUI.Cyan, 0.6f) : NeonUI.Border, 0f);
-                NeonUI.SetShown(slot.kick, iAmHost && !isMe);
+                NeonUI.SetShown(slot.kick, iAmHost && !isMe && !game.RoomQuickPlay);   // quick play has no host powers
             }
 
             if (ms == null || me == null)
             {
                 roomStatus.text = "Joining...";
                 NeonUI.SetEnabled(roomMainBtn, false);
+                return;
+            }
+
+            // QUICK PLAY runs itself: no READY / PLAY, just how long until it starts
+            NeonUI.SetShown(roomMainBtn, !game.RoomQuickPlay);
+            if (game.RoomQuickPlay)
+            {
+                int humans = game.HumansInRoom();
+                float left = game.QuickPlayStartsIn;
+                if (humans < MultiplayerGame.QuickPlayMinHumans) roomStatus.text = "QUICK PLAY  ·  waiting for another player to join...";
+                else if (iAmHost && left >= 0f) roomStatus.text = "QUICK PLAY  ·  starting in " + Mathf.CeilToInt(left) + " s  (bots fill the empty seats)";
+                else roomStatus.text = "QUICK PLAY  ·  starting soon...";
                 return;
             }
 

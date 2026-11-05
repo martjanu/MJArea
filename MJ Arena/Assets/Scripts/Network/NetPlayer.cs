@@ -338,7 +338,9 @@ namespace MJArena.Net
             transform.position = localRunner.transform.position;
             Running = localRunner.IsRunning;
             Grounded = localRunner.IsGrounded;
-            Speed = localRunner.CurrentSpeed;
+            // hanging on a chandelier: not running (other screens draw the ghost a little ahead by its speed - while it
+            // swings that pushed it off the rope, flying through the air)
+            Speed = localRunner.Hanging != null ? 0f : localRunner.CurrentSpeed;
             Flipped = localRunner.GravityDir < 0f;
             bool live = localRunner.IsRunning && !localRunner.IsDead;
             EffectId = (byte)(live ? localRunner.BadgeEffect : BoxEffect.None);
@@ -560,7 +562,7 @@ namespace MJArena.Net
         public void RPC_Chandelier(int id, float theta, float omega, bool hanging)
         {
             foreach (var ch in Chandelier.All)
-                if (ch != null && ch.Id == id) { ch.Remote(theta, omega, hanging); break; }
+                if (ch != null && ch.Id == id) { ch.Remote(theta, omega, hanging, ghost != null ? ghost.transform : null); break; }
         }
 
         [Rpc(RpcSources.All, RpcTargets.All)]

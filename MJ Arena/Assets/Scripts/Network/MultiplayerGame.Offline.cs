@@ -42,11 +42,11 @@ namespace MJArena.Net
             StopBrowsing();
             Status = State.Practice;
             PracticeIsSprint = sprint;
-            PracticeBest = PlayerPrefs.GetFloat(sprint ? PracticeSprintBestKey : PracticeBestKey, 0f);
+            PracticeBest = PlayerPrefs.GetFloat(sprint ? PracticeSprintBestKey : PracticeFullTimeKey, 0f);   // seconds (0 = no time yet)
             RestartPractice();
         }
 
-        /// <summary>Seconds since the start - frozen at the finish line (the sprint's score).</summary>
+        /// <summary>Seconds since the start - frozen at the finish line (practice's score, both modes).</summary>
         public float PracticeTime
         {
             get
@@ -88,7 +88,7 @@ namespace MJArena.Net
             // safety: running phase but the runner never started (e.g. it was reset late)
             if (Practice == PracticePhase.Running && !runner.IsRunning && !runner.IsDead && !runner.Finished) runner.StartRunning();
             if (Practice == PracticePhase.Running && runner.Finished && practiceFinishTime < 0f) practiceFinishTime = runner.CrossTime;   // the clock stops at the line
-            // the finish line in practice: a moment of dancing, then the end card (the full distance is the best there is)
+            // the finish line in practice: a moment of dancing, then the end card (with the time)
             if (Practice == PracticePhase.Running && runner.Finished && !runner.IsRunning)
             {
                 if (practiceFinishedAt < 0f) practiceFinishedAt = Time.time;

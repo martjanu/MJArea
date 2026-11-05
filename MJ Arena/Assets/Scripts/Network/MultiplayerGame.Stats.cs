@@ -84,6 +84,7 @@ namespace MJArena.Net
                 statsCrashed = false;
                 PlayerStats.LastRunNote = "";
                 XpAward.Clear();
+                CoinAward.Clear();
             }
             if (statsRunOn)
             {
@@ -115,6 +116,15 @@ namespace MJArena.Net
                 if (s.bestDistance > 0f) note = "NEW BEST DISTANCE!";
                 s.bestDistance = meters;
             }
+            if (statsRunKind == LevelGenerator.TrackKind.Normal && finished)
+            {
+                float t = runner.CrossTime - statsRunStart;
+                if (t > 0f && (s.bestFullSeconds <= 0f || t < s.bestFullSeconds))
+                {
+                    note = s.bestFullSeconds > 0f ? "NEW BEST 2.5 KM TIME!" : "FIRST 2.5 KM FINISH!";
+                    s.bestFullSeconds = t;
+                }
+            }
             if (statsRunKind == LevelGenerator.TrackKind.Sprint && finished)
             {
                 float t = runner.CrossTime - statsRunStart;
@@ -127,6 +137,7 @@ namespace MJArena.Net
             PlayerStats.AddNote(note);
             PlayerStats.Changed();
             PlayerStats.Save();
+            CheckAchievements();   // (distance, boxes, lightning, soap)
         }
 
         /// <summary>Places and whole matches, once per results card.</summary>
@@ -142,11 +153,14 @@ namespace MJArena.Net
                     {
                         CountPlace(Bots.Me.RunPlace, Bots.Me.RunPoints);
                         BotRunXp(Bots);
+                        Economy.RunPlace(Bots.Me.RunPlace);
                     }
                     if (phase == BotMatch.Phase.MatchOver)
                     {
                         CountMatch(false, Bots.Winner == Bots.Me);
                         MatchXp(false, Bots.Winner == Bots.Me);
+                        if (Bots.Winner == Bots.Me) Economy.MatchWin();
+                        CheckAchievements();
                     }
                     statsBotPhase = phase;
                 }
@@ -163,15 +177,29 @@ namespace MJArena.Net
                 if (p == MatchPhase.RunResults && ms.RunPlaces.Count >= 2 && ms.RunPlaces.TryGet(net.LocalPlayer, out place) && place > 0)
                 {
                     CountPlace(place, ms.RunPoints.TryGet(net.LocalPlayer, out points) ? points : 0);
+                    if (place == 1 && PlayerStats.Counting) { PlayerStats.Mine.onlineRunWins++; PlayerStats.Save(); }
                     OnlineRunXp(ms, points);
+                    Economy.RunPlace(place);
+                    CheckAchievements();
                 }
                 if (p == MatchPhase.MatchOver && ms.IsParticipant(net.LocalPlayer))
                 {
                     CountMatch(true, ms.Winner == net.LocalPlayer);
                     MatchXp(true, ms.Winner == net.LocalPlayer);
+                    if (ms.Winner == net.LocalPlayer) Economy.MatchWin();
+                    CheckAchievements();
                 }
                 statsNetPhase = p;
             }
+        }
+
+        /// <summary>Achievements reached (Economy): kept for the main menu's popup.</summary>
+        public static string PendingAchievements = "";
+
+        static void CheckAchievements()
+        {
+            string got = Economy.CheckAchievements();
+            if (got.Length > 0) PendingAchievements = PendingAchievements.Length > 0 ? PendingAchievements + "\n" + got : got;
         }
 
         static void CountPlace(int place, int points)

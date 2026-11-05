@@ -61,6 +61,8 @@ namespace MJArena.Net
         public bool RoomSprint { get; private set; }
         /// <summary>The current room's sprint map (Maps).</summary>
         public int RoomMap { get; private set; }
+        /// <summary>The current room is a QUICK PLAY room (starts and fills itself, BACKLOG 6).</summary>
+        public bool RoomQuickPlay { get; private set; }
 
         const string MaxPlayersKey = "MJArena.CreateMaxPlayers";
         const string RunsKey = "MJArena.CreateRuns", SprintKey = "MJArena.CreateSprint";
@@ -81,7 +83,9 @@ namespace MJArena.Net
         public enum PracticePhase { Countdown, Running, Crashed }
         [Header("Practice")]
         public float practiceCountdownSeconds = 3f;
-        const string PracticeBestKey = "MJArena.PracticeBest", PracticeSprintBestKey = "MJArena.PracticeSprintBest";
+        // practice keeps the best TIME of a finished run in both modes (BACKLOG 16); the old full-track best distance
+        // ("MJArena.PracticeBest") isn't used any more
+        public const string PracticeFullTimeKey = "MJArena.PracticeFullBestTime", PracticeSprintBestKey = "MJArena.PracticeSprintBest";
         public PracticePhase Practice { get; private set; }
         /// <summary>Practice on the 1 km straight: the score is your time, not how far you got.</summary>
         public bool PracticeIsSprint { get; private set; }
@@ -233,6 +237,7 @@ namespace MJArena.Net
             }
             ShowChaseLine(ChaseTarget);
             if (ms.HasStateAuthority) UpdateBotFastForward(ms, phase);
+            if (ms.HasStateAuthority && RoomQuickPlay) UpdateQuickPlay(ms);
 
             if (phase == MatchPhase.Waiting && lastPhase != MatchPhase.Waiting)
             {

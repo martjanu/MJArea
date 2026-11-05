@@ -203,7 +203,8 @@ namespace MJArena.Dev
             Func<Transform, bool> chainStart = t =>
             {
                 var c = t.GetComponent<Chandelier>();
-                if (c.next == null) return false;
+                // (the library tower's zigzag is a chain too, but its swing-only throws are checked by Dev/TowerCheck)
+                if (c.next == null || c.swingOnly) return false;
                 foreach (var o in Chandelier.All) if (o != null && o.next == c) return false;
                 return true;
             };

@@ -26,8 +26,7 @@ namespace MJArena.UI
             {
                 show = true;
                 trackBar.Add(game.PracticeDistance, NeonUI.Cyan, TrackBar.Mark.Running, true);
-                // your best distance so far (a sprint's best is a time, not a place on the track)
-                if (!game.PracticeIsSprint && game.PracticeBest > 0f) goal = game.PracticeBest;
+                // (no best mark: practice's best is a time now, not a place on the track - BACKLOG 16)
             }
             else if (current == ScreenId.Match && game.Status == MultiplayerGame.State.BotMatch && game.Bots != null)
             {

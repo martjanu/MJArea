@@ -13,12 +13,14 @@ namespace MJArena.Net
         public const float StartLineGap = 3f;
 
         /// <summary>Host: fill the empty slots of the room with bots (Normal difficulty).</summary>
-        public void AddBots()
+        /// <param name="upTo">Fill only up to this many runners in all (QUICK PLAY); -1 = every empty seat.</param>
+        public void AddBots(int upTo = -1)
         {
             var ms = MatchState.Instance;
             if (net == null || ms == null || !ms.HasStateAuthority || ms.Phase != MatchPhase.Waiting) return;
             var players = SortedPlayers();
             int max = RoomMaxPlayers > 0 ? RoomMaxPlayers : MatchState.MaxPlayers;
+            if (upTo > 0) max = Mathf.Min(max, upTo);
             var used = new HashSet<string>();
             var ids = new HashSet<int>();
             foreach (var np in players) { used.Add(np.NickText); if (np.IsBot) ids.Add(np.BotId); }
@@ -79,6 +81,8 @@ namespace MJArena.Net
                         { "runs", ms.RunsPerMatch },
                         { "mode", ms.Sprint ? 1 : 0 },
                         { "map", ms.MapId },
+                        { "qp", RoomQuickPlay ? 1 : 0 },
+                        { "ver", NetVersion },
                     });
                 }
             }
@@ -137,13 +141,9 @@ namespace MJArena.Net
             {
                 practiceLastDistance = Mathf.Max(0f, runner.Distance);
                 Practice = PracticePhase.Crashed;
-                if (PracticeIsSprint)
-                {
-                    // a sprint counts only when you reach the line; then the faster time is the better one
-                    float t = PracticeTime;
-                    if (runner.Finished && (PracticeBest <= 0f || t < PracticeBest)) SavePracticeBest(t, PracticeSprintBestKey);
-                }
-                else if (practiceLastDistance > PracticeBest) SavePracticeBest(practiceLastDistance, PracticeBestKey);
+                // only a run that reaches the finish line counts (both modes); then the faster time is the better one
+                float t = PracticeTime;
+                if (runner.Finished && (PracticeBest <= 0f || t < PracticeBest)) SavePracticeBest(t, PracticeIsSprint ? PracticeSprintBestKey : PracticeFullTimeKey);
                 return;
             }
             if (Status == State.InRoom && NetPlayer.Local != null)

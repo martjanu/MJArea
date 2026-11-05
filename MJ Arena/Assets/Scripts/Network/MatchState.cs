@@ -131,9 +131,10 @@ namespace MJArena.Net
 
         // ---------- host actions ----------
 
-        public void StartMatch()
+        /// <param name="quickPlay">QUICK PLAY starts by itself: nobody presses READY.</param>
+        public void StartMatch(bool quickPlay = false)
         {
-            if (!CanStart) return;
+            if (quickPlay ? !(HasStateAuthority && Phase == MatchPhase.Waiting && PresentPlayerCount() >= minPlayersToStart) : !CanStart) return;
             Totals.Clear();
             foreach (var np in NetPlayer.All)
                 if (np != null && np.Object != null && np.Object.IsValid && IsPresent(np.Owner) && Totals.Count < Cap)

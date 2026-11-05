@@ -97,18 +97,45 @@ namespace MJArena
         /// <summary>The swinging runner moves it.</summary>
         public void Drive(float th, float om) { theta = th; omega = om; }
 
-        /// <summary>Another player (online) grabbed / swings it (`hanging`) or let it go: take over their swing.</summary>
-        public void Remote(float th, float om, bool hanging)
+        /// <summary>Left swinging, it swings no wider than this: a ring thrown far up (a pumped throw goes to ~65 deg)
+        /// would hang so high and far out that the next runner couldn't reach it at all - over spikes, a death nobody
+        /// could avoid. Within 30 deg it's still catchable, just harder to time.</summary>
+        public static readonly float LeftSwingMax = 30f * Mathf.Deg2Rad;
+
+        /// <summary>Let go of: the swing it keeps is cut down to LeftSwingMax (the same on every machine).</summary>
+        public void Released()
+        {
+            theta = Mathf.Clamp(theta, -LeftSwingMax, LeftSwingMax);
+            // no more speed than would carry it past LeftSwingMax
+            float room = Mathf.Max(0f, Mathf.Cos(theta) - Mathf.Cos(LeftSwingMax));
+            float maxOmega = Mathf.Sqrt(2f * G / Radius * room);
+            omega = Mathf.Clamp(omega, -maxOmega, maxOmega);
+        }
+
+        /// <summary>Another player (online) grabbed / swings it (`hanging`) or let it go: take over their swing. While
+        /// they hang on it the rope is drawn to their ghost (so they never hang in the air next to it).</summary>
+        public void Remote(float th, float om, bool hanging, Transform ghost)
         {
             if (HasHangers) return;   // someone here is on it: ours drives it
             theta = th; omega = om;
             remoteUntil = hanging ? Time.time + 0.35f : -1f;   // their reports stop coming: it swings free
+            if (!hanging) Released();
+            remoteGhost = hanging ? ghost : null;
         }
+        Transform remoteGhost;
 
         void FixedUpdate()
         {
+            if (HasHangers) return;
+            float dt0 = Time.fixedDeltaTime;
+            if (Time.time < remoteUntil)
+            {
+                // someone online swings on it: keep it swinging smoothly between their reports (10 a second)
+                omega += -(G / Radius) * Mathf.Sin(theta) * dt0;
+                theta += omega * dt0;
+                return;
+            }
             // free (nobody on it, here or online): a damped swing back to hanging straight down
-            if (HasHangers || Time.time < remoteUntil) return;
             if (Mathf.Abs(theta) < 0.0005f && Mathf.Abs(omega) < 0.0005f) { theta = omega = 0f; return; }
             float dt = Time.fixedDeltaTime;
             omega += (-(G / Radius) * Mathf.Sin(theta) - Damping * omega) * dt;
@@ -286,6 +313,12 @@ namespace MJArena
             for (int i = hangers.Count - 1; i >= 0; i--) if (hangers[i] == null || hangers[i].Hanging != this) hangers.RemoveAt(i);
             float calm = Mathf.Clamp01(1f - (Mathf.Abs(theta) + Mathf.Abs(omega) * 0.3f) * 10f);
             shownAngle = theta * Mathf.Rad2Deg + (HasHangers ? 0f : Mathf.Sin(Time.time * 1.3f + pivot.x) * 4f * calm);
+            // a player online hangs on it: the rope goes to their ghost, wherever the network shows it
+            if (!HasHangers && Time.time < remoteUntil && remoteGhost != null && remoteGhost.gameObject.activeInHierarchy)
+            {
+                Vector2 d = (Vector2)remoteGhost.position - pivot;
+                if (d.sqrMagnitude < (Radius + 2f) * (Radius + 2f)) shownAngle = Mathf.Atan2(d.x, -d.y) * Mathf.Rad2Deg;
+            }
             if (swing != null) swing.localRotation = Quaternion.Euler(0f, 0f, shownAngle);
         }
     }
@@ -447,6 +480,42 @@ namespace MJArena
         public float ToX { get { return x1 + 1f; } }
         float ITimedHazard.FloorY { get { return floorY; } }
 
+        static RunnerController[] landers = new RunnerController[0];
+        static int landersFrame = -100;
+
+        /// <summary>
+        /// Someone coming down onto this floor (thrown off a chandelier, dropping from the floor above) right in front of
+        /// this ball: in the air they couldn't see it coming, so they would land with no time to jump it. This ball isn't
+        /// for them (practice / the "no fake hazards" castle: it puffs out instead of passing through).
+        /// </summary>
+        void SpareLanders(float f)
+        {
+            if (Time.frameCount - landersFrame > 10) { landers = FindObjectsByType<RunnerController>(FindObjectsSortMode.None); landersFrame = Time.frameCount; }
+            foreach (var r in landers)
+            {
+                if (r == null || r.IsDead || !r.IsRunning || r.IsGrounded || spared.Contains(r)) continue;
+                var rb = r.GetComponent<Rigidbody2D>();
+                if (rb == null) continue;
+                Vector3 p = r.transform.position;
+                float dy = p.y - 0.92f - floorY;
+                if (dy < 0.3f || dy > 9f) continue;
+                float vy = rb.linearVelocity.y, vx = Mathf.Max(rb.linearVelocity.x, 1f), g = vy > 0f ? r.GravityUp : r.GravityDown;
+                float land = (vy + Mathf.Sqrt(vy * vy + 2f * g * dy)) / g;   // when the feet reach this floor
+                if (land > 1.4f) continue;
+                float lx = p.x + vx * land;
+                if (lx < x0 - 1f || lx > x1 + 1f) continue;
+                if (f + land / Period >= 1f) continue;   // this ball is gone by then
+                float bx = x1 - (f + land / Period) * (x1 - x0);
+                float gap = bx - lx;
+                // meets them within half a second of touching down (or lands on it): no time to see it and jump
+                if (gap > -1.2f && gap / (vx + speed) < 0.5f)
+                {
+                    if (skipNotSpare) skipCycle = cycle; else spared.Add(r);
+                    return;
+                }
+            }
+        }
+
         /// <summary>Can this ball hit this runner (out of its puff, and the runner wasn't at the portal when it came)?</summary>
         public bool ArmedFor(RunnerController r) { return Active && !spared.Contains(r); }
 
@@ -474,6 +543,7 @@ namespace MJArena
             }
             float f = u - cycle;
             X = x1 - f * (x1 - x0);
+            if (cycle != skipCycle) SpareLanders(f);
             bool act;
             transform.position = PosAt(RunClock.Now, out act);
             float age = f * Period, left = (1f - f) * Period;

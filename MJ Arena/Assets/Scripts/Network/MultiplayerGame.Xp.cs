@@ -78,7 +78,9 @@ namespace MJArena.Net
         {
             var s = PlayerStats.Mine;
             XpAward.Set(s.xpQuarters, quarters, detail);
+            int before = PlayerLevel.LevelOf(s.xpQuarters);
             s.xpQuarters += Mathf.Max(0, quarters);
+            Economy.LevelUp(PlayerLevel.LevelOf(s.xpQuarters) - before);   // coins and a free CHEST per new level
             PlayerStats.Changed();
             PlayerStats.Save();
         }

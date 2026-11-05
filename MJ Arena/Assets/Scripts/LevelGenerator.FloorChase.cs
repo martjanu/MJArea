@@ -9,8 +9,11 @@ namespace MJArena
     public partial class LevelGenerator
     {
         readonly List<float>[] castleExits = { new List<float>(), new List<float>(), new List<float>() };
+        /// <summary>Where an upper floor simply ends (you drop to the one below without doing anything): not a way out
+        /// of a chase - running on would be enough to get away.</summary>
+        readonly List<float>[] castleEnds = { new List<float>(), new List<float>(), new List<float>() };
 
-        void ClearExits() { foreach (var l in castleExits) l.Clear(); }
+        void ClearExits() { foreach (var l in castleExits) l.Clear(); foreach (var l in castleEnds) l.Clear(); }
 
         void AddExit(int floor, float x) { if (floor >= 0 && floor < castleExits.Length) castleExits[floor].Add(x); }
 
@@ -19,7 +22,7 @@ namespace MJArena
         {
             foreach (var h in L.holes) AddExit(L.ln, (h.x + h.y) * 0.5f);
             foreach (var m in L.mirrors) AddExit(L.ln, m);
-            if (L.ln > 0) AddExit(L.ln, L.to);
+            if (L.ln > 0 && L.ln < castleEnds.Length) castleEnds[L.ln].Add(L.to);
         }
 
         /// <summary>Which castle floor a runner at this height is on (0 = ground; a jump doesn't change it).</summary>
@@ -28,10 +31,27 @@ namespace MJArena
             return Mathf.Clamp(Mathf.RoundToInt((runnerY - 0.92f - LaneTop(0)) / CastleLaneGap), 0, castleExits.Length - 1);
         }
 
-        /// <summary>A way off this floor between a little ahead of x and `within` metres ahead.</summary>
+        /// <summary>A way off this floor (one you have to take: a hole, a mirror, a chandelier, a climb) between a little
+        /// ahead of x and `within` metres ahead.</summary>
         public bool CastleExitAhead(int floor, float x, float within)
         {
             foreach (var e in castleExits[floor]) if (e > x + 2f && e < x + within) return true;
+            return false;
+        }
+
+        /// <summary>How far ahead the next way off this floor you have to take is (NaN = none within `within`).</summary>
+        public float CastleExitDistance(int floor, float x, float within)
+        {
+            float best = float.NaN;
+            foreach (var e in castleExits[floor])
+                if (e > x + 2f && e < x + within && (float.IsNaN(best) || e - x < best)) best = e - x;
+            return best;
+        }
+
+        /// <summary>Does this floor end (a plain drop to the floor below) within `within` metres ahead?</summary>
+        public bool CastleEndAhead(int floor, float x, float within)
+        {
+            foreach (var e in castleEnds[floor]) if (e > x - 1f && e < x + within) return true;
             return false;
         }
 
@@ -53,6 +73,7 @@ namespace MJArena
             c.kind = floor == 0 ? CastleChase.Kind.Boulder : CastleChase.Kind.Spirit;
             c.triggerX = x - 4f; c.floorTop = LaneTop(floor); c.endX = x + 1000f;
             c.endOnLeave = true; c.oneShot = true;
+            c.faster = CastleChase.StartGap / FloorChase.CatchSeconds;
             c.only = who;   // its own chase: others passing the same spot keep their own count
             return c;
         }
@@ -66,11 +87,15 @@ namespace MJArena
     public class FloorChase : MonoBehaviour
     {
         public const float Limit = 10f;
-        /// <summary>The way out must come within this many seconds of running (a chase catches you after ~10 s;
-        /// obstacles on the way cost time too).</summary>
-        const float ExitWithin = 6.5f;
+        /// <summary>A floor chase's usual catch time (the real one follows the next way out: CatchMin..).</summary>
+        public const float CatchSeconds = 6.5f;
 
         public LevelGenerator level;
+        /// <summary>It catches you a little after the next way out you could have taken: never before you had a chance
+        /// to get off the floor, never so late that just dodging the obstacles is enough.</summary>
+        public const float CatchMin = 5f, AfterExit = 1.5f;
+        /// <summary>Tests: floor chases started.</summary>
+        public static int Started;
         class Count { public int floor = -1; public float since; public CastleChase active; }
         readonly Dictionary<RunnerController, Count> counts = new Dictionary<RunnerController, Count>();
         RunnerController[] runners = new RunnerController[0];
@@ -97,8 +122,16 @@ namespace MJArena
                 int f = level.CastleFloorAt(p.y);
                 if (f != c.floor) { c.floor = f; c.since = Time.time; continue; }
                 if (c.active != null || Time.time - c.since < Limit) continue;
-                if (!level.CastleExitAhead(f, p.x, level.SpeedAt(d) * ExitWithin)) continue;   // no way out in time: wait for one
+                // 10 s on one floor: it comes, whatever is ahead - get off the floor (a mirror, a chandelier, a climb,
+                // a hole) to survive. It reaches you a moment after the next way off.
+                float v = level.SpeedAt(d);
+                float exit = level.CastleExitDistance(f, p.x, v * 30f);
+                if (float.IsNaN(exit)) continue;   // (no way off this floor at all ahead: the track always has one - wait for it)
+                float catchIn = Mathf.Max(exit / v + AfterExit, CatchMin);
                 c.active = level.StartFloorChase(f, p.x, r);
+                Started++;
+                c.active.faster = CastleChase.StartGap / catchIn;
+                c.active.maxSeconds = catchIn + 2f;
                 c.since = Time.time;   // still here 10 s after this one: another
             }
         }

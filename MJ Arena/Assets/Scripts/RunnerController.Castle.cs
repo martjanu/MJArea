@@ -121,7 +121,7 @@ namespace MJArena
                 bool driver = ch.Driver == this;
                 ch.LetGo(this);
                 // let go: it swings on from where we left it (and calms down) - for everyone
-                if (driver && !ch.HasHangers) { ch.Drive(hang.theta, hang.omega); if (Chandelier.Moved != null) Chandelier.Moved(this, ch, false); }
+                if (driver && !ch.HasHangers) { ch.Drive(hang.theta, hang.omega); ch.Released(); if (Chandelier.Moved != null) Chandelier.Moved(this, ch, false); }
             }
             Hanging = null;
         }
