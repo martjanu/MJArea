@@ -100,7 +100,8 @@ namespace MJArena.UI
             // achievements reached in the last match (or earlier, before achievements existed)
             Economy.CheckAchievements();
             var w = Economy.Mine;
-            menuCoins.text = w.coins + " COINS" + (w.chests > 0 ? "   ·   " + w.chests + (w.chests == 1 ? " CHEST" : " CHESTS") : "");
+            int chests = w.chests + w.epicChests;
+            menuCoins.text = w.coins + " COINS" + (chests > 0 ? "   ·   " + chests + (chests == 1 ? " CHEST" : " CHESTS") : "");
             MJArena.Net.MultiplayerGame.PendingAchievements = "";
             if (Economy.UnseenCount > 0)
             {

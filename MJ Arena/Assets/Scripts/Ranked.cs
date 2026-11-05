@@ -67,6 +67,104 @@ namespace MJArena
 
         static Ranked() { Tier = -1; Division = 3; }
 
+        static readonly string[] Months = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
+
+        /// <summary>This season: from the 1st to the last day of the month (UTC). "SEASON 1  ·  1 NOV - 30 NOV  ·  25 DAYS LEFT".</summary>
+        public static string SeasonDates
+        {
+            get
+            {
+                var now = DateTime.UtcNow;
+                int days = DateTime.DaysInMonth(now.Year, now.Month);
+                var end = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+                var left = end - now;
+                string rest = left.TotalDays >= 1 ? Mathf.FloorToInt((float)left.TotalDays) + (left.TotalDays >= 2 ? " DAYS LEFT" : " DAY LEFT")
+                            : Mathf.Max(1, Mathf.CeilToInt((float)left.TotalHours)) + " H LEFT";
+                string m = Months[now.Month - 1];
+                return "SEASON " + SeasonNumber(Season) + "  ·  1 " + m + " - " + days + " " + m + "  ·  " + rest;
+            }
+        }
+
+        /// <summary>Season 1 = November 2026 (the month ranked came out).</summary>
+        public static int SeasonNumber(string season)
+        {
+            int y, m;
+            if (string.IsNullOrEmpty(season) || season.Length < 7 || !int.TryParse(season.Substring(0, 4), out y) || !int.TryParse(season.Substring(5, 2), out m)) return 0;
+            return Mathf.Max(1, (y - 2026) * 12 + m - 10);
+        }
+
+        /// <summary>Your crown this season (1 gold = CHAMPION, 2 silver, 3 bronze; 0 none).</summary>
+        public static int Crown { get { var s = PlayerStats.Mine; return s.rankedCrownSeason == Season ? s.rankedCrown : 0; } }
+        public static bool Champion { get { return Crown == 1; } }
+
+        /// <summary>Everything others see about your rank, packed into NetPlayer.RankInfo:
+        /// bits 0-2 tier + 1 (0 unranked), 3-4 division, 5-7 last season's tier + 1, 8-15 its season number, 16-17 crown.</summary>
+        public static int MyRankInfo
+        {
+            get
+            {
+                var s = PlayerStats.Mine;
+                int tier = s.rankedMatches > 0 && Tier >= 0 ? Tier + 1 : 0;
+                int last = s.rankedLastTier >= 0 && s.rankedLastSeason.Length > 0 ? s.rankedLastTier + 1 : 0;
+                int season = last > 0 ? Mathf.Clamp(SeasonNumber(s.rankedLastSeason), 0, 255) : 0;
+                return tier | (Mathf.Clamp(Division, 1, 3) << 3) | (last << 5) | (season << 8) | (Crown << 16);
+            }
+        }
+
+        public struct Info
+        {
+            public int tier, division, lastTier, lastSeason, crown;   // tier / lastTier: -1 = none
+            public bool Champion { get { return crown == 1; } }
+            /// <summary>"GOLD II" (or "").</summary>
+            public string TierLabel { get { return tier >= 0 ? TierName(tier, division) : ""; } }
+            /// <summary>"S1 GOLD" (or "").</summary>
+            public string SeasonLabel { get { return lastTier >= 0 && lastSeason > 0 ? "S" + lastSeason + " " + TierNames[lastTier] : ""; } }
+        }
+
+        public static Info Unpack(int code)
+        {
+            return new Info
+            {
+                tier = (code & 7) - 1,
+                division = Mathf.Clamp((code >> 3) & 3, 1, 3),
+                lastTier = ((code >> 5) & 7) - 1,
+                lastSeason = (code >> 8) & 255,
+                crown = (code >> 16) & 3,
+            };
+        }
+
+        public static Info Mine { get { return Unpack(MyRankInfo); } }
+
+        public static readonly Color[] CrownColors = { Color.clear, new Color(1f, 0.82f, 0.24f), new Color(0.82f, 0.86f, 0.95f), new Color(0.85f, 0.5f, 0.28f) };
+
+        /// <summary>Once a season: were you in the last season's top 3? (the archived board version)</summary>
+        static async Task LookUpCrown()
+        {
+            var s = PlayerStats.Mine;
+            string now = Season;
+            if (s.rankedCrownSeason == now || !CloudSync.LoggedIn) return;
+            try
+            {
+                var versions = await LeaderboardsService.Instance.GetVersionsAsync(BoardId);
+                Unity.Services.Leaderboards.Models.LeaderboardVersion last = null;
+                if (versions != null && versions.Results != null)
+                    foreach (var v in versions.Results) if (v != null && (last == null || v.End > last.End)) last = v;
+                int crown = 0;
+                if (last != null)
+                {
+                    var top = await LeaderboardsService.Instance.GetVersionScoresAsync(BoardId, last.Id, new GetVersionScoresOptions { Limit = 3 });
+                    string me = AuthenticationService.Instance.PlayerId;
+                    if (top != null && top.Results != null)
+                        foreach (var e in top.Results) if (e.PlayerId == me && e.Rank < 3) crown = e.Rank + 1;
+                }
+                s.rankedCrown = crown;
+                s.rankedCrownSeason = now;
+                PlayerStats.Save();
+                if (crown > 0 && Changed != null) Changed();
+            }
+            catch (Exception e) { Debug.LogWarning("Ranked: couldn't look up last season (" + e.Message + ")"); }
+        }
+
         // ---------- season ----------
 
         /// <summary>Once per launch / login: a new month closes the old season (rewards + soft reset).</summary>
@@ -76,13 +174,19 @@ namespace MJArena
             string now = Season;
             if (string.IsNullOrEmpty(s.rankedSeason)) { s.rankedSeason = now; PlayerStats.Save(); return; }
             if (s.rankedSeason == now) return;
-            if (s.rankedMatches > 0 && s.rankedPeakTier >= 0)
+            if (s.rankedSeasonMatches > 0 && s.rankedPeakTier >= 0)
             {
-                int chests = s.rankedPeakTier + 1;   // BRONZE 1 .. NEON 6
-                Economy.Mine.chests += chests;
+                int chests = s.rankedPeakTier + 1;                 // BRONZE 1 .. NEON 6
+                int epic = Mathf.Max(0, s.rankedPeakTier - 2);     // PLATINUM 1, DIAMOND 2, NEON 3 of them EPIC or better
+                Economy.Mine.chests += chests - epic;
+                Economy.Mine.epicChests += epic;
                 Economy.Save();
-                SeasonNote = "SEASON " + s.rankedSeason + " ENDED\nYou reached " + TierNames[s.rankedPeakTier] + ":  +" + chests + (chests == 1 ? " CHEST" : " CHESTS");
+                SeasonNote = "SEASON " + SeasonNumber(s.rankedSeason) + " ENDED\nYou reached " + TierNames[s.rankedPeakTier] + ":  +" + chests + (chests == 1 ? " CHEST" : " CHESTS")
+                           + (epic > 0 ? "  (" + epic + " EPIC+)" : "");
+                s.rankedLastTier = s.rankedPeakTier;
+                s.rankedLastSeason = s.rankedSeason;
             }
+            else { s.rankedLastTier = -1; s.rankedLastSeason = ""; }
             s.rankedRating = StartRating + (Rating - StartRating) / 2;   // soft reset: about one tier down
             s.rankedPeakTier = -1;
             s.rankedSeasonMatches = 0;
@@ -232,7 +336,7 @@ namespace MJArena
         {
             if (!CloudSync.LoggedIn) return;
             CheckSeason();
-            if (!looked) { looked = true; var _ = Refresh(); }
+            if (!looked) { looked = true; var _ = Refresh(); var __ = LookUpCrown(); }
         }
     }
 }

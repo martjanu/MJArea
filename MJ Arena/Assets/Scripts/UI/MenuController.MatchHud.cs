@@ -40,6 +40,7 @@ namespace MJArena.UI
             public int total, runPoints, runPlace;
             public bool ran, isMe;
             public string ugsId;   // another logged-in player: can be added as a friend
+            public int crown;      // last ranked season's top 3
         }
         readonly List<Standing> standings = new List<Standing>();
         // by total points; equal totals: better place in this run first
@@ -253,6 +254,7 @@ namespace MJArena.UI
                 key = key * 31 + st.name.GetHashCode();
                 key = key * 31 + st.color.GetHashCode();
                 key = key * 31 + (st.ugsId ?? "").GetHashCode();
+                key = key * 31 + st.crown;
             }
             if (key == shownStandings) return;
             shownStandings = key;
@@ -280,6 +282,7 @@ namespace MJArena.UI
                 string ptsText = (!matchOver && st.ran) ? "+" + st.runPoints : "";
                 string totalText = st.total + " pts";
                 FillRow(r, placeText, nameText, st.color, ptsText, totalText);
+                NeonUI.SetCrown(r.name, st.crown);
                 // friend request: other logged-in players who aren't your friends yet (you must be logged in too)
                 bool canAdd = !string.IsNullOrEmpty(st.ugsId) && Friends.Status == Friends.State.Ready && !Friends.IsFriend(st.ugsId);
                 if (canAdd != r.add.gameObject.activeSelf || r.addId != st.ugsId)
@@ -290,7 +293,7 @@ namespace MJArena.UI
                     NeonUI.SetText(r.add, sent ? "OK" : "+");
                     NeonUI.SetEnabled(r.add, !sent);
                 }
-                if (st.isMe) { FillRow(myRow, placeText, nameText, NeonUI.Cyan, ptsText, totalText); mine = true; }
+                if (st.isMe) { FillRow(myRow, placeText, nameText, NeonUI.Cyan, ptsText, totalText); NeonUI.SetCrown(myRow.name, st.crown); mine = true; }
             }
 
             // Fit the card to the rows, but never taller than the screen; extra rows scroll.
@@ -333,6 +336,7 @@ namespace MJArena.UI
                     {
                         visible = true;
                         NeonUI.SetText(tag, p.IsBot ? p.Name : PlayerLevel.WithLevel(p.Name, PlayerLevel.Mine));   // bots show no level
+                        NeonUI.SetCrown(tag, p.IsBot ? 0 : Ranked.Crown);
                         NeonUI.SetColor(tag, p.IsBot ? NeonUI.Alpha(p.Color, 0.5f) : NeonUI.Cyan);   // yours stands out
                         if (!p.IsBot && tag.transform.GetSiblingIndex() != tag.transform.parent.childCount - 1)
                             tag.transform.SetAsLastSibling();                                          // and is drawn on top
@@ -352,6 +356,7 @@ namespace MJArena.UI
                 {
                     name = p.Name, tag = p.IsBot ? "  ·  BOT" : " (you)", color = p.IsBot ? p.Color : NeonUI.Cyan,
                     total = p.Total, runPoints = p.RunPoints, runPlace = p.RunPlace, ran = true, isMe = !p.IsBot,
+                    crown = p.IsBot ? 0 : Ranked.Crown,
                 });
             string winner = bm.Winner == null ? null : (bm.Winner.IsBot ? bm.Winner.Name : "YOU WIN!");
             ShowStandings(bm.RunNumber, bm.IsFinalRun, matchOver, winner, true);
@@ -412,6 +417,7 @@ namespace MJArena.UI
                             visible = true;
                             NeonUI.SetText(tag, PlayerLevel.WithLevel(game.DisplayName(np.Owner), np.Level));
                             NeonUI.SetColor(tag, isMe ? NeonUI.Cyan : np.PlayerColor);
+                            NeonUI.SetCrown(tag, np.IsBot ? 0 : np.Rank.crown);
                         }
                     }
                 }
@@ -434,6 +440,7 @@ namespace MJArena.UI
                 {
                     name = np == null ? "(left)" : game.DisplayName(kv.Key), tag = isMe ? " (you)" : "",
                     ugsId = np == null || isMe || np.IsBot ? null : np.UgsId.ToString(),
+                    crown = np == null || np.IsBot ? 0 : np.Rank.crown,
                     color = np == null ? NeonUI.Muted : (isMe ? NeonUI.Cyan : np.PlayerColor),
                     total = kv.Value, runPoints = pts, runPlace = place, ran = ran, isMe = isMe,
                 });

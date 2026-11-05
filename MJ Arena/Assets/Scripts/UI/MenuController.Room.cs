@@ -87,6 +87,7 @@ namespace MJArena.UI
                 slot.name.horizontalOverflow = HorizontalWrapMode.Wrap;
                 slot.name.verticalOverflow = VerticalWrapMode.Truncate;
                 slot.status = NeonUI.Label(slot.filled, "", NeonUI.Display, 12, NeonUI.Muted, TextAnchor.MiddleLeft);
+                slot.status.supportRichText = true;   // last season's badge ("S1 GOLD") in its tier colour
                 NeonUI.TopStretch(slot.status.rectTransform, 37, 18, 58, 50);
                 slot.kick = NeonUI.IconButton(slot.filled, "Kick", NeonUI.MidRight, NeonUI.MidRight, new Vector2(-8, 0), 40);
                 NeonUI.IconClose(slot.kick.transform, NeonUI.Muted, 14);
@@ -168,9 +169,18 @@ namespace MJArena.UI
                 bool isMe = np == me;
                 bool isHost = ms != null && np.Owner == ms.Host;
                 slot.player = np.Owner;
+                // ranked: last season's badge after the name ("S1 GOLD"), this season's tier on the status line, a crown for the top 3
+                var rank = np.IsBot ? new Ranked.Info { tier = -1, lastTier = -1 } : np.Rank;
+                string badge = rank.SeasonLabel.Length > 0
+                    ? "<color=#" + ColorUtility.ToHtmlStringRGB(Ranked.TierColors[rank.lastTier]) + ">" + rank.SeasonLabel + "</color>  ·  " : "";
                 NeonUI.SetText(slot.name, isMe ? game.DisplayName(np.Owner) + " (you)" : game.DisplayName(np.Owner));
+                NeonUI.SetCrown(slot.name, rank.crown);
                 string state = isHost ? "HOST" : (np.IsBot ? "BOT" : (np.Ready ? "READY" : "NOT READY"));
-                NeonUI.SetText(slot.status, np.Level > 0 ? "LV " + np.Level + "  ·  " + state : state);   // bots have no level
+                if (game.RoomQuickPlay && !np.IsBot) state = "";   // quick play / ranked: no host powers, no READY
+                string tierText = (rank.tier >= 0 ? rank.TierLabel + "  ·  " : "") + badge;
+                string line = (np.Level > 0 ? "LV " + np.Level + "  ·  " : "") + tierText + state;   // bots have no level
+                if (line.EndsWith("  ·  ")) line = line.Substring(0, line.Length - 5);
+                NeonUI.SetText(slot.status, line);
                 NeonUI.SetColor(slot.status, isHost ? NeonUI.Yellow : (np.IsBot ? NeonUI.Magenta : (np.Ready ? NeonUI.Cyan : NeonUI.Muted)));
                 slot.avatar.Set(isMe ? NeonUI.Cyan : np.PlayerColor, isMe ? Cosmetics.Mine : np.Look);
                 slot.avatar.Ready = np.Ready && !isHost;   // dances once ready

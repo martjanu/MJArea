@@ -14,6 +14,8 @@ namespace MJArena
         public Look look;
         /// <summary>Always wear your saved outfit (the customize preview has no runner to ask).</summary>
         public bool useMine;
+        /// <summary>Last ranked season's champion: wears the CHAMPION trail instead of their own (BACKLOG 15).</summary>
+        public bool champion;
 
         StickmanVisual visual;
         RunnerController runner;
@@ -65,7 +67,7 @@ namespace MJArena
 
         void LateUpdate()
         {
-            if (useMine || (runner != null && runner.isLocalPlayer)) look = Cosmetics.Mine;
+            if (useMine || (runner != null && runner.isLocalPlayer)) { look = Cosmetics.Mine; champion = Ranked.Champion; }
             bool show = visual != null && !visual.IsShattered && !visual.IsFrog && !visual.Hidden;   // a frog wears nothing
 
             if (visual != null)
@@ -77,8 +79,9 @@ namespace MJArena
             if (show) OutfitShapes.Draw(strokes, look, visual.Pose, Time.time, true);
             DrawStrokes();
             UpdateTrail(show);
-            UpdateDarkFlames(show && Cosmetics.IsDarkMage(CosmeticSlot.Trail, look[CosmeticSlot.Trail]));
-            UpdateSpears(show && Cosmetics.IsSpartan(CosmeticSlot.Trail, look[CosmeticSlot.Trail]));
+            UpdateDarkFlames(show && !champion && Cosmetics.IsDarkMage(CosmeticSlot.Trail, look[CosmeticSlot.Trail]));
+            UpdateSpears(show && !champion && Cosmetics.IsSpartan(CosmeticSlot.Trail, look[CosmeticSlot.Trail]));
+            UpdateCrowns(show && champion);
         }
 
         // ---------- DARK MAGE trail: black flames with a blue rim rising off the whole body (a particle system) ----------
@@ -177,6 +180,89 @@ namespace MJArena
             for (int i = strokes.strokes.Count; i < lines.Count; i++) if (lines[i].enabled) lines[i].enabled = false;
         }
 
+        // ---------- CHAMPION trail: a gold chain of little glowing crowns, fading through the UNIQUE colours ----------
+
+        const int ChampionStyle = 1000;
+        const float CrownEvery = 0.12f, CrownLife = 0.9f;
+        readonly List<LineRenderer> crowns = new List<LineRenderer>();
+        readonly List<float> crownBorn = new List<float>();
+        float nextCrown;
+        static readonly Vector3[] CrownShape =
+        {
+            new Vector3(-0.2f, -0.12f), new Vector3(-0.2f, 0.12f), new Vector3(-0.1f, 0f), new Vector3(0f, 0.17f),
+            new Vector3(0.1f, 0f), new Vector3(0.2f, 0.12f), new Vector3(0.2f, -0.12f),
+        };
+
+        void ChampionTrail()
+        {
+            float alpha = visual != null ? visual.alpha : 1f;
+            if (trailStyle != ChampionStyle)
+            {
+                trailStyle = ChampionStyle;
+                trail.enabled = true;
+                trail.time = 0.55f;
+                trail.widthCurve = AnimationCurve.Linear(0f, 0.1f, 1f, 0.02f);
+                trail.widthMultiplier = 1f;
+                trail.sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(Color.white, 2.4f));
+                trail.Clear();
+            }
+            // gold at the runner, through the UNIQUE colours further back
+            float t = Time.time;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.85f, 0.3f), 0f), new GradientColorKey(Rarities.ColorOf(Rarity.Unique, t), 0.5f), new GradientColorKey(Rarities.ColorOf(Rarity.Unique, t + 2f), 1f) },
+                      new[] { new GradientAlphaKey(alpha, 0f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = g;
+            if ((transform.position - lastPos).sqrMagnitude > 9f) trail.Clear();
+            lastPos = transform.position;
+            trail.transform.localPosition = TrailFrom;
+        }
+
+        /// <summary>Little crowns left behind the champion every few metres; each glows, shrinks and fades.</summary>
+        void UpdateCrowns(bool on)
+        {
+            float now = Time.time;
+            float alpha = visual != null ? visual.alpha : 1f;
+            if (on && now >= nextCrown)
+            {
+                nextCrown = now + CrownEvery;
+                LineRenderer lr = null;
+                int slot = -1;
+                for (int i = 0; i < crowns.Count; i++) if (now - crownBorn[i] > CrownLife) { slot = i; break; }
+                if (slot < 0)
+                {
+                    lr = NeonDraw.Line(null, "Crown", Color.white, 0.045f, true, CrownShape, 16 + (visual != null ? visual.SortingOffset : 0));
+                    lr.useWorldSpace = false;
+                    crowns.Add(lr);
+                    crownBorn.Add(now);
+                    slot = crowns.Count - 1;
+                }
+                lr = crowns[slot];
+                crownBorn[slot] = now;
+                lr.transform.position = trail.transform.position + new Vector3(0f, Mathf.Sin(now * 9f) * 0.08f, 0f);
+                lr.enabled = true;
+            }
+            for (int i = 0; i < crowns.Count; i++)
+            {
+                var lr = crowns[i];
+                if (lr == null) continue;
+                float age = (now - crownBorn[i]) / CrownLife;
+                if (age >= 1f || !on && age >= 1f) { if (lr.enabled) lr.enabled = false; continue; }
+                float k = 1f - age;
+                lr.transform.localScale = Vector3.one * Mathf.Lerp(0.5f, 1.2f, k);
+                var c = Color.Lerp(Rarities.ColorOf(Rarity.Unique, now + i * 0.3f), new Color(1f, 0.85f, 0.3f), k);
+                // one shared glowing white material; the colour rides on the vertex colours (no material per colour)
+                lr.sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(Color.white, 2.2f));
+                c.a = alpha * k;
+                lr.startColor = c;
+                lr.endColor = c;
+            }
+        }
+
+        void OnDestroy()
+        {
+            foreach (var lr in crowns) if (lr != null) Destroy(lr.gameObject);
+        }
+
         Vector3[] Buffer(int n)
         {
             Vector3[] b;
@@ -186,6 +272,8 @@ namespace MJArena
 
         void UpdateTrail(bool show)
         {
+            if (champion && show) { ChampionTrail(); return; }
+            if (trailStyle == ChampionStyle) trailStyle = -2;   // back to the own trail: set it up again
             int style = show ? look[CosmeticSlot.Trail] : 0;
             float alpha = visual != null ? visual.alpha : 1f;
             if (style != trailStyle || !Mathf.Approximately(alpha, trailAlpha))

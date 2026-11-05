@@ -69,6 +69,9 @@ namespace MJArena.Net
         [Networked] public NetworkString<_32> UgsId { get; set; }
         /// <summary>The player's ranked rating (for everyone's rating maths in a ranked match).</summary>
         [Networked] public int Rating { get; set; }
+        /// <summary>Tier, last season's badge and crown, packed (Ranked.MyRankInfo / Ranked.Unpack).</summary>
+        [Networked] public int RankInfo { get; set; }
+        public Ranked.Info Rank { get { return Ranked.Unpack(RankInfo); } }
         byte seenAirJump, seenRevive, seenCatch;
         bool seenInit;
         public Look Look { get { return new Look(LookCode, LookCode2); } }
@@ -210,6 +213,7 @@ namespace MJArena.Net
                 Level = PlayerLevel.Mine;
                 UgsId = Friends.MyId;
                 Rating = Ranked.Rating;
+                RankInfo = Ranked.MyRankInfo;
                 // your own runner (FindFirstObjectByType could return a bot's clone of it)
                 localRunner = MultiplayerGame.Instance != null ? MultiplayerGame.Instance.runner : FindFirstObjectByType<RunnerController>();
                 if (ghost != null) ghost.gameObject.SetActive(false);
@@ -333,6 +337,7 @@ namespace MJArena.Net
             if (!IsBot && Level != PlayerLevel.Mine) Level = PlayerLevel.Mine;   // levels up mid-match
             if (!IsBot && UgsId.ToString() != Friends.MyId) UgsId = Friends.MyId;   // logged in while in the room
             if (!IsBot && Rating != Ranked.Rating && (MatchState.Instance == null || MatchState.Instance.Phase == MatchPhase.Waiting)) Rating = Ranked.Rating;
+            if (!IsBot && RankInfo != Ranked.MyRankInfo) RankInfo = Ranked.MyRankInfo;
             if (IsBot && localRunner == null) MakeBotRunner();   // host changed: the new host takes the bot over
             if (localRunner == null) return;
             if (IsBot)
@@ -452,7 +457,7 @@ namespace MJArena.Net
             // shields: the same bubbles you see on yourself (one per shield); a pop when one breaks
             int shields = show && !Dead ? ShieldLayers : 0;
             RunnerController.ShowShieldRings(ghost.transform, shieldRings, shields, Look[CosmeticSlot.Shield]);
-            if (ghostOutfit != null) ghostOutfit.look = Look;
+            if (ghostOutfit != null) { ghostOutfit.look = Look; ghostOutfit.champion = !IsBot && Rank.Champion; }
             if (shields < lastShields && show && !Dead)
                 Explosion.Spawn(ghost.transform.position, BoxEffects.ColorOf(BoxEffect.Shield), 1.8f, 0.4f);
             lastShields = shields;

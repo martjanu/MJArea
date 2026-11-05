@@ -71,9 +71,10 @@ namespace MJArena.UI
         {
             var w = Economy.Mine;
             NeonUI.SetText(shopCoins, w.coins + " COINS");
-            NeonUI.SetText(shopChestInfo, w.chests > 0 ? "Unopened: " + w.chests : "No chests yet");
-            NeonUI.SetEnabled(shopOpenChest, w.chests > 0);
-            NeonUI.SetText(shopOpenChest, w.chests > 0 ? "OPEN (" + w.chests + ")" : "OPEN");
+            int all = w.chests + w.epicChests;
+            NeonUI.SetText(shopChestInfo, all > 0 ? "Unopened: " + all + (w.epicChests > 0 ? "  (" + w.epicChests + " EPIC+)" : "") : "No chests yet");
+            NeonUI.SetEnabled(shopOpenChest, all > 0);
+            NeonUI.SetText(shopOpenChest, all > 0 ? "OPEN (" + all + ")" : "OPEN");
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             var p = PlayerStats.Mine;
             var sb = new System.Text.StringBuilder();

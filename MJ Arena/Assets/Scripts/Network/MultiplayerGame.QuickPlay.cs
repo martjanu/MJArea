@@ -13,7 +13,7 @@ namespace MJArena.Net
         /// **Change it whenever a [Networked] field, an RPC, the BoxEffect enum or the track generation changes** -
         /// the same moments the notes say "new builds". Rooms carry it as the session property "ver".
         /// </summary>
-        public const int NetVersion = 2026110502;   // 2026-11-05 (2nd): NetPlayer.UgsId
+        public const int NetVersion = 2026110503;   // 2026-11-05 (3rd): NetPlayer.UgsId, Rating, RankInfo
         public const float QuickPlayWait = 30f;
 
         float quickPlayAt = -1f, quickPlayStartAt = -1f;

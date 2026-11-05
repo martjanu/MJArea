@@ -78,6 +78,7 @@ namespace MJArena.UI
             NeonUI.SetToggle(boardRankedTab, boardRanked);
             boardHead.level.text = boardRanked ? "TIER" : "LEVEL";
             boardHead.xp.text = boardRanked ? "RATING" : "TOTAL XP";
+            boardHead.name.text = "PLAYER";
             if (boardRanked) { RefreshRankedBoard(request); return; }
             bool loggedIn = CloudSync.LoggedIn;
             NeonUI.SetShown(boardLogIn, !loggedIn && CloudSync.Status == CloudSync.State.Guest);
@@ -163,6 +164,7 @@ namespace MJArena.UI
             }
             boardContent.sizeDelta = new Vector2(0, entries.Count * 30f);
             ShowBoardStatus(entries.Count == 0 ? "No ranked players yet this season. Be the first!" : "");
+            boardHead.name.text = "PLAYER   ·   " + Ranked.SeasonDates;
             var me = result.Value;
             if (loggedIn)
                 boardMine.text = me.rank > 0

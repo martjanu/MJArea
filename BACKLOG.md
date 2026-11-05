@@ -2,7 +2,7 @@
 
 Work planned for later, roughly in the order it makes sense to do it. Added 2026-11-01, status updated 2026-11-02.
 
-**Open:** 15 Ranked extras (crowns, champion trail, season badge, tier badges on cards / name tags). (14: real-money coin packs still need a payment provider.)
+**Open:** nothing big. (14: real-money coin packs still need a payment provider; 15: Cloud Code checks of ranked results later.)
 **Done:** 1 Sync, 2 XP, 5 Stats, 7 in-game settings, 8 Spartan / Dark Mage, 9 room animation, 10 style options, 11 Leaderboard, 13 DARK MAGE CASTLE 2.5 km; both bugs (host double sound, second life + orb).
 **Outside the code - DONE 2026-11-02 (developer):** privacy policy on the itch.io page; Google sign-in app published (Audience); Google sign-in tried in the itch.io WebGL build.
 
@@ -185,11 +185,14 @@ Builds on 2 (XP / levels), 3 (skin unlock) and 4 (rarity); saved with 1 (Sync).
   are shop-only, box-only or level rewards; whether the secret sets (Dark Mage / Spartan) ever appear in boxes
   (probably never: they stay code-only); bots unaffected.
 
-## 15. Ranked mode (added 2026-11-04) - core DONE 2026-11-05
+## 15. Ranked mode (added 2026-11-04) - DONE 2026-11-05
 - **Built:** RANKED button (MULTIPLAYER), rating matchmaking with widening, auto-start, pairwise Elo, tiers by board
   percent with divisions, monthly seasons (chests for the peak tier + soft reset), "ranked_rating" board (RANKED tab
-  on TOP 100). **Still open:** top-3 crowns, CHAMPION trail, "S1 GOLD" season badge, tier badges on room cards /
-  name tags (networked), guaranteed EPIC in high-tier boxes, Cloud Code checks.
+  on TOP 100); then the extras: top-3 crowns (from the board's archived version, drawn after the name on room cards,
+  name tags, results and the MULTIPLAYER menu), CHAMPION trail (gold, through the UNIQUE colours, little crowns),
+  "S1 GOLD" season badge + tier on room cards, EPIC+ chests for PLATINUM 1 / DIAMOND 2 / NEON 3 of the season chests,
+  season dates on screen ("SEASON 1 · 1 NOV - 30 NOV · 25 DAYS LEFT"; seasons = calendar months, UTC).
+  **Later:** Cloud Code checks of results.
 Needs 1 (accounts) and the matchmaking part of 6 (public server / quick play); ranked list next to the TOP 100 (11).
 - **RANKED button** (main menu): joins a queue and is matched with players of a similar rank - no room codes,
   no hand-made rooms. Logged-in players only.

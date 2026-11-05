@@ -58,6 +58,12 @@ namespace MJArena
         public int rankedRating, rankedMatches, rankedSeasonMatches, rankedWins;
         public int rankedPeakTier = -1;
         public string rankedSeason = "";
+        /// <summary>The last season you played: its peak tier (-1 none) and name - the "S1 GOLD" badge for this season.</summary>
+        public int rankedLastTier = -1;
+        public string rankedLastSeason = "";
+        /// <summary>Your crown from the last season's top 3 (1 gold = CHAMPION, 2 silver, 3 bronze; 0 none), valid in rankedCrownSeason.</summary>
+        public int rankedCrown;
+        public string rankedCrownSeason = "";
         public int onlineMatches, onlineMatchWins;
 
         // ---- mystery boxes ----

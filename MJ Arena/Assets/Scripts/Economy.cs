@@ -18,6 +18,8 @@ namespace MJArena
         public int[] owned = new int[Cosmetics.Slots];
         /// <summary>Chests won but not opened yet.</summary>
         public int chests;
+        /// <summary>Chests that give EPIC or better (ranked season rewards for PLATINUM and up); opened first.</summary>
+        public int epicChests;
         /// <summary>Achievements done, by id ("win10,km100").</summary>
         public string achievements = "";
         /// <summary>The starter styles and everything worn before locks existed have been given.</summary>
@@ -138,10 +140,14 @@ namespace MJArena
         public static bool OpenChest(out ChestPrize prize)
         {
             prize = new ChestPrize();
-            if (Mine.chests <= 0) return false;
-            int roll = UnityEngine.Random.Range(0, 1000), acc = 0;
-            var rarity = Rarity.Common;
-            for (int i = 0; i < ChestOdds.Length; i++) { acc += ChestOdds[i]; if (roll < acc) { rarity = (Rarity)i; break; } }
+            if (Mine.chests <= 0 && Mine.epicChests <= 0) return false;
+            bool epic = Mine.epicChests > 0;
+            // an EPIC+ chest rolls only among EPIC, LEGENDARY and MYTHIC (same odds between them)
+            int from = epic ? (int)Rarity.Epic : 0, sum = 0;
+            for (int i = from; i < ChestOdds.Length; i++) sum += ChestOdds[i];
+            int roll = UnityEngine.Random.Range(0, sum), acc = 0;
+            var rarity = (Rarity)from;
+            for (int i = from; i < ChestOdds.Length; i++) { acc += ChestOdds[i]; if (roll < acc) { rarity = (Rarity)i; break; } }
             var pool = new List<KeyValuePair<CosmeticSlot, int>>();
             for (int i = 0; i < Cosmetics.Slots; i++)
             {
@@ -151,7 +157,7 @@ namespace MJArena
             }
             if (pool.Count == 0) return false;
             var pick = pool[UnityEngine.Random.Range(0, pool.Count)];
-            Mine.chests--;
+            if (epic) Mine.epicChests--; else Mine.chests--;
             prize.slot = pick.Key; prize.style = pick.Value; prize.rarity = rarity;
             prize.duplicate = Owns(pick.Key, pick.Value);
             if (prize.duplicate) { prize.refund = Price(pick.Key, pick.Value) / 2; Mine.coins += prize.refund; }

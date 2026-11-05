@@ -165,7 +165,10 @@ namespace MJArena.UI
                     RefreshLeaderboard();
                     break;
                 case ScreenId.Online:
-                    NeonUI.SetText(onlineRankLine, CloudSync.LoggedIn ? Ranked.TierText + "   ·   RATING " + Ranked.Rating : "LOG IN TO PLAY RANKED");
+                    NeonUI.SetText(onlineRankLine, CloudSync.LoggedIn ? Ranked.TierText + "   ·   RATING " + Ranked.Rating
+                        + (Ranked.Mine.SeasonLabel.Length > 0 ? "   ·   " + Ranked.Mine.SeasonLabel : "") : "LOG IN TO PLAY RANKED");
+                    NeonUI.SetCrown(onlineRankLine, Ranked.Crown);
+                    NeonUI.SetText(onlineSeasonLine, Ranked.SeasonDates);
                     NeonUI.SetColor(onlineRankLine, CloudSync.LoggedIn ? Ranked.TierColor : NeonUI.Muted);
                     break;
                 case ScreenId.Shop:

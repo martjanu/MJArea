@@ -337,7 +337,7 @@ namespace MJArena.UI
         // multiplayer menu (create / join)
         // =====================================================================
 
-        Text onlineRankLine;
+        Text onlineRankLine, onlineSeasonLine;
 
         void BuildOnline()
         {
@@ -357,6 +357,8 @@ namespace MJArena.UI
             });
             onlineRankLine = NeonUI.Label(s, "", NeonUI.Display, 12, NeonUI.Muted, TextAnchor.MiddleCenter,
                 NeonUI.Center, NeonUI.Center, new Vector2(160, 0), new Vector2(300, 18));
+            onlineSeasonLine = NeonUI.Label(s, "", NeonUI.Body, 11, NeonUI.Muted, TextAnchor.MiddleCenter,
+                NeonUI.Center, NeonUI.Center, new Vector2(160, 92), new Vector2(320, 16));
             var create = NeonUI.Button(s, "CREATE ROOM", ButtonStyle.Ghost, 20,
                 NeonUI.Center, NeonUI.Center, new Vector2(-160, -50), new Vector2(300, 50));
             create.onClick.AddListener(() => Show(ScreenId.Create));
