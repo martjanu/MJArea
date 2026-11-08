@@ -21,14 +21,17 @@ namespace MJArena.UI
         readonly Dictionary<Button, System.Action> mapPicked = new Dictionary<Button, System.Action>();
 
         /// <summary>Every map you can pick: (its mode - sprint track?, map of that track).</summary>
-        static readonly bool[] EntrySprint = { false, false, true, true };
-        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.CastleFull, Maps.NeonDash, Maps.DarkMageCastle };
+        static readonly bool[] EntrySprint = { false, false, false, true, true, true };
+        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.CastleFull, Maps.SpartaFull, Maps.NeonDash, Maps.DarkMageCastle, Maps.SpartaSprint };
+        /// <summary>The picker being opened belongs to PRACTICE (the only screen that lists practice-only maps).</summary>
+        static bool pickingForPractice;
+        readonly List<bool> mapButtonPractice = new List<bool>();
         /// <summary>The modes, in the mode window's order.</summary>
         static readonly bool[] Modes = { false, true };
 
         static string EntryName(int e) { return Maps.Name(EntrySprint[e], EntryMap[e]); }
         static string EntryTrack(int e) { return TrackName(EntrySprint[e]); }
-        static int EntryIcon(int e) { return EntrySprint[e] ? EntryMap[e] : (EntryMap[e] == Maps.CastleFull ? UIMapIcon.CastleTall : UIMapIcon.Gauntlet); }
+        static int EntryIcon(int e) { return EntrySprint[e] ? EntryMap[e] : (EntryMap[e] == Maps.CastleFull ? UIMapIcon.CastleTall : EntryMap[e] == Maps.SpartaFull ? Maps.SpartaSprint : UIMapIcon.Gauntlet); }
         static int EntryOf(bool sprint)
         {
             for (int e = 0; e < EntrySprint.Length; e++)
@@ -39,8 +42,40 @@ namespace MJArena.UI
         static List<int> EntriesOf(bool sprint)
         {
             var list = new List<int>();
-            for (int e = 0; e < EntrySprint.Length; e++) if (EntrySprint[e] == sprint) list.Add(e);
+            for (int e = 0; e < EntrySprint.Length; e++)
+                if (EntrySprint[e] == sprint && (pickingForPractice || !Maps.PracticeOnly(sprint, EntryMap[e]))) list.Add(e);
             return list;
+        }
+
+        int previewKey = -1;
+
+        /// <summary>
+        /// On CREATE / BOT MATCH / PRACTICE the track behind the menu is the picked map's start (developer: you see
+        /// where you'll run); anywhere else in the menus the default track. Only while no game is on - a room or a run
+        /// owns the track then.
+        /// </summary>
+        void UpdateMapPreview()
+        {
+            if (game == null || game.Status != MJArena.Net.MultiplayerGame.State.Offline) { previewKey = -1; return; }
+            bool sprint = false; int map = 0;
+            if (current == ScreenId.Create || current == ScreenId.BotSetup || current == ScreenId.PracticeSetup)
+            {
+                RectTransform scr;
+                if (screens.TryGetValue(current, out scr))
+                    for (int i = 0; i < mapButtons.Count; i++)
+                    {
+                        if (mapButtons[i] == null || !mapButtons[i].transform.IsChildOf(scr)) continue;
+                        sprint = mapButtonSprint[i]();
+                        map = mapButtonPractice[i] ? Maps.Choice(sprint) : Maps.OnlineChoice(sprint);
+                        break;
+                    }
+            }
+            int key = (sprint ? 100 : 0) + map;
+            if (key == previewKey) return;
+            bool fromGame = previewKey < 0;
+            previewKey = key;
+            if (fromGame && key == 0) return;   // back from a game: it already put the default track back
+            game.PreviewMap(sprint, map);
         }
 
         const string MapPickedKey = "MJArena.MapPicked";
@@ -162,7 +197,7 @@ namespace MJArena.UI
 
         /// <summary>The mode button of a set-up screen: shows the mode; `sprint` reads it, `setSprint` sets it.</summary>
         Button ModeButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, System.Func<bool> sprint, System.Action<bool> setSprint,
-            System.Func<bool> chosen = null)
+            System.Func<bool> chosen = null, bool practice = false)
         {
             var b = NeonUI.Button(parent, TrackName(sprint()), ButtonStyle.Ghost, 13, anchor, anchor, pos, size);
             modeButtons.Add(b);
@@ -174,6 +209,7 @@ namespace MJArena.UI
             {
                 System.Action after = null;
                 if (mapIndex < mapButtons.Count) mapPicked.TryGetValue(mapButtons[mapIndex], out after);
+                pickingForPractice = practice;
                 OpenModePicker(sprint(), setSprint, after);
             });
             return b;
@@ -182,7 +218,7 @@ namespace MJArena.UI
         /// <summary>The map button of a set-up screen: "CHOOSE MAP" until a map has been picked, then its icon and
         /// name. `sprint` reads the screen's mode: the window lists only that mode's maps.</summary>
         Button MapButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, System.Func<bool> sprint,
-            System.Func<bool> chosen = null, System.Action onPicked = null)
+            System.Func<bool> chosen = null, System.Action onPicked = null, bool practice = false)
         {
             var b = NeonUI.Button(parent, "CHOOSE MAP", ButtonStyle.Ghost, 13, anchor, anchor, pos, size);
             var icon = NeonUI.Node("MapIcon", b.transform);
@@ -193,10 +229,12 @@ namespace MJArena.UI
             int modeIndex = modeButtons.Count - 1;
             b.onClick.AddListener(() =>
             {
+                pickingForPractice = practice;
                 if (modeIndex >= 0 && modeButtonChosen[modeIndex] != null && !modeButtonChosen[modeIndex]()) modeButtons[modeIndex].onClick.Invoke();
                 else OpenMapPicker(sprint(), onPicked);
             });
             mapButtons.Add(b);
+            mapButtonPractice.Add(practice);
             mapButtonSprint.Add(sprint);
             mapButtonChosen.Add(chosen);
             if (onPicked != null) mapPicked[b] = onPicked;
@@ -214,9 +252,12 @@ namespace MJArena.UI
                 var b = mapButtons[i];
                 if (b == null) continue;
                 bool sprint = mapButtonSprint[i]();
+                pickingForPractice = mapButtonPractice[i];
                 // a mode with one map needs no choosing; CREATE shows its map only once picked there
                 bool shown = mapButtonChosen[i] != null ? mapButtonChosen[i]() : MapPicked || EntriesOf(sprint).Count == 1;
                 int e = EntryOf(sprint);
+                // (a practice-only pick shows as the first map on the other screens: that is what they will use)
+                if (!pickingForPractice && Maps.PracticeOnly(sprint, EntryMap[e])) e = EntriesOf(sprint)[0];
                 var label = NeonUI.LabelOf(b);
                 NeonUI.SetText(label, shown ? EntryName(e) : "CHOOSE MAP");
                 var g = b.GetComponentInChildren<UIMapIcon>(true);
@@ -282,6 +323,18 @@ namespace MJArena.UI
                 Bar(vh, P(0.5f, 0.55f), P(0.5f, 0.55f + f), 6f, violet);
                 Bar(vh, P(-0.5f, 0.88f), P(-0.5f, 0.88f + f), 6f, violet);
                 Bar(vh, P(0.3f, 0.2f), P(0.3f, 0.2f + f), 6f, violet);
+            }
+            else if (map == Maps.SpartaSprint)
+            {
+                // SPARTA: a bronze aspis with a red lambda, a spear behind it, the dusk road
+                Color bronze = new Color(0.88f, 0.66f, 0.37f), red = new Color(0.8f, 0.15f, 0.22f), dusk = new Color(0.55f, 0.3f, 0.18f);
+                Bar(vh, P(-0.75f, 0.1f), P(0.75f, 0.1f), 3f, dusk);
+                float bob = Mathf.Sin(t * 2f * Mathf.PI * 128f / 120f) * 0.02f;   // on the beat
+                Bar(vh, P(0.5f, 0.1f), P(-0.45f, 0.98f), 2.5f, new Color(0.7f, 0.6f, 0.5f));
+                Bar(vh, P(-0.45f, 0.98f), P(-0.52f, 0.88f), 4f, bronze);
+                Ring(vh, P(0f, 0.52f + bob), 0.32f * s, 3f, bronze);
+                Bar(vh, P(-0.14f, 0.38f + bob), P(0f, 0.7f + bob), 3f, red);
+                Bar(vh, P(0f, 0.7f + bob), P(0.14f, 0.38f + bob), 3f, red);
             }
             else if (map == Gauntlet)
             {

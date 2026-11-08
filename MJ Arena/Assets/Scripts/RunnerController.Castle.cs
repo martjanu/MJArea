@@ -145,11 +145,12 @@ namespace MJArena
 
         /// <summary>Caught by a castle chase (boulder / spirit): a SHIELD breaks instead, else a crash (second life as usual).
         /// Everyone sees a big DARK MAGE lightning strike on the runner (the pursuer itself only its own player sees).</summary>
-        public void CaughtBy(string why)
+        public void CaughtBy(string why, bool strike = true)
         {
             if (!CanBeHit) return;
             Catches++;
-            LightningFx.Strike(transform.position, Cosmetics.DarkMage(CosmeticSlot.Lightning), 2f);
+            if (strike) LightningFx.Strike(transform.position, Cosmetics.DarkMage(CosmeticSlot.Lightning), 2f);
+            else Particles.Burst(transform.position, SpartaLook.Ember, 24, 6f, 0.2f, 0.6f, Particles.Tex.Smoke);
             if (HasShield) { BreakShield(); return; }
             Die(why);
         }

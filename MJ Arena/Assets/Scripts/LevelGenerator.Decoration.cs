@@ -10,6 +10,7 @@ namespace MJArena
         {
             float left = cursorX, right = cursorX + length, top = GroundTop;
             if (castle) CastleFloorPiece(0, left, right);   // castle stone (the start and the home straight)
+            else if (spartaLook) SpartaRoad(left, right);   // SPARTA's dusty road
             else MakeBox("Ground", left, right, top, KillY - 4f, groundLine, groundGlow);
             if (decorate) Decorate(left, right, top);
             cursorX = right;

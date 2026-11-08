@@ -297,6 +297,7 @@ namespace MJArena
             wasGrounded = IsGrounded;
 
             if (ChandelierStep()) return;   // swinging on a castle chandelier
+            LiftStep();
 
             // held still while we should be running (pressed against a castle slab's side, a pocket at the end of a
             // trough...): that's a wall - a crash beats running on the spot forever
@@ -322,6 +323,14 @@ namespace MJArena
                 airborneSince = Time.time;
                 highJumpPlayed = false;
                 Sound(Sfx.Jump);
+                // SPARTA: a jump off a rising phalanx = PHALANX PUSH (the hoplites heave you: 40 % higher)
+                if (groundCol != null && groundCol.GetComponent<PhalanxBlock>() != null && PhalanxBlock.Rising)
+                {
+                    v.y *= PhalanxBlock.PushFactor;
+                    PhalanxPushes++;
+                    Sound(AudioManager.Has(Sfx.PassPush) ? Sfx.PassPush : Sfx.JumpHigh, 0.8f, 1f);
+                    Particles.Burst(transform.position, SpartaLook.BronzeGlow, 10, 3f, 0.12f, 0.4f, Particles.Tex.Spark);
+                }
                 lastJumpPressedTime = -10f;
                 lastGroundedTime = -10f;
             }
@@ -400,8 +409,15 @@ namespace MJArena
             {
                 Vector2 n = c.GetContact(i).normal;
                 if (n.y * GravityDir > 0.5f) { groundedThisStep = true; groundCol = c.collider; }
+                else if (n.y * GravityDir < -0.5f && c.collider.GetComponent<Overhang>() != null)
+                {
+                    // SPARTA: head into the overhang's rock - stunned, and down we go where we are
+                    if (Knock(0.6f, 0f)) Sound(Sfx.PassRock, 0.8f, 1f);
+                }
                 else if (IsRunning && n.x < -0.7f && c.collider.GetComponent<CastleSlab>() == null)   // a castle slab's side: you just drop
                 {
+                    var soft = c.collider.GetComponentInParent<SoftWall>();
+                    if (soft != null) { Bump(soft); return; }   // SPARTA: a phalanx front / wicker wall is a bump, not a crash
                     if (c.collider.name == "Door" && ShieldBlocks(c.collider)) return;   // shield breaks through a closed door
                     Die("wall"); return;
                 }
@@ -489,7 +505,7 @@ namespace MJArena
             lastGroundedTime = -10f;
             airborneSince = Time.time;
             if (isLocalPlayer) pad.Fired();
-            Sound(Sfx.JumpHigh);
+            Sound(pad.name == "ShieldLaunch" && AudioManager.Has(Sfx.PassLaunch) ? Sfx.PassLaunch : Sfx.JumpHigh);
         }
 
         /// <summary>Why the last crash happened ("hazard", "fell", "caught"...; for the bot tests).</summary>
@@ -498,6 +514,75 @@ namespace MJArena
         [System.NonSerialized] public bool keepGoing;
         float stuckFor;
         Collider2D groundCol;
+        /// <summary>What we stand on (null in the air).</summary>
+        public Collider2D GroundCollider { get { return IsGrounded ? groundCol : null; } }
+        /// <summary>Test counters (SPARTA): PHALANX PUSH jumps, soft-wall bumps.</summary>
+        public static int PhalanxPushes, Bumps;
+        float bumpedAt = -10f;
+        int bumpRun;
+        readonly RaycastHit2D[] bumpHits = new RaycastHit2D[8];
+        /// <summary>When we last bumped a SoftWall (bots jump it again once the stun is over).</summary>
+        public float BumpedAt { get { return bumpedAt; } }
+
+        /// <summary>Ran into a SoftWall: a short stun and pushed back a little (then jump it).</summary>
+        void Bump(SoftWall w)
+        {
+            if (!w.liftOnto) { Knock(w.stun, w.knock); return; }
+            if (liftBlock != null) return;   // already waiting to be hauled up (we stay pressed against the shields)
+            // a phalanx front: stunned, then hauled up onto the shields
+            var block = w.GetComponent<PhalanxBlock>();
+            if (block != null && Knock(w.stun, 0f)) { liftBlock = block; liftAt = Time.time + w.stun; }
+        }
+        PhalanxBlock liftBlock;
+        float liftAt;
+
+        /// <summary>SPARTA: the hoplites haul a bumped runner up onto their block (see Bump).</summary>
+        void LiftStep()
+        {
+            if (liftBlock == null || Time.time < liftAt) return;
+            var b = liftBlock;
+            liftBlock = null;
+            if (IsDead || !IsRunning || b == null) return;
+            bumpedAt = -10f;
+            float rim = b.transform.position.y + PhalanxBlock.RimLow;
+            rb.position = new Vector2(b.transform.position.x + 0.6f, rim + 1.05f);
+            rb.linearVelocity = new Vector2(0f, 0f);
+            bumpRun = 0;
+            if (isLocalPlayer) { Particles.Burst(transform.position, SpartaLook.BronzeGlow, 10, 3f, 0.15f, 0.4f, Particles.Tex.Spark); Sound(AudioManager.Has(Sfx.PassPush) ? Sfx.PassPush : Sfx.JumpHigh, 0.6f, 1.1f); }
+        }
+
+        /// <summary>SPARTA: knocked (a soft wall, the sea surge, the overhang's rock): stunned for `stun` s and pushed
+        /// back `back` m (0 = we just stop and drop). False if we were knocked a moment ago.</summary>
+        public bool Knock(float stun, float back)
+        {
+            if (Time.time - bumpedAt < 0.3f || IsDead || !IsRunning) return false;
+            // the third knock in a row within a few seconds: we're not getting over it - a crash beats a loop
+            bumpRun = Time.time - bumpedAt < 3f ? bumpRun + 1 : 1;
+            bumpedAt = Time.time;
+            Bumps++;
+            if (bumpRun >= 3) { DeathBy = "SoftWall"; Die("wall"); return false; }
+            // pushed back - but never into something behind us (the step / block we just came off: inside a collider
+            // the physics pushes you out anywhere, even down through the road)
+            int n = back > 0f ? rb.Cast(Vector2.left, bumpHits, back + 0.05f) : 0;
+            for (int i = 0; i < n; i++)
+                if (!bumpHits[i].collider.isTrigger && bumpHits[i].normal.x > 0.5f) back = Mathf.Min(back, bumpHits[i].distance - 0.05f);
+            if (back > 0f) rb.position += new Vector2(-back, 0f);
+            rb.linearVelocity = new Vector2(0f, Mathf.Min(0f, rb.linearVelocity.y));
+            StartStun(StunKind.Slipped, stun);
+            if (isLocalPlayer) CameraFollow.Shake(0.15f, 0.2f);
+            return true;
+        }
+
+        /// <summary>SPARTA "Aspis": one more shield layer (as a SHIELD box gives, without being a box). False if full.</summary>
+        public bool AddShieldLayer()
+        {
+            if (ShieldLayers >= BoxEffects.MaxShields) return false;
+            ShieldLayers++;
+            shieldUntil = Time.time + BoxEffects.EffectSeconds;
+            if (isLocalPlayer) AudioManager.Play(Sfx.SpShieldOn);
+            UpdateShieldVisual();
+            return true;
+        }
         /// <summary>Top of the plain floor we last ran on (castle second life; NaN = none yet).</summary>
         public float LastFloorTop { get; private set; }
         /// <summary>The hazard that did it (its object name), if one did.</summary>

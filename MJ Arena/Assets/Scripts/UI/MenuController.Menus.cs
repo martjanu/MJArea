@@ -382,10 +382,10 @@ namespace MJArena.UI
             // pick a mode, then its map, then START
             NeonUI.Label(s, "MODE", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleRight,
                 NeonUI.Center, NeonUI.Center, new Vector2(-230, 70), new Vector2(100, 20));
-            ModeButton(s, NeonUI.Center, new Vector2(0, 70), new Vector2(340, 50), () => practiceSprint, v => practiceSprint = v);
+            ModeButton(s, NeonUI.Center, new Vector2(0, 70), new Vector2(340, 50), () => practiceSprint, v => practiceSprint = v, null, true);
             NeonUI.Label(s, "MAP", NeonUI.Display, 14, NeonUI.Muted, TextAnchor.MiddleRight,
                 NeonUI.Center, NeonUI.Center, new Vector2(-230, 10), new Vector2(100, 20));
-            MapButton(s, NeonUI.Center, new Vector2(0, 10), new Vector2(340, 50), () => practiceSprint);
+            MapButton(s, NeonUI.Center, new Vector2(0, 10), new Vector2(340, 50), () => practiceSprint, null, null, true);
             var start = NeonUI.Button(s, "START", ButtonStyle.Primary, 20,
                 NeonUI.Center, NeonUI.Center, new Vector2(0, -66), new Vector2(340, 60));
             start.onClick.AddListener(() => game.StartPractice(practiceSprint));

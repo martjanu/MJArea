@@ -523,11 +523,14 @@ namespace MJArena
             pu.lastX = p.x;
             // always faster than the runner's normal speed where the RUNNER is (developer): only a SPEED / LOSER BOOST
             // outruns it (track speed where the pursuer is - a little behind - was a touch slower)
-            float v = (level != null ? level.SpeedAt(level.DistanceOf(p.x)) : r.CurrentSpeed) + Mathf.Max(faster, 0.6f);
+            // (only as much faster as it needs to reach you ~3 s after the next way out: a fixed +0.6 m/s caught you
+            //  before a far way out could be reached)
+            float v = (level != null ? level.SpeedAt(level.DistanceOf(p.x)) : r.CurrentSpeed) + Mathf.Max(faster, 0.2f);
             pu.px += v * Time.deltaTime;
             Place(pu);
             float reach = kind == Kind.Boulder ? BoulderR : 1.2f;
-            if (OnFloor(p.y) && pu.px + reach >= p.x - 0.3f)
+            // up on the cubes of a climb (2 m+ over the floor) it can't reach you; back down on its floor it does
+            if (OnFloor(p.y) && p.y - floorTop < 2f && pu.px + reach >= p.x - 0.3f)
             {
                 if (endOnLeave) Caught++;
                 r.CaughtBy(kind == Kind.Boulder ? "crushed" : "spirit");

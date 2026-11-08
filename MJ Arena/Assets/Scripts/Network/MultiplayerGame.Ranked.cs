@@ -56,7 +56,7 @@ namespace MJArena.Net
                 return;
             }
             bool sprint = Random.value < 0.5f;
-            int map = Random.Range(0, Maps.Count(sprint));
+            int map = Random.Range(0, Maps.OnlineCount(sprint));
             StartSession(NewCode(), "RANKED", true, true, RankedMaxPlayers, RankedRuns, sprint, map, false, Ranked.Bucket);
         }
 

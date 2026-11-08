@@ -11,11 +11,21 @@ namespace MJArena
     /// </summary>
     public static class Maps
     {
-        public const int NeonDash = 0, DarkMageCastle = 1;
-        public const int NeonGauntlet = 0, CastleFull = 1;
+        public const int NeonDash = 0, DarkMageCastle = 1, SpartaSprint = 2;
+        public const int NeonGauntlet = 0, CastleFull = 1, SpartaFull = 2;
 
-        static readonly string[] SprintNames = { "NEON DASH", "DARK MAGE CASTLE" };
-        static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE" };
+        static readonly string[] SprintNames = { "NEON DASH", "DARK MAGE CASTLE", "SPARTA" };
+        static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE", "SPARTA" };
+
+        /// <summary>SPARTA (SPARTA_MAP_SPEC.md) is PRACTICE only until the developer says so (2026-11-08): rooms, bot
+        /// matches, QUICK PLAY and RANKED never use it.</summary>
+        public static bool PracticeOnly(bool sprint, int map) { return map == SpartaSprint; }
+        /// <summary>The maps rooms / bot matches may use (the practice-only ones are last in the lists).</summary>
+        public static int OnlineCount(bool sprint) { return Count(sprint) - 1; }
+        /// <summary>Your pick for a room / bot match: a practice-only pick falls back to the first map.</summary>
+        public static int OnlineChoice(bool sprint) { int m = Choice(sprint); return PracticeOnly(sprint, m) && !PracticeOnlyEverywhere ? 0 : m; }
+        /// <summary>Test switch (BotSim on SPARTA): the practice-only maps work in a bot match too.</summary>
+        public static bool PracticeOnlyEverywhere;
 
         public static int Count(bool sprint) { return sprint ? SprintNames.Length : FullNames.Length; }
         public static string Name(bool sprint, int map)
@@ -56,6 +66,10 @@ namespace MJArena
         public static bool CastleSprintActive { get { return ActiveSprint && Active == DarkMageCastle; } }
         /// <summary>The DARK MAGE CASTLE 2.5 km: floors and branching paths (LevelGenerator.Castle.cs).</summary>
         public static bool CastleFullActive { get { return !ActiveSprint && Active == CastleFull; } }
+        /// <summary>SPARTA (the hot gates), sprint or 2.5 km: its look and music.</summary>
+        public static bool SpartaActive { get { return Active == SpartaSprint; } }
+        /// <summary>SPARTA 2.5 km: the shield road and the pass (LevelGenerator.Sparta.cs).</summary>
+        public static bool SpartaFullActive { get { return !ActiveSprint && Active == SpartaFull; } }
     }
 
     /// <summary>

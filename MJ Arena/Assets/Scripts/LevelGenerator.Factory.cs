@@ -361,6 +361,7 @@ namespace MJArena
             // "FINISH" written with line strokes on the banner
             Letters(go.transform, "FINISH", new Vector2(-1.45f, gateH + 0.72f), 0.42f, 0.56f, gold);
             if (castle) CastleGate(go.transform, gateH);
+            if (spartaLook) SpartaGate(go.transform, gateH);
             Track(go, x + 2f);
         }
 

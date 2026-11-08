@@ -14,11 +14,14 @@ namespace MJArena
         SpJump, SpLand, SpBox, SpShieldOn, SpShieldBreak, SpLightning, SpSoapDrop, SpSlip, SpFreezeStart, SpFreezeEnd,
         SpTeleport, SpFog, SpCrash, SpFinish, SpCountThis, SpCountIs, SpSparta, SpUnlock, SpThisIs,
         // SPEED BOOST / LOSER BOOST in a full unique set
-        DmSpeed, DmLoser, SpSpeed, SpLoser }
+        DmSpeed, DmLoser, SpSpeed, SpLoser,
+        // SPARTA map (SPARTA_MAP_SPEC.md 7)
+        PassPush, PassLaunch, PassHedge, PassVent, PassHorn, PassArrows, PassImmortal, PassWave, PassRock, PassRumble,
+        PassHooves, PassWarHorn, PassRoar, PassStep }
     public enum Music { None, Menu, Game, Sprint, Customize }
 
     /// <summary>Whose music plays: the normal tracks, or a unique set's own (menu / room, race, final sprint, victory).</summary>
-    public enum MusicSet { Normal, DarkMage, Spartan }
+    public enum MusicSet { Normal, DarkMage, Spartan, SpartaMap }
 
     /// <summary>
     /// All game audio: one-shot effects and two music tracks with a crossfade.
@@ -42,7 +45,9 @@ namespace MJArena
               "fx_sp2_jump", "fx_sp2_land", "fx_sp2_box", "fx_sp2_shield_on", "fx_sp2_shield_break", "fx_sp2_lightning", "fx_sp2_soap_drop",
               "fx_sp2_slip", "fx_sp2_freeze_start", "fx_sp2_freeze_end", "fx_sp2_teleport", "fx_sp2_fog", "fx_sp2_crash", "fx_sp2_finish",
               "fx_sp2_count_this", "fx_sp2_count_is", "fx_sp2_sparta", "fx_sp2_unlock", "fx_sp2_this_is",
-              "fx_dm_speed", "fx_dm_loser", "fx_sp2_speed", "fx_sp2_loser" };
+              "fx_dm_speed", "fx_dm_loser", "fx_sp2_speed", "fx_sp2_loser",
+              "fx_pass_push", "fx_pass_launch", "fx_pass_hedge", "fx_pass_vent", "fx_pass_horn", "fx_pass_arrows", "fx_pass_immortal",
+              "fx_pass_wave", "fx_pass_rock", "fx_pass_rumble", "fx_pass_hooves", "fx_pass_warhorn", "fx_pass_roar", "fx_pass_step" };
         static readonly float[] SfxGain =
             { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f,
               0.7f, 0.65f, 0.7f, 0.7f, 0.95f,
@@ -52,13 +57,20 @@ namespace MJArena
               0.5f, 0.45f, 0.9f, 0.85f, 0.85f, 0.6f, 0.75f, 0.7f,
               0.45f, 0.45f, 0.7f, 0.7f, 0.75f, 0.8f, 0.6f, 0.65f, 0.7f, 0.65f,
               0.7f, 0.7f, 0.85f, 0.9f, 0.8f, 0.8f, 1f, 0.85f, 0.9f,
-              0.75f, 0.75f, 0.75f, 0.75f };
+              0.75f, 0.75f, 0.75f, 0.75f,
+              0.7f, 0.75f, 0.55f, 0.6f, 0.7f, 0.7f, 0.65f, 0.65f, 0.7f, 0.55f, 0.55f, 0.85f, 0.9f, 0.3f };
 
         AudioClip[] clips;
         AudioClip menuClip, gameClip;
         // a unique set's own tracks: [set][menu, race, sprint, victory jingle]; a missing one falls back to the normal track
-        readonly AudioClip[][] setClips = new AudioClip[3][];
-        static readonly string[] SetPrefix = { null, "music_dm_", "music_sp_" };
+        readonly AudioClip[][] setClips = new AudioClip[4][];
+        static readonly string[] SetPrefix = { null, "music_dm_", "music_sp_", "music_pass_" };
+        // the SPARTA map's race track grows with distance: extra stems looped in sync with it (drums, horns, choir)
+        static readonly string[] LayerFiles = { "music_pass_drums", "music_pass_horns", "music_pass_choir" };
+        /// <summary>SPARTA map: how loud each extra layer should be (0..1; set every frame by the menu).</summary>
+        public static readonly float[] LayerTargets = new float[3];
+        readonly AudioClip[] layerClips = new AudioClip[3];
+        readonly AudioSource[] layers = new AudioSource[3];
         static readonly string[] SetTrack = { "menu", "race", "sprint", "victory", "customize" };
         MusicSet currentSet = MusicSet.Normal;
         readonly AudioSource[] music = new AudioSource[2];
@@ -105,7 +117,8 @@ namespace MJArena
             for (int i = 0; i < SfxFiles.Length; i++) clips[i] = Resources.Load<AudioClip>("Audio/" + SfxFiles[i]);
             menuClip = Resources.Load<AudioClip>("Audio/music_menu");
             gameClip = Resources.Load<AudioClip>("Audio/music_game");
-            for (int k = 1; k < 3; k++)
+            for (int i = 0; i < LayerFiles.Length; i++) layerClips[i] = Resources.Load<AudioClip>("Audio/" + LayerFiles[i]);
+            for (int k = 1; k < setClips.Length; k++)
             {
                 setClips[k] = new AudioClip[SetTrack.Length];
                 for (int j = 0; j < SetTrack.Length; j++) setClips[k][j] = Resources.Load<AudioClip>("Audio/" + SetPrefix[k] + SetTrack[j]);
@@ -119,6 +132,12 @@ namespace MJArena
                 m.volume = 0f;
                 m.priority = 0;
                 music[i] = m;
+            }
+            for (int i = 0; i < layers.Length; i++)
+            {
+                var l = gameObject.AddComponent<AudioSource>();
+                l.loop = true; l.playOnAwake = false; l.volume = 0f; l.priority = 0;
+                layers[i] = l;
             }
             pool = new AudioSource[10];
             for (int i = 0; i < pool.Length; i++)
@@ -234,6 +253,33 @@ namespace MJArena
                 float target = active ? MusicVolume * TrackGain : 0f;
                 src.volume = Mathf.MoveTowards(src.volume, target, step * Mathf.Max(0.05f, MusicVolume));
                 if (!active && src.volume <= 0.0001f) src.Stop();
+            }
+            UpdateLayers();
+        }
+
+        /// <summary>The SPARTA map's extra stems: in sync with the race track, each faded to its target.</summary>
+        void UpdateLayers()
+        {
+            var bed = music[activeMusic];
+            bool on = currentSet == MusicSet.SpartaMap && (current == Music.Game || current == Music.Sprint) && bed.isPlaying
+                      && bed.clip != null && bed.clip == setClips[(int)MusicSet.SpartaMap][1];
+            float full = MusicVolume * TrackGain;
+            for (int i = 0; i < layers.Length; i++)
+            {
+                var l = layers[i];
+                if (on && layerClips[i] != null)
+                {
+                    if (!l.isPlaying) { l.clip = layerClips[i]; l.volume = 0f; l.Play(); l.timeSamples = bed.timeSamples % layerClips[i].samples; }
+                    else if (Mathf.Abs(l.timeSamples - bed.timeSamples % layerClips[i].samples) > 2048) l.timeSamples = bed.timeSamples % layerClips[i].samples;
+                    // follow the bed's own fade, then the layer's target
+                    float bedK = full > 0.001f ? Mathf.Clamp01(bed.volume / full) : 0f;
+                    l.volume = Mathf.MoveTowards(l.volume, full * bedK * LayerTargets[i], Time.unscaledDeltaTime * 0.5f);
+                }
+                else if (l.isPlaying)
+                {
+                    l.volume = Mathf.MoveTowards(l.volume, 0f, Time.unscaledDeltaTime * 0.6f);
+                    if (l.volume <= 0.0001f) l.Stop();
+                }
             }
         }
     }

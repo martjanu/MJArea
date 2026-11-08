@@ -198,12 +198,16 @@ namespace MJArena
             L0.reserved.Add(castleNew && cubes1 == null ? new Vector2(px - v * 0.6f - 2f, px + 6f)
                 : new Vector2(castleNew ? Mathf.Max(xs, px - v * 1.2f - 3f) : xs, Mathf.Max(S1, px + 4f) + v * 0.9f + 3f));
             L0.reserved.Add(Land(E1 - 2f, endX));                                  // landing from the upper path
+            // the way up (cubes / chandelier) is built after the floors are filled: mark it now, so the density pass
+            // doesn't put a block between the cubes or under the ring
+            L0.solid.Add(cubes1 != null ? new Vector2(cubes1[0].xMin - 1f, cubes1[cubes1.Count - 1].xMax + 2f) : new Vector2(px - 3f, px + 3f));
             L1.reserved.Add(Land(S1, S1 + v1 * 0.9f + 4f));                        // landing from the throw
             if (L2 != null)
             {
                 float v2 = SpeedAt(Dist(S2)), vE2 = SpeedAt(Dist(E2));
                 L1.reserved.Add(castleNew && cubes2 == null ? new Vector2(px2 - v1 * 0.6f - 2f, px2 + 6f) : new Vector2(px2 - v1 * 0.8f - 4f, Mathf.Max(S2, px2 + 4f) + v1 * 0.9f + 3f));
                 L1.reserved.Add(Land(E2 - 2f, E2 + vE2 * 1.1f + 4f));
+                L1.solid.Add(cubes2 != null ? new Vector2(cubes2[0].xMin - 1f, cubes2[cubes2.Count - 1].xMax + 2f) : new Vector2(px2 - 3f, px2 + 3f));
                 L2.reserved.Add(Land(S2, S2 + v2 * 0.9f + 4f));
             }
 
@@ -397,8 +401,9 @@ namespace MJArena
             bool floor = false;                                          // and only on the floor (not over a pit)
             foreach (var f in pendingFloor) if (f.x <= c - 2f && f.y >= c + 2f) { floor = true; break; }
             if (!floor) { DensityNoFloor++; return false; }
-            bool book = Chance(0.5f);
-            float w = book ? 0.8f * S : R(0.9f, 1.3f) * S, h = book ? 0.35f * S : 1f * S;
+            // mostly books (a frog for a moment, not a crash), now and then a low block
+            bool book = Chance(0.7f);
+            float w = book ? 0.8f * S : R(0.8f, 1.1f) * S, h = book ? 0.35f * S : 0.8f * S;
             float x = c - w * 0.5f;
             if (book) MakeBook(x, L.top);
             else MakeStone("CastleWall", x, x + w, L.top + h, L.top, Mathf.RoundToInt(h / 0.4f), CastleLook.Edge);

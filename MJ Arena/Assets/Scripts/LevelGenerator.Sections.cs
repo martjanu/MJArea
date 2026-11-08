@@ -28,7 +28,8 @@ namespace MJArena
                 else BuildRun(AfterFinish, false);
                 return;
             }
-            if (castle) { BuildCastleNext(); return; }   // DARK MAGE CASTLE 2.5 km: floors and branching paths
+            if (castle) { BuildCastleNext(); return; }
+            if (sparta) { BuildSpartaNext(); return; }   // SPARTA 2.5 km: the road and the shield road   // DARK MAGE CASTLE 2.5 km: floors and branching paths
             BuildSection();
             TryPlaceBox(sectionStart, cursorX);
             sections.Add(new Section { start = sectionStart, end = lastObstacleEnd, speed = SpeedAt(Dist(sectionStart)) });

@@ -118,6 +118,9 @@ namespace MJArena
             /// the option it picked for the group (0 = not part of a choice).</summary>
             public int group, option;
             public bool InBand(float y) { return y >= bandLo && y < bandHi; }
+            /// <summary>SPARTA: a wide phalanx gap - press while the shields rise (a PHALANX PUSH), at the latest at this x
+            /// (NaN = an ordinary press).</summary>
+            public float pushUntilX = float.NaN;
         }
 
         /// <summary>A choice on the track: how many options, and which one the tell points to (0 = all equal).</summary>
@@ -185,6 +188,9 @@ namespace MJArena
             castleNew = castleAction;   // the newest castle ideas: everywhere now - practice, bot match, online (developer, 2026-11-04)
             castleActionWanted = false;
             CastleDecor.For(this).Set(Maps.CastleSprintActive || castle, castle);
+            sparta = Maps.SpartaFullActive;   // SPARTA 2.5 km builds its own track (LevelGenerator.Sparta.cs)
+            spartaLook = Maps.SpartaActive;   // the road, the pass behind it, the SPARTA finish (both modes)
+            SpartaDecor.For(this).Set(spartaLook);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
@@ -211,6 +217,7 @@ namespace MJArena
             float line = kind == TrackKind.Normal ? (Net.MatchState.MaxPlayers - 1) * Net.MultiplayerGame.StartLineGap : 0f;
             BuildRun(safeStartLength + 15f + line, false);
             ResetCastle();
+            ResetSparta();
             built = true;
         }
 

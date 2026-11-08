@@ -107,6 +107,9 @@ namespace MJArena
 
             // where the drop off the ledge comes down (it's high: almost a second in the air), then straight on
             float end = shaftR + 0.8f + ledgeLen + v * Mathf.Sqrt(2f * (exitTop - top0) / gDown) + 5f;
+            // and from that landing to the straight just plain floor: nothing under you after the drop (developer: the
+            // rest of the castle up to 2000 m got filled with obstacles right where you come down)
+            end = Mathf.Max(end, XOf(FlatFromDistance));
             var L0 = NewLane(0, x0, end, true, false);
             CastleFloorPiece(0, x0, px1);
             MakePit(L0, px1, shaftR + 0.8f, true);

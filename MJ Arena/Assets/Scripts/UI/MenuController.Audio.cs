@@ -55,6 +55,16 @@ namespace MJArena.UI
             var set = RoomMusicSet(ms);
             // DARK MAGE CASTLE: its music for everyone, unless a host in a full unique set brings theirs
             if (inGame && Maps.CastleActive && HostSet(ms) == MusicSet.Normal) set = MusicSet.DarkMage;
+            // SPARTA: its war-drum track, growing with distance (drums 800 m, horns 1400 m, the choir on the straight)
+            if (inGame && Maps.SpartaActive && HostSet(ms) == MusicSet.Normal)
+            {
+                set = MusicSet.SpartaMap;
+                float d = game.runner != null ? game.runner.Distance : 0f;
+                bool straight = game.level != null && game.level.OnStraight(d);
+                AudioManager.LayerTargets[0] = Maps.ActiveSprint || d >= 800f ? 1f : 0f;
+                AudioManager.LayerTargets[1] = Maps.ActiveSprint || d >= 1400f ? 1f : 0f;
+                AudioManager.LayerTargets[2] = straight ? 1f : 0f;
+            }
             // only a host's set is shared; your own set's sounds come from your look. A bot match is your own room:
             // your full set is the host's, so the bots crossing the line sound like it too
             AudioManager.RoomSet = bm != null ? SetOf(Cosmetics.Mine) : HostSet(ms);

@@ -24,7 +24,12 @@ namespace MJArena
         /// deaths even a perfect bot can't avoid set the limit); Easy run winners 3.5 -> 729 m, 5 -> 568 m. 2026-11-05 (left
         /// swings capped at 30 deg, faster floor chases, one fireball): Normal 3.0 -> 750 m; Easy 3.8 -> 700 m, 4.3 -> 555 m.
         /// Then floor chases after 10 s on any floor, whatever is ahead: Normal 3.0 -> 854 m, 3.6 -> 774 m; Easy 4.6 -> 632 m.</summary>
-        public static float CastleFactor = 2.5f, CastleEasyFactor = 4.6f;
+        public static float CastleFactor = 5f, CastleEasyFactor = 6.1f;   // 2026-11-06 (denser floors, bots escape chases): Normal 3.6 -> 1056 m, 5 -> 779, 6 -> 619; Easy run winners 4.6 -> 861, 5.7 -> 736, 6.5 -> 499
+        /// <summary>SPARTA 2.5 km: the same idea (BotSim-tuned to the castle's targets once it goes online).</summary>
+        public static float SpartaFactor = 5f, SpartaEasyFactor = 6.1f;
+        /// <summary>SPARTA: how often a bot times a PHALANX PUSH over a wide gap (SPARTA_MAP_SPEC.md 8).</summary>
+        float PushSkill { get { return perfect ? 1f : difficulty == BotDifficulty.Easy ? 0f : difficulty == BotDifficulty.Normal ? 0.6f : 0.95f; } }
+        readonly System.Collections.Generic.Dictionary<LevelGenerator.BotHint, bool> pushRoll = new System.Collections.Generic.Dictionary<LevelGenerator.BotHint, bool>();
 
         public RunnerController runner;
         Rigidbody2D runnerBody;
@@ -68,6 +73,7 @@ namespace MJArena
         bool wasFrozen;
         bool pressPending;
         float holdUntil = -1f;
+        float bumpHandled = -10f;
         System.Random rng;
 
         public float Rate
@@ -133,7 +139,9 @@ namespace MJArena
         {
             if (perfect) return 0f;
             float castle = difficulty == BotDifficulty.Easy ? CastleEasyFactor : CastleFactor;
-            return MistakeOnTrack(x) * (level.IsCastle && !level.OnStraight(level.DistanceOf(x)) ? castle : 1f);
+            float sparta = difficulty == BotDifficulty.Easy ? SpartaEasyFactor : SpartaFactor;
+            bool straight = level.OnStraight(level.DistanceOf(x));
+            return MistakeOnTrack(x) * (level.IsCastle && !straight ? castle : level.IsSparta && !straight ? sparta : 1f);
         }
 
         float MistakeOnTrack(float x)
@@ -151,6 +159,9 @@ namespace MJArena
         }
 
         /// <summary>How often a bot reads a castle tell right (the torch door, the lottery mirror's colour, the lever).</summary>
+        /// <summary>How often a chased bot takes the way off its floor (it's being chased: that's the whole point).</summary>
+        float ChaseSkill { get { return perfect ? 1f : difficulty == BotDifficulty.Easy ? 0.75f : difficulty == BotDifficulty.Normal ? 0.95f : 1f; } }
+
         float ChoiceSkill { get { return perfect ? 1f : difficulty == BotDifficulty.Easy ? 0.6f : difficulty == BotDifficulty.Normal ? 0.85f : 0.95f; } }
 
         /// <summary>The option this bot takes in a castle choice (decided the first time it sees it).</summary>
@@ -161,15 +172,16 @@ namespace MJArena
             LevelGenerator.Choice c;
             if (!level.Choices.TryGetValue(group, out c) || c.options < 1) return 0;
             if (forceOption > 0 && forceOption <= c.options) return picks[group] = forceOption;   // tests
-            // chased: the way out (up from the boulder, down from the spirit) if this choice has one
+            // chased: any way onto another floor gets you away (standing on another floor ends a chase) - the boulder
+            // is always on the ground floor, so up; from the spirit down if there is a way down, else up
             var chase = CastleChase.After(runner);
-            int escape = chase == null ? 0 : (chase.kind == CastleChase.Kind.Boulder ? c.upOption : c.downOption);
-            if (escape > 0 && (perfect || Rand() < ChoiceSkill)) { picks[group] = escape; return escape; }
+            int escape = chase == null ? 0 : (chase.kind == CastleChase.Kind.Boulder ? c.upOption : (c.downOption > 0 ? c.downOption : c.upOption));
+            if (escape > 0 && (perfect || Rand() < ChaseSkill)) { picks[group] = escape; return escape; }
             if (c.right > 0) o = Rand() < ChoiceSkill ? c.right : c.right % c.options + 1;   // read the tell, or the other way
             else o = 1 + rng.Next(c.options);   // equal paths: any
-            // still chased (already escaped to another floor): not back down to the boulder / up to the spirit
-            int back = chase == null ? 0 : (chase.kind == CastleChase.Kind.Boulder ? c.downOption : c.upOption);
-            if (back > 0 && o == back && c.options > 1 && (perfect || Rand() < ChoiceSkill)) o = o % c.options + 1;
+            // still chased by the boulder (already up a floor): not back down to it
+            int back = chase == null || chase.kind != CastleChase.Kind.Boulder ? 0 : c.downOption;
+            if (back > 0 && o == back && c.options > 1 && (perfect || Rand() < ChaseSkill)) o = o % c.options + 1;
             picks[group] = o;
             return o;
         }
@@ -466,6 +478,15 @@ namespace MJArena
                 }
             }
 
+            // SPARTA: bumped a phalanx front / wicker wall - jump it as soon as we can run again
+            if (runner.BumpedAt > bumpHandled && !runner.IsStunned && runner.CanJumpNow)
+            {
+                bumpHandled = runner.BumpedAt;
+                pressPending = true;
+                holdUntil = Time.time + 0.42f;
+                return;
+            }
+
             // castle axes, rhythmic spikes, falling stones: look ahead, and jump (or not) so none of them hits us
             if (TimedHazards.All.Count > 0 && runner.CanJumpNow && DodgeTimed(x, v)) return;
             if (TraceOn && events.Count > 0 && Time.frameCount % 20 == 0) T("at " + x.ToString("0.0") + " y=" + runner.transform.position.y.ToString("0.0") + " next " + events[0].x.ToString("0.0") + " can=" + runner.CanJumpNow + " st=" + runner.Stun);
@@ -515,6 +536,14 @@ namespace MJArena
                     if (!runner.CanJumpNow && runner.transform.position.y >= e.hint.bandHi && x <= e.x + Mathf.Max(1f, v * 0.5f)) { events.Add(e); return; }
                     if (TraceOn) T("skip@" + x.ToString("0.0") + " band " + e.hint.bandLo.ToString("0") + ".." + e.hint.bandHi.ToString("0"));
                     return;   // a castle floor we're not on
+                }
+                // SPARTA: a wide phalanx gap - wait for the shields' rising half (a PHALANX PUSH), never past the edge
+                if (e.hint != null && !float.IsNaN(e.hint.pushUntilX) && !PhalanxBlock.Rising && x < e.hint.pushUntilX)
+                {
+                    bool tries;
+                    if (!pushRoll.TryGetValue(e.hint, out tries)) { tries = Rand() < PushSkill; pushRoll[e.hint] = tries; }
+                    float toRise = SpartaLook.Step - Mathf.Repeat(RunClock.Now, SpartaLook.Step);
+                    if (!tries || x + v * toRise < e.hint.pushUntilX) { events.Add(e); return; }   // (no push: jump at the edge)
                 }
                 float hold = e.useDynamic ? e.hint.dynamicHold() : e.hold;
                 // a jump at a chandelier somebody left swinging: aim at where its ring will be (or wait a moment)

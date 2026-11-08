@@ -343,6 +343,7 @@ namespace MJArena.UI
             UpdateGameMenu();
             UpdateGoStyle();
             UpdateAudio();
+            UpdateMapPreview();
             if (BackPressed()) OnBack();
         }
 

@@ -106,6 +106,16 @@ namespace MJArena.Net
 
         public Vector3 SpawnPoint { get { return new Vector3(0f, level.baseGroundY + 0.92f, 0f); } }
 
+        /// <summary>The menus' background: this map's start (only while no game is on).</summary>
+        public void PreviewMap(bool sprint, int map)
+        {
+            if (Status != State.Offline) return;
+            runner.ResetAt(SpawnPoint);
+            level.ResetTrack(0, sprint ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal, map);
+            cameraFollow.target = runner.transform;
+            cameraFollow.Snap();
+        }
+
         // ---------- nickname ----------
 
         public static bool HasNick { get { return PlayerPrefs.HasKey(NickKey); } }

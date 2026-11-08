@@ -58,7 +58,7 @@ namespace MJArena.Net
             PlayerPrefs.SetInt(RunsKey, runs);
             PlayerPrefs.SetInt(SprintKey, sprint ? 1 : 0);
             PlayerPrefs.Save();
-            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, Maps.Choice(sprint));
+            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, Maps.OnlineChoice(sprint));
         }
 
         /// <summary>
@@ -74,7 +74,7 @@ namespace MJArena.Net
         void CreateQuickPlayRoom()
         {
             bool sprint = UnityEngine.Random.value < 0.5f;
-            int map = UnityEngine.Random.Range(0, Maps.Count(sprint));
+            int map = UnityEngine.Random.Range(0, Maps.OnlineCount(sprint));
             StartSession(NewCode(), "QUICK PLAY", true, true, QuickPlayMaxPlayers, QuickPlayRuns, sprint, map, true);
         }
 

@@ -139,7 +139,9 @@ namespace MJArena
                 float catchIn = Mathf.Max(exit / v + AfterExit, CatchMin);
                 c.active = level.StartFloorChase(f, p.x, r);
                 Started++;
-                c.active.faster = CastleChase.StartGap / catchIn;
+                // it reaches you when its front is at you: the gap to close is StartGap less its reach (~1.7 m) - closing the
+                // whole StartGap in catchIn caught runners ~20 % early, before a far way out
+                c.active.faster = (CastleChase.StartGap - 1.7f) / catchIn;
                 c.active.maxSeconds = catchIn + 2f;
                 c.since = Time.time;   // still here 10 s after this one: another
             }
