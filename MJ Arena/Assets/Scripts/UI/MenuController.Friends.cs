@@ -9,7 +9,7 @@ namespace MJArena.UI
     // LOG IN button). Invites from friends pop up anywhere in the menus (JOIN / NO).
     public partial class MenuController
     {
-        class FriendRow { public RectTransform root; public Image dot; public Text name, status; public Button a, b; public string id; }
+        class FriendRow { public RectTransform root; public Image dot; public Text name, status; public Button a, b, chat; public string id, nick; }
 
         readonly List<FriendRow> friendRows = new List<FriendRow>();
         readonly List<FriendRow> requestRows = new List<FriendRow>();
@@ -69,6 +69,7 @@ namespace MJArena.UI
             friendNote = NeonUI.Label(side, "", NeonUI.Body, 11, NeonUI.Yellow, TextAnchor.MiddleLeft,
                 NeonUI.BottomLeft, NeonUI.BottomLeft, new Vector2(14, 8), new Vector2(276, 20));
 
+            BuildChat(s);
             Friends.Changed += () => friendsDirty = true;
             Friends.Invited += (nick, room) => { pendingInviteNick = nick; pendingInviteRoom = room; };
         }
@@ -82,7 +83,7 @@ namespace MJArena.UI
             r.dot = NeonUI.Img(r.root, "Dot", NeonUI.Fill, NeonUI.Muted, true);
             NeonUI.Place(r.dot.rectTransform, NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(10, 0), new Vector2(10, 10));
             r.name = NeonUI.Label(r.root, "", NeonUI.BodyBold, 14, NeonUI.TextColor, TextAnchor.MiddleLeft,
-                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(request ? 10 : 28, request ? 0 : 7), new Vector2(170, 18));
+                NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(request ? 10 : 28, request ? 0 : 7), new Vector2(request ? 170 : 140, 18));
             r.status = NeonUI.Label(r.root, "", NeonUI.Body, 10, NeonUI.Muted, TextAnchor.MiddleLeft,
                 NeonUI.MidLeft, NeonUI.MidLeft, new Vector2(28, -9), new Vector2(200, 14));
             var row = r;
@@ -99,6 +100,8 @@ namespace MJArena.UI
             {
                 r.a = NeonUI.Button(r.root, "JOIN", ButtonStyle.Primary, 11, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-48, 0), new Vector2(80, 28));
                 r.b = NeonUI.Button(r.root, "X", ButtonStyle.Ghost, 11, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-4, 0), new Vector2(38, 28), Sfx.Back);
+                r.chat = NeonUI.Button(r.root, "CHAT", ButtonStyle.Secondary, 11, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-132, 0), new Vector2(60, 28));
+                r.chat.onClick.AddListener(() => OpenChat(row.id, row.nick));
                 r.b.onClick.AddListener(() =>
                 {
                     string nick = row.name.text;
@@ -138,7 +141,10 @@ namespace MJArena.UI
                 r.root.gameObject.SetActive(true);
                 r.root.anchoredPosition = new Vector2(0, -i * FriendRowH);
                 r.id = f.id;
+                r.nick = f.nick;
                 r.name.text = f.nick + (f.level > 0 ? "   LV " + f.level : "");
+                int unread = FriendChat.Unread(f.id);
+                NeonUI.SetText(r.chat, unread > 0 ? "CHAT " + unread : "CHAT");
                 r.dot.color = f.online ? NeonUI.Lime : NeonUI.Alpha(NeonUI.Muted, 0.5f);
                 r.status.text = !f.online ? "Offline" : f.doing == "ROOM" ? "In a room" : f.doing == "RACING" ? "Racing in a room"
                               : f.doing == "PLAYING" ? "Playing solo" : "In the menu";
@@ -171,6 +177,7 @@ namespace MJArena.UI
         void UpdateFriends()
         {
             if (current == ScreenId.Friends && friendsDirty) RefreshFriends();
+            UpdateChat();
             if (pendingInviteRoom == null || popup.gameObject.activeSelf) return;
             if (game.Status != Net.MultiplayerGame.State.Offline) return;   // racing / in a room: wait until you are back in the menus
             if (current == ScreenId.Nickname) return;

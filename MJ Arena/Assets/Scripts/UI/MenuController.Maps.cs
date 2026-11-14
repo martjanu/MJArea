@@ -21,8 +21,8 @@ namespace MJArena.UI
         readonly Dictionary<Button, System.Action> mapPicked = new Dictionary<Button, System.Action>();
 
         /// <summary>Every map you can pick: (its mode - sprint track?, map of that track).</summary>
-        static readonly bool[] EntrySprint = { false, false, false, true, true, true };
-        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.CastleFull, Maps.SpartaFull, Maps.NeonDash, Maps.DarkMageCastle, Maps.SpartaSprint };
+        static readonly bool[] EntrySprint = { false, false, true, true, true };
+        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.CastleFull, Maps.NeonDash, Maps.DarkMageCastle, Maps.SpartaSprint };
         /// <summary>The picker being opened belongs to PRACTICE (the only screen that lists practice-only maps).</summary>
         static bool pickingForPractice;
         readonly List<bool> mapButtonPractice = new List<bool>();
@@ -70,6 +70,9 @@ namespace MJArena.UI
                         break;
                     }
             }
+            // NEON DASH is a bare straight with no scenery: behind a menu it's just an empty strip (developer: "the
+            // multiplayer menu background is empty") - show the neon full track's start instead, as PRACTICE 2.5 km does
+            if (sprint && map == Maps.NeonDash) sprint = false;
             int key = (sprint ? 100 : 0) + map;
             if (key == previewKey) return;
             bool fromGame = previewKey < 0;

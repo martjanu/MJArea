@@ -119,7 +119,8 @@ namespace MJArena
         public static readonly CosmeticSlot[] CharacterSlots = { CosmeticSlot.Head, CosmeticSlot.Top, CosmeticSlot.Pants, CosmeticSlot.Gloves, CosmeticSlot.Shoes, CosmeticSlot.Trail, CosmeticSlot.Ready };
         public static readonly CosmeticSlot[] EffectSlots = { CosmeticSlot.Shield, CosmeticSlot.Lightning, CosmeticSlot.Soap, CosmeticSlot.Freeze, CosmeticSlot.Teleport, CosmeticSlot.Fog, CosmeticSlot.DoubleJump, CosmeticSlot.SecondLife };
         /// <summary>The OBSTACLES tab: how the track looks on your own screen only.</summary>
-        public static readonly CosmeticSlot[] TrackSlots = { CosmeticSlot.Boxes, CosmeticSlot.Go, CosmeticSlot.Obstacles, CosmeticSlot.Doors };
+        // (no OBSTACLES theme any more - developer 2026-11-14; the slot stays in Look so saved / networked looks don't shift)
+        public static readonly CosmeticSlot[] TrackSlots = { CosmeticSlot.Boxes, CosmeticSlot.Go, CosmeticSlot.Doors };
 
         /// <summary>How many choices a slot has, the default / none included.</summary>
         public static int StyleCount(CosmeticSlot s) { return names[(int)s].Length + (DarkMageUnlocked ? 1 : 0) + (SpartanUnlocked ? 1 : 0); }
@@ -222,7 +223,7 @@ namespace MJArena
             for (int i = 0; i < Slots; i++)
             {
                 var s = (CosmeticSlot)i;
-                if (s >= CosmeticSlot.Ready) continue;   // slots added later don't decide it (sets worn before still count)
+                if (s >= CosmeticSlot.Ready || s == CosmeticSlot.Obstacles) continue;   // slots added later (and the retired OBSTACLES theme) don't decide it
                 dark &= l[s] == DarkMage(s);
                 sparta &= l[s] == Spartan(s);
             }

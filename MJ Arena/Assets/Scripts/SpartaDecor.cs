@@ -97,6 +97,7 @@ namespace MJArena
         }
 
         static float Rf(System.Random r, float a, float b) { return a + (float)r.NextDouble() * (b - a); }
+        static Color Hex(string h) { Color c; ColorUtility.TryParseHtmlString(h, out c); return c; }
 
         // ---------- the sky: near-black violet above, the dusk band low on the horizon ----------
 
@@ -106,13 +107,50 @@ namespace MJArena
             var go = NewPiece("Sky", index, parent, out rnd);
             var t = go.transform;
             float f = Floor;
-            NeonDraw.Fill(t, "Top", new Vector2(Piece * 0.5f, f + 30f), new Vector2(Piece + 0.1f, 40f), SpartaLook.SkyTop, -60);
-            // the dusk: bands growing warmer down to the horizon (behind the mountains)
-            for (int i = 0; i < 6; i++)
+            // a real dusk sky all the way up (developer: "the sky is a void"): many thin bands from the burning horizon
+            // through red-violet to a deep blue night at the top
+            Color[] stops = { SpartaLook.Dusk, Hex("#5A2A22"), Hex("#3A1A2A"), Hex("#241534"), Hex("#16122E"), Hex("#0C0C22") };
+            float[] at = { 2.4f, 6f, 10f, 16f, 26f, 44f };
+            const float band = 0.8f;
+            for (float y = 2f; y < 60f; y += band)
             {
-                float k = i / 5f;   // 0 = top band, 1 = at the horizon
-                Color c = Color.Lerp(SpartaLook.SkyTop, SpartaLook.Dusk, k * k * 0.9f);
-                NeonDraw.Fill(t, "Dusk" + i, new Vector2(Piece * 0.5f, f + 10f - i * 1.6f - 0.8f), new Vector2(Piece + 0.1f, 1.65f), c, -59);
+                float m = y + band * 0.5f;
+                Color c = stops[stops.Length - 1];
+                for (int k = 0; k + 1 < at.Length; k++)
+                    if (m < at[k + 1]) { c = Color.Lerp(stops[k], stops[k + 1], Mathf.InverseLerp(at[k], at[k + 1], m)); break; }
+                if (m < at[0]) c = stops[0];
+                NeonDraw.Fill(t, "Band", new Vector2(Piece * 0.5f, f + m), new Vector2(Piece + 0.1f, band + 0.02f), c, -60);
+            }
+            // stars: thicker the higher (none in the glow low down), a few brighter ones twinkle
+            for (int i = 0; i < 70; i++)
+            {
+                float y = 6f + (float)System.Math.Pow(rnd.NextDouble(), 0.8) * 42f, x = Rf(rnd, 0f, Piece);
+                float a = Mathf.Clamp01((y - 6f) / 6f) * Rf(rnd, 0.5f, 1f), sz = Rf(rnd, 0.05f, 0.11f);
+                var star = NeonDraw.Fill(t, "Star", new Vector2(x, f + y), new Vector2(sz, sz), new Color(1f, 0.95f, 0.85f, a), -58);
+                if (rnd.NextDouble() < 0.2) star.gameObject.AddComponent<StarTwinkle>().seed = (float)rnd.NextDouble() * 10f;
+            }
+            // wisps of cloud lit from below by the low sun
+            // (soft: a few faint overlapping streaks, tapering at the ends - no hard-edged bars)
+            for (int i = 0; i < 3; i++)
+            {
+                float y = Rf(rnd, 6f, 14f), x = Rf(rnd, 0f, Piece), w = Rf(rnd, 4f, 8f);
+                Color lit = Color.Lerp(SpartaLook.Ember, SpartaLook.DuskLow, Mathf.InverseLerp(6f, 14f, y));
+                for (int k = 0; k < 4; k++)
+                {
+                    float kw = w * (1f - k * 0.2f), kh = 0.06f + k * 0.05f;
+                    NeonDraw.Fill(t, "Cloud", new Vector2(x + k * 0.15f, f + y), new Vector2(kw, kh), new Color(lit.r, lit.g, lit.b, 0.08f), -58);
+                }
+            }
+            // the sky moves with the camera: piece 0 is always on screen - the low sun and a thin moon go there
+            if (index == 0)
+            {
+                // the low sun half behind the mountains: a dim red-orange disc with a faint halo ring
+                NeonDraw.Line(t, "SunHalo", new Color(1f, 0.45f, 0.2f, 0.12f), 0.5f, true, SpartaLook.Circle(new Vector2(13f, f + 3.4f), 1.05f, 24), -59);
+                NeonDraw.Line(t, "Sun", new Color(0.95f, 0.42f, 0.2f, 0.8f), 0.7f, true, SpartaLook.Circle(new Vector2(13f, f + 3.4f), 0.4f, 18), -59);
+                NeonDraw.Line(t, "Moon", NeonDraw.Hdr(new Color(0.95f, 0.92f, 0.8f), 1.3f, 0.9f), 0.08f, false, new[]
+                {
+                    new Vector3(4.2f, f + 17.2f), new Vector3(3.85f, f + 16.75f), new Vector3(3.8f, f + 16.2f), new Vector3(4.05f, f + 15.7f), new Vector3(4.45f, f + 15.5f),
+                }, -58);
             }
             NeonDraw.Fill(t, "Low", new Vector2(Piece * 0.5f, f - 10f), new Vector2(Piece + 0.1f, 25f), SpartaLook.Dark, -60);
             return go;
@@ -131,7 +169,7 @@ namespace MJArena
             for (float x = 0f; x <= Piece + 0.01f; x += 0.5f)
             {
                 float gx = index * Piece + x;
-                float h = 2.2f + 1.3f * Mathf.Sin(gx * 0.11f) + 0.8f * Mathf.Sin(gx * 0.37f + 1.3f) + 0.35f * Mathf.Sin(gx * 1.3f);
+                float h = 1.7f + 0.8f * Mathf.Sin(gx * 0.11f) + 0.5f * Mathf.Sin(gx * 0.37f + 1.3f) + 0.25f * Mathf.Sin(gx * 1.3f);   // (low: leave the sky open)
                 if (x < Piece) NeonDraw.Fill(t, "Mountain", new Vector2(x + 0.25f, f + h * 0.5f - 0.5f), new Vector2(0.52f, h + 1f), SpartaLook.Cliffs, -55);
                 ridge.Add(new Vector3(x, f + h - 0.02f));
             }
@@ -229,6 +267,22 @@ namespace MJArena
             float a = 0.25f + 0.35f * (0.5f + 0.5f * Mathf.Sin(Time.time * 1.3f + seed));
             var c = SpartaLook.SeaHigh; c.a = a;
             lr.startColor = lr.endColor = c;
+        }
+    }
+
+    /// <summary>A star that slowly twinkles.</summary>
+    public class StarTwinkle : MonoBehaviour
+    {
+        public float seed;
+        SpriteRenderer sr;
+        float baseA;
+        void Awake() { sr = GetComponent<SpriteRenderer>(); if (sr != null) baseA = sr.color.a; }
+        void Update()
+        {
+            if (sr == null) return;
+            var c = sr.color;
+            c.a = baseA * (0.45f + 0.55f * (0.5f + 0.5f * Mathf.Sin(Time.time * 2.1f + seed * 3f)));
+            sr.color = c;
         }
     }
 }

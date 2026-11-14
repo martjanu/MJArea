@@ -140,6 +140,23 @@ namespace MJArena
             return BoxEffects.LoserQualifies(ahead, rivals);
         }
 
+        /// <summary>
+        /// What a box gives this runner: random, but no TELEPORT near the finish (no skipping it), and no FREEZE for a
+        /// runner far enough behind to get LOSER BOOST on the straight (developer: being frozen there only buries you).
+        /// </summary>
+        public BoxEffect RollBox()
+        {
+            bool loser = Sprint && FarBehind();
+            for (int i = 0; i < 40; i++)
+            {
+                var e = BoxEffects.Random(Sprint);
+                if (e == BoxEffect.Teleport && level != null && Distance >= level.NoTeleportFrom) continue;
+                if (e == BoxEffect.Freeze && loser) continue;
+                return e;
+            }
+            return BoxEffect.Shield;
+        }
+
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
         public void OpenBox(BoxEffect e)
         {

@@ -31,7 +31,7 @@ namespace MJArena
         /// <summary>Every effect lasts this long (or until it's used up / the next box).</summary>
         public const float EffectSeconds = 30f;
         /// <summary>FREEZE on the full track: stuck in a block of ice this long (cracks a second before the end).</summary>
-        public const float FreezeSeconds = 4f, SprintFreezeSeconds = 3f;
+        public const float FreezeSeconds = 4f, SprintFreezeSeconds = 2f;   // (sprint: 3 -> 2 s, developer 2026-11-14)
         public const float TeleportMeters = 25f;
         /// <summary>Second life: you come back this far behind where you crashed.</summary>
         public const float SecondLifeBack = 10f;
@@ -123,7 +123,7 @@ namespace MJArena
             switch (e)
             {
                 case BoxEffect.SpeedBoost: return sprint ? "60% faster for 15 seconds" : "20% faster for 30 seconds";
-                case BoxEffect.Freeze: if (sprint) return "Stuck in ice for 3 seconds"; break;
+                case BoxEffect.Freeze: if (sprint) return "Stuck in ice for " + SprintFreezeSeconds.ToString("0") + " seconds"; break;
                 case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun";
                 case BoxEffect.LoserBoost: return "Far behind: up to +200% speed, less for each runner you pass - 20 seconds";
                 case BoxEffect.Soap: return "Thrown 40-80 m ahead - the first rival to step on it slips";

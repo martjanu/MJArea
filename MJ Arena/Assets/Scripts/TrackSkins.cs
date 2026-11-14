@@ -54,13 +54,14 @@ namespace MJArena
             if (!defaults.HasValue)
                 defaults = T(lv.groundLine, lv.groundFill, lv.hazardColor, lv.movingColor, lv.crumbleColor, lv.padColor, lv.orbColor,
                              lv.speedColor, lv.windColor, lv.gravityColor, lv.doorButtonColor);
-            var t = Preset(Cosmetics.Mine[CosmeticSlot.Obstacles]) ?? defaults.Value;
+            // (the OBSTACLES theme was taken out of CUSTOMIZE on 2026-11-14: every track uses the normal colours)
+            var t = defaults.Value;
             lv.groundLine = t.ground; lv.groundFill = t.fill; lv.hazardColor = t.hazard; lv.movingColor = t.moving;
             lv.crumbleColor = t.crumble; lv.padColor = t.pad; lv.orbColor = t.orb; lv.speedColor = t.speed;
             lv.windColor = t.wind; lv.gravityColor = t.gravity; lv.doorButtonColor = t.door;
             lv.boxColor = Cosmetics.ColorOf(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes]);
-            FlameSpikes = Cosmetics.IsDarkMage(CosmeticSlot.Obstacles, Cosmetics.Mine[CosmeticSlot.Obstacles]);
-            SoldierSpikes = Cosmetics.IsSpartan(CosmeticSlot.Obstacles, Cosmetics.Mine[CosmeticSlot.Obstacles]);
+            FlameSpikes = false;
+            SoldierSpikes = false;
         }
 
         /// <summary>The colours a theme would use (for the customize preview).</summary>

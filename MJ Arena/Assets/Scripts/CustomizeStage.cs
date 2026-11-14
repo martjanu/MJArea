@@ -312,7 +312,7 @@ namespace MJArena
         /// <summary>Your OBSTACLES / BOXES style changed: recolour the floor and redraw what is shown.</summary>
         public void RefreshTrack()
         {
-            var t = TrackSkins.ThemeOf(mode == Mode.Gallery ? Cosmetics.Mine[CosmeticSlot.Obstacles] : 0, null);
+            var t = TrackSkins.ThemeOf(mode == Mode.Gallery ? 0 : 0, null);
             floor.sharedMaterial = NeonDraw.GetMaterial(NeonDraw.Hdr(t.ground, 1.8f));
             var tick = NeonDraw.GetMaterial(NeonDraw.Hdr(t.ground, 0.9f, 0.6f));
             foreach (var lr in ticks) lr.sharedMaterial = tick;
@@ -328,7 +328,7 @@ namespace MJArena
 
         void DrawBoxItem(Transform root)
         {
-            var t = TrackSkins.ThemeOf(Cosmetics.Mine[CosmeticSlot.Obstacles], null);
+            var t = TrackSkins.ThemeOf(0, null);
             var box = new GameObject("Box").transform;
             box.SetParent(root, false);
             box.localPosition = new Vector3(0f, 1.6f, 0f);
@@ -339,7 +339,7 @@ namespace MJArena
         /// <summary>One obstacle in your theme, drawn to look like the track's (no colliders: it's only a picture).</summary>
         void DrawObstacle(Transform root, int index)
         {
-            int themeStyle = Cosmetics.Mine[CosmeticSlot.Obstacles];
+            int themeStyle = 0;
             var t = TrackSkins.ThemeOf(themeStyle, null);
             bool dark = Cosmetics.IsDarkMage(CosmeticSlot.Obstacles, themeStyle);
             bool sparta = Cosmetics.IsSpartan(CosmeticSlot.Obstacles, themeStyle);

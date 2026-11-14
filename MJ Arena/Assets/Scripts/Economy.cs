@@ -152,6 +152,7 @@ namespace MJArena
             for (int i = 0; i < Cosmetics.Slots; i++)
             {
                 var s = (CosmeticSlot)i;
+                if (s == CosmeticSlot.Obstacles) continue;   // retired: no OBSTACLES themes in chests
                 for (int st = 1; st < Cosmetics.DarkMage(s); st++)
                     if (Rarities.Of(s, st) == rarity) pool.Add(new KeyValuePair<CosmeticSlot, int>(s, st));
             }

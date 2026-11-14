@@ -15,13 +15,14 @@ namespace MJArena
         public const int NeonGauntlet = 0, CastleFull = 1, SpartaFull = 2;
 
         static readonly string[] SprintNames = { "NEON DASH", "DARK MAGE CASTLE", "SPARTA" };
-        static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE", "SPARTA" };
+        // (SPARTA is a sprint map only - developer 2026-11-14; its 2.5 km code, `SpartaFull`, stays but can't be picked)
+        static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE" };
 
         /// <summary>SPARTA (SPARTA_MAP_SPEC.md) is PRACTICE only until the developer says so (2026-11-08): rooms, bot
         /// matches, QUICK PLAY and RANKED never use it.</summary>
-        public static bool PracticeOnly(bool sprint, int map) { return map == SpartaSprint; }
+        public static bool PracticeOnly(bool sprint, int map) { return sprint && map == SpartaSprint; }
         /// <summary>The maps rooms / bot matches may use (the practice-only ones are last in the lists).</summary>
-        public static int OnlineCount(bool sprint) { return Count(sprint) - 1; }
+        public static int OnlineCount(bool sprint) { return sprint ? Count(sprint) - 1 : Count(sprint); }
         /// <summary>Your pick for a room / bot match: a practice-only pick falls back to the first map.</summary>
         public static int OnlineChoice(bool sprint) { int m = Choice(sprint); return PracticeOnly(sprint, m) && !PracticeOnlyEverywhere ? 0 : m; }
         /// <summary>Test switch (BotSim on SPARTA): the practice-only maps work in a bot match too.</summary>

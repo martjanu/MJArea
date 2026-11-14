@@ -153,6 +153,7 @@ namespace MJArena.UI
             var friends = NeonUI.Button(s, "FRIENDS", ButtonStyle.Ghost, 15,
                 NeonUI.TopRight, NeonUI.TopRight, new Vector2(-284, -20), new Vector2(104, 48));
             friends.onClick.AddListener(() => Show(ScreenId.Friends));
+            friendsMenuButton = friends;   // (shows your unread chat count: MenuController.Chat.cs)
 
             NeonUI.Logo(s, new Vector2(64, 10), 1f);
             var customize = NeonUI.Button(s, "CUSTOMIZE", ButtonStyle.Ghost, 18,

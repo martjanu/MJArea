@@ -187,7 +187,7 @@ namespace MJArena
                 if (mirror.TryUse(this))
                 {
                     Warp(mirror.DestinationFor());   // (a mystery mirror: another floor, back or forward - at random)
-                    if (mirror.givesEffect) OpenBox(BoxEffects.Random(Sprint));   // ...and a box's effect with it
+                    if (mirror.givesEffect) OpenBox(RollBox());   // ...and a box's effect with it
                 }
                 return true;
             }

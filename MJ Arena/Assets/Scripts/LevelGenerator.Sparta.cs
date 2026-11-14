@@ -58,11 +58,13 @@ namespace MJArena
             }
             cursorX = x + roadLen;
             if (cursorX >= stop - 1f) { sections.Add(new Section { start = start, end = cursorX, speed = v }); TryPlaceBox(start, Mathf.Min(cursorX, firstObstacle - reach)); return; }
+            // a box on the road before its first obstacle (the hop to it mustn't land in one, nor run into the way up
+            // that comes next); placed before the shield road so its boxes don't use up the turn. The next one comes
+            // sooner than on the other maps (developer: more boxes)
+            if (TryPlaceBox(start, Mathf.Min(start + roadLen - v * 1.2f, firstObstacle - reach))) nextBoxAt -= 12f;
             // the way up and the shield road
             SpartaPhalanxChain(cursorX, stop, dist, d, v, reach);
             sections.Add(new Section { start = start, end = cursorX, speed = v });
-            // a box on the road before its first obstacle (the hop to it mustn't land in one)
-            TryPlaceBox(start, Mathf.Min(start + roadLen, firstObstacle - reach));
         }
 
         /// <summary>One obstacle on the road at x; its length (0 = none fitted).</summary>
@@ -131,7 +133,9 @@ namespace MJArena
                 // on a launch's block, the launch lands anywhere along it)
                 // (and a jump over it must come down on this block, not out in the gap after it)
                 float hedgeFrom = Mathf.Max(len * 0.3f, v * 0.6f + 1f), hedgeTo = len - 2f - v * 0.75f;
-                if (dist >= 300f && !(i == 0 && launch) && hedgeFrom < hedgeTo && Chance(0.65f)) MakeSpearHedge(block, R(hedgeFrom, hedgeTo));
+                float hedgeAt = -100f;
+                if (dist >= 300f && !(i == 0 && launch) && hedgeFrom < hedgeTo && Chance(0.65f)) { hedgeAt = R(hedgeFrom, hedgeTo); MakeSpearHedge(block, hedgeAt); }
+                SpartaBlockBox(bx, len, top, v, hedgeAt);
                 SpartaRoad(bx, bx + len);   // (the road goes on under the block)
                 sections.Add(new Section { start = bx - 2f, end = bx + len, speed = v });
                 bx += len;
@@ -151,6 +155,28 @@ namespace MJArena
             // "Aspis": at the end of a long chain a hoplite holds out a spare shield (at most 2 a track)
             if (built >= 3 && aspisPlaced < 2 && Chance(0.5f)) { MakeAspis(lastEnd - 1.4f); aspisPlaced++; }
             cursorX = Mathf.Max(bx, x + 2f);
+        }
+
+        /// <summary>
+        /// Boxes up on the shield road too (developer: more boxes): one floating over a block's rim, clear of where you
+        /// land and of its spear hedge - a hop from the rim grabs it, or run underneath. ~every 12-20 m on SPARTA.
+        /// </summary>
+        void SpartaBlockBox(float left, float len, float top, float v, float hedgeAt)
+        {
+            if (boxChance <= 0f || Dist(left + len) < nextBoxAt || len < 8f) return;
+            float tApex;
+            Apex(PlainBoxHold, v, out tApex);
+            float lead = v * tApex;
+            for (float x = Mathf.Max(left + v * 0.6f + lead + 1f, XOf(nextBoxAt)); x <= left + len - 2.5f; x += 0.75f)
+            {
+                float take = x - lead;
+                // keep the hop (take-off to landing) off the hedge
+                if (hedgeAt > -50f && take - 1f < left + hedgeAt + 2.5f && x + v * 0.45f > left + hedgeAt - 1f) continue;
+                var box = MakeMysteryBox(new Vector2(x, top + PhalanxBlock.RimLow + 2.7f));
+                AddHint(new BotHint { kind = HintKind.Press, x = take, x2 = take, hold = PlainBoxHold, optional = true, box = box, boxX = take, boxHold = PlainBoxHold });
+                nextBoxAt = Dist(x) + R(12f, 20f);
+                return;
+            }
         }
 
         // ---------- the pieces ----------
@@ -207,8 +233,10 @@ namespace MJArena
             // the rim you run on (brightens on the rising half: PhalanxBlock)
             NeonDraw.Line(t, "Rim", NeonDraw.Hdr(SpartaLook.BronzeGlow, 1.4f), 0.09f, false, new[] { new Vector3(0f, rim), new Vector3(len, rim) }, 5);
             // the front: its last hoplite's shield turned outward (the gap tell), the front face edge
-            NeonDraw.Line(t, "Front", NeonDraw.Hdr(SpartaLook.BronzeGlow, 1.8f), 0.06f, false, new[] { new Vector3(0f, -0.1f), new Vector3(0f, rim) }, 5);
-            NeonDraw.Line(t, "Back", NeonDraw.Hdr(SpartaLook.BronzeGlow, 1.8f), 0.06f, false, new[] { new Vector3(len, -0.1f), new Vector3(len, rim) }, 5);
+            // neon edges like every obstacle in the game: what you can bump into glows
+            NeonDraw.Line(t, "Front", NeonDraw.Hdr(SpartaLook.BronzeGlow, 3f), 0.09f, false, new[] { new Vector3(0f, 0f), new Vector3(0f, rim) }, 6);
+            NeonDraw.Line(t, "Back", NeonDraw.Hdr(SpartaLook.BronzeGlow, 3f), 0.09f, false, new[] { new Vector3(len, 0f), new Vector3(len, rim) }, 6);
+            NeonDraw.Line(t, "Base", NeonDraw.Hdr(SpartaLook.BronzeGlow, 1.6f), 0.05f, false, new[] { new Vector3(0f, 0.02f), new Vector3(len, 0.02f) }, 5);
             var pb = go.AddComponent<PhalanxBlock>();
             pb.length = len; pb.baseY = top;
             go.AddComponent<SoftWall>().liftOnto = true;
@@ -342,7 +370,7 @@ namespace MJArena
             Color weave = NeonDraw.Hdr(new Color(0.6f, 0.42f, 0.22f), 0.9f);
             for (float y = -h * 0.5f + 0.2f; y < h * 0.5f; y += 0.25f)
                 NeonDraw.Line(t, "Weave", weave, 0.03f, false, new[] { new Vector3(-w * 0.5f, y), new Vector3(w * 0.5f, y + 0.08f) }, 4);
-            NeonDraw.Line(t, "Edge", NeonDraw.Hdr(SpartaLook.Crimson, 1.2f), 0.05f, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(w, h)), 5);
+            NeonDraw.Line(t, "Edge", NeonDraw.Hdr(SpartaLook.Ember, 2.8f), 0.08f, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(w, h)), 6);   // neon outline
             go.AddComponent<SoftWall>();
             HintJumpOver(x, x + w, h);
             Track(go, x + w);
@@ -372,7 +400,7 @@ namespace MJArena
                 var col = go.AddComponent<BoxCollider2D>();
                 col.size = new Vector2(s.y, s.z);
                 NeonDraw.Fill(go.transform, "Stone", Vector2.zero, new Vector2(s.y, s.z), new Color(0.2f, 0.15f, 0.12f, 1f), 3);
-                NeonDraw.Line(go.transform, "Top", NeonDraw.Hdr(SpartaLook.RoadEdge, 1.4f), 0.06f, false, new[] { new Vector3(-s.y * 0.5f, s.z * 0.5f), new Vector3(s.y * 0.5f, s.z * 0.5f) }, 5);
+                NeonDraw.Line(go.transform, "Top", NeonDraw.Hdr(SpartaLook.BronzeGlow, 2.8f), 0.08f, true, NeonDraw.RectPoints(Vector2.zero, new Vector2(s.y, s.z)), 6);   // neon outline
                 NeonDraw.Line(go.transform, "Crack", NeonDraw.Hdr(SpartaLook.Ember, 1.2f, 0.7f), 0.03f, false, new[] { new Vector3(-0.2f, s.z * 0.5f), new Vector3(0.05f, 0f), new Vector3(-0.1f, -s.z * 0.3f) }, 5);
                 go.AddComponent<SoftWall>();
                 go.AddComponent<CrumblePlatform>().Id = switchId++;
@@ -477,8 +505,10 @@ namespace MJArena
             var col = go.AddComponent<BoxCollider2D>();
             col.size = new Vector2(right - left, top - bottom);
             NeonDraw.Fill(go.transform, "Rock", Vector2.zero, col.size, new Color(0.15f, 0.11f, 0.1f, 1f), 3);
-            NeonDraw.Line(go.transform, "Under", NeonDraw.Hdr(SpartaLook.Ember, 0.9f, 0.8f), 0.06f, false,
-                new[] { new Vector3(-col.size.x * 0.5f, -col.size.y * 0.5f), new Vector3(col.size.x * 0.5f, -col.size.y * 0.5f) }, 5);
+            // neon outline of the rock's underside and sides (the part you can hit)
+            float hx = col.size.x * 0.5f, hy = col.size.y * 0.5f;
+            NeonDraw.Line(go.transform, "Under", NeonDraw.Hdr(SpartaLook.Ember, 2.8f), 0.09f, false,
+                new[] { new Vector3(-hx, -hy + 2.5f), new Vector3(-hx, -hy), new Vector3(hx, -hy), new Vector3(hx, -hy + 2.5f) }, 6);
             go.AddComponent<Overhang>();
             go.AddComponent<SoftWall>();
             MakeCaltrops(x, 6);   // 3 m: under where a full-hold jump hits the rock and drops

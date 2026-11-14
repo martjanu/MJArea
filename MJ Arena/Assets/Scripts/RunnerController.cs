@@ -442,9 +442,7 @@ namespace MJArena
                 {
                     if (isLocalPlayer && Cosmetics.IsDarkMage(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.DmBox, 0.8f);   // a spell book opens
                     if (isLocalPlayer && Cosmetics.IsSpartan(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.SpBox, 0.8f);   // a shield clang
-                    var e = BoxEffects.Random(Sprint);
-                    if (e == BoxEffect.Teleport && level != null && Distance >= level.NoTeleportFrom) e = BoxEffects.RandomExcept(BoxEffect.Teleport, Sprint);   // no skipping the finish
-                    OpenBox(e);
+                    OpenBox(RollBox());
                 }
                 return;
             }

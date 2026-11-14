@@ -48,9 +48,11 @@ namespace MJArena
         [Serializable]
         public class Note
         {
-            public string kind;    // "invite"
+            public string kind;    // "invite" or "chat"
             public string nick;
             public string room;
+            public string text;    // chat: the message
+            public long t;         // chat: when it was sent (unix ms)
         }
 
         static Friends hub;
@@ -95,6 +97,7 @@ namespace MJArena
             {
                 Status = State.Off;
                 Message = "";
+                FriendChat.Clear();
                 Raise();
             }
         }
@@ -117,6 +120,7 @@ namespace MJArena
                 Status = State.Ready;
                 Message = "";
                 sentActivity = "";
+                FriendChat.Load();
                 await PushPresence();
             }
             catch (Exception e)
@@ -153,8 +157,9 @@ namespace MJArena
         {
             Note n = null;
             try { n = e.GetAs<Note>(); } catch (Exception) { }
-            if (n == null || n.kind != "invite" || string.IsNullOrEmpty(n.room)) return;
-            if (!IsFriend(e.UserId)) return;   // only friends can invite you
+            if (n == null || !IsFriend(e.UserId)) return;   // only friends can invite you or write to you
+            if (n.kind == "chat") { FriendChat.Received(e.UserId, n.nick, n.text, n.t); return; }
+            if (n.kind != "invite" || string.IsNullOrEmpty(n.room)) return;
             if (Invited != null) Invited(string.IsNullOrEmpty(n.nick) ? "A friend" : n.nick, n.room);
         }
 
@@ -263,6 +268,17 @@ namespace MJArena
             if (done != null) done(msg);
         }
 
+        /// <summary>Sends a chat line to a friend (FriendChat.Send); "" on success, else a short reason.</summary>
+        public static async Task<string> SendChat(string id, string text, long t)
+        {
+            if (Status != State.Ready) return "Not connected.";
+            bool online = false;
+            foreach (var f in List()) if (f.id == id) { online = f.online; break; }
+            if (!online) return "Messages only reach friends who are online.";
+            try { await FriendsService.Instance.MessageAsync(id, new Note { kind = "chat", nick = Net.MultiplayerGame.LocalNick, text = text, t = t }); return ""; }
+            catch (Exception e) { return Friendly(e); }
+        }
+
         static string Friendly(Exception e)
         {
             string m = e.Message ?? "";
@@ -279,6 +295,7 @@ namespace MJArena
 
         void Update()
         {
+            if (Status == State.Ready) FriendChat.Tick();
             if (Status != State.Ready || Time.unscaledTime < checkAt) return;
             checkAt = Time.unscaledTime + 3f;
             PushPresence();

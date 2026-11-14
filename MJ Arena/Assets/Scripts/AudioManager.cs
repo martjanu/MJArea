@@ -269,8 +269,16 @@ namespace MJArena
                 var l = layers[i];
                 if (on && layerClips[i] != null)
                 {
-                    if (!l.isPlaying) { l.clip = layerClips[i]; l.volume = 0f; l.Play(); l.timeSamples = bed.timeSamples % layerClips[i].samples; }
-                    else if (Mathf.Abs(l.timeSamples - bed.timeSamples % layerClips[i].samples) > 2048) l.timeSamples = bed.timeSamples % layerClips[i].samples;
+                    // kept in step by time in seconds, never by samples: in WebGL the browser decodes the audio and
+                    // AudioClip.samples / timeSamples are 0 there (an integer "% samples" crashed the itch.io build)
+                    float len = layerClips[i].length;
+                    if (!l.isPlaying)
+                    {
+                        l.clip = layerClips[i]; l.volume = 0f; l.Play();
+                        if (len > 0.1f) l.time = Mathf.Repeat(bed.time, len);
+                    }
+                    else if (len > 0.1f && Mathf.Abs(l.time - Mathf.Repeat(bed.time, len)) > 0.05f && Mathf.Abs(l.time - Mathf.Repeat(bed.time, len)) < len - 0.05f)
+                        l.time = Mathf.Repeat(bed.time, len);
                     // follow the bed's own fade, then the layer's target
                     float bedK = full > 0.001f ? Mathf.Clamp01(bed.volume / full) : 0f;
                     l.volume = Mathf.MoveTowards(l.volume, full * bedK * LayerTargets[i], Time.unscaledDeltaTime * 0.5f);
