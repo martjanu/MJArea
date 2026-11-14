@@ -24,6 +24,8 @@ namespace MJArena
         public string achievements = "";
         /// <summary>The starter styles and everything worn before locks existed have been given.</summary>
         public bool seeded;
+        /// <summary>Coin pack orders already paid out (store order ids, the last 40): a re-delivered order pays nothing.</summary>
+        public List<string> purchases = new List<string>();
     }
 
     /// <summary>A chest's prize.</summary>
@@ -184,6 +186,19 @@ namespace MJArena
             if (levels <= 0) return;
             Mine.chests += levels;
             Give(LevelUpCoins * levels, "LEVEL UP");
+        }
+
+        /// <summary>A coin pack bought (CoinStore): adds the coins and remembers the order, saved before the store is told
+        /// it's done. False if this order was already paid out (nothing added).</summary>
+        public static bool GrantPurchase(string orderId, int coins)
+        {
+            if (Mine.purchases == null) Mine.purchases = new List<string>();
+            if (Mine.purchases.Contains(orderId)) return false;
+            Mine.purchases.Add(orderId);
+            while (Mine.purchases.Count > 40) Mine.purchases.RemoveAt(0);
+            Mine.coins += coins;
+            Save();
+            return true;
         }
 
         static void Give(int coins, string why)

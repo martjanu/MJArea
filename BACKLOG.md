@@ -241,6 +241,21 @@ Needs 1 (accounts) and the matchmaking part of 6 (public server / quick play); r
   (`MenuController.TrackBar.cs` - now where your best-time ghost would be, or drop it), STATS records
   (`PlayerStats`), and the Cloud Save blob (`CloudSync.SaveData`).
 
+## 17. "Servers are full" message (added 2026-11-14)
+- **Why:** the Photon plan caps how many players can be online at once (free launch plan: 100 CCU). When it is
+  reached, a new player who tries any online mode (QUICK PLAY, RANKED, CREATE, JOIN, the room list) can't connect;
+  today they only get a generic "couldn't connect" error. Solo modes (PRACTICE, BOT MATCH) and everything on Unity
+  Services (account, friends, chat, TOP 100, shop) keep working.
+- **What:** recognise Photon's "max CCU reached" answer (Fusion `ShutdownReason` / `StartGameResult` for a full
+  app, as opposed to no internet) and show a **good-looking neon popup** instead of the plain error, e.g.:
+  - title **SERVERS ARE FULL** (with a small animated touch - pulsing glow or a stickman waiting in a queue);
+  - "Lots of runners online right now. Try again in a minute.";
+  - buttons **TRY AGAIN** (retries the same action), **PLAY PRACTICE** and **BOT MATCH** (start solo right away),
+    and CLOSE;
+  - optionally an automatic retry countdown ("trying again in 20 s").
+- Where: `Network/MultiplayerGame.Rooms.cs` / `QuickPlay` / `Ranked` (the connect results), `UI/MenuController`
+  (the popup, built with `NeonUI`). Check it on phone size too.
+
 ## Bugs
 - ~~**Double sound when hosting:**~~ fixed 2026-11-02 (the host's own bots played their crash twice).
 - ~~**Second life + jump orb:**~~ closed 2026-11-02 (jump on an orb, fall, revived by SECOND LIFE, then couldn't jump). Not reproducible with the current code (orb chain, ceiling-spike orb and pink orb all jump fine after the revive); most likely fixed earlier by ignoring triggers queued before a revive. Reopen if it shows up again.

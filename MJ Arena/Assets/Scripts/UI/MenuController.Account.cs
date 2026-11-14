@@ -10,7 +10,7 @@ namespace MJArena.UI
     public partial class MenuController
     {
         Text accountTitle, accountNote;
-        Button accountOpen, accountLogOut;
+        Button accountOpen, accountLogOut, accountDelete;
         InputField accountUser, accountPass;
         Button accountLogIn, accountSignUp, accountGoogle;
         Text accountMessage;
@@ -26,13 +26,22 @@ namespace MJArena.UI
             accountTitle = NeonUI.Label(card, "", NeonUI.Display, 15, NeonUI.Cyan, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -10), new Vector2(460, 22));
             accountNote = NeonUI.Label(card, "", NeonUI.Body, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -32), new Vector2(460, 20));
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -32), new Vector2(390, 20));   // (room for DELETE + LOG OUT)
             accountOpen = NeonUI.Button(card, "SIGN UP / LOG IN", ButtonStyle.Secondary, 15,
                 NeonUI.MidRight, NeonUI.MidRight, new Vector2(-12, 0), new Vector2(180, 44));
             accountOpen.onClick.AddListener(() => Show(ScreenId.Account));
             accountLogOut = NeonUI.Button(card, "LOG OUT", ButtonStyle.Ghost, 15,
                 NeonUI.MidRight, NeonUI.MidRight, new Vector2(-12, 0), new Vector2(140, 44), Sfx.Back);
             accountLogOut.onClick.AddListener(() => { if (CloudSync.Instance != null) CloudSync.Instance.LogOut(); });
+            // Google Play: an account made in the game can be deleted in the game (asked twice: it can't be undone)
+            accountDelete = NeonUI.Button(card, "DELETE", ButtonStyle.Ghost, 13,
+                NeonUI.MidRight, NeonUI.MidRight, new Vector2(-160, 0), new Vector2(100, 44), Sfx.Back);
+            accountDelete.onClick.AddListener(() =>
+                ShowChoice("DELETE YOUR ACCOUNT?\nIts online progress, friends and chats are deleted for good.", "DELETE", "KEEP", () =>
+                    ShowChoice("ARE YOU SURE?\nThis can't be undone.", "YES, DELETE", "NO", () =>
+                    {
+                        if (CloudSync.Instance != null) CloudSync.Instance.DeleteAccount();
+                    })));
 
             CloudSync.Synced += OnCloudSynced;
             CloudSync.AskWhichToKeep = AskWhichToKeep;
@@ -70,10 +79,16 @@ namespace MJArena.UI
             accountLogIn.onClick.AddListener(() => { if (CloudSync.Instance != null) CloudSync.Instance.LogIn(accountUser.text, accountPass.text); });
 
             // Google: no password to remember; a new Google player gets this device's progress too
-            accountGoogle = NeonUI.Button(s, "SIGN IN WITH GOOGLE", ButtonStyle.Ghost, 16,
+            // (on iPhone / iPad the same spot is Sign in with Apple)
+            bool apple = AppleSignIn.Available;
+            accountGoogle = NeonUI.Button(s, apple ? "SIGN IN WITH APPLE" : "SIGN IN WITH GOOGLE", ButtonStyle.Ghost, 16,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, -310), new Vector2(300, 42));
-            accountGoogle.onClick.AddListener(() => { if (CloudSync.Instance != null) CloudSync.Instance.SignInWithGoogle(); });
-            accountGoogle.gameObject.SetActive(GoogleSignIn.Available);
+            accountGoogle.onClick.AddListener(() =>
+            {
+                if (CloudSync.Instance == null) return;
+                if (apple) CloudSync.Instance.SignInWithApple(); else CloudSync.Instance.SignInWithGoogle();
+            });
+            accountGoogle.gameObject.SetActive(GoogleSignIn.Available || apple);
 
             NeonUI.Label(s, "Optional. Your account only stores your game progress (name, styles, records, XP).", NeonUI.Body, 13, NeonUI.Muted,
                 TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 12), new Vector2(760, 20));
@@ -135,12 +150,13 @@ namespace MJArena.UI
             shownAccountKey = key;
             bool loggedIn = st == CloudSync.State.LoggedIn;
             NeonUI.SetShown(accountLogOut, loggedIn);
+            NeonUI.SetShown(accountDelete, loggedIn);
             NeonUI.SetShown(accountOpen, st == CloudSync.State.Guest || st == CloudSync.State.Busy);
             NeonUI.SetEnabled(accountOpen, st == CloudSync.State.Guest);
             if (loggedIn)
             {
                 accountTitle.text = "LOGGED IN AS " + CloudSync.Username.ToUpperInvariant();
-                accountNote.text = CloudSync.Message.Length > 0 ? CloudSync.Message : "Your progress is saved online and follows you to any browser or PC.";
+                accountNote.text = CloudSync.Message.Length > 0 ? CloudSync.Message : "Your progress is saved online and follows you to any device.";
             }
             else if (st == CloudSync.State.Unavailable)
             {

@@ -26,7 +26,19 @@ namespace MJArena
         public const string ClientId = "473325517104-99enqtbupjnagmh7tbqadetqu2u45en3.apps.googleusercontent.com";
         public const int LoopbackPort = 53682;
 
-        public static bool Available { get { return ClientId.Length > 0; } }
+        public static bool Available
+        {
+            get
+            {
+#if UNITY_ANDROID && !UNITY_EDITOR
+                return PlayGamesSignIn.Available;   // phones: Google Play Games instead of the browser
+#elif UNITY_IOS && !UNITY_EDITOR
+                return false;   // iPhone: the browser flow can't come back to the app (Sign in with Apple is offered there)
+#else
+                return ClientId.Length > 0;
+#endif
+            }
+        }
 
         static TaskCompletionSource<string> pending;
 

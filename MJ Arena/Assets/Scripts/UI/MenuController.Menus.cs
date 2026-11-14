@@ -61,7 +61,8 @@ namespace MJArena.UI
             NeonUI.Logo(s, new Vector2(64, 10), 0.9f);
 
             var card = NeonUI.Box(s, "Card", NeonUI.Surface, NeonUI.Border);
-            bool google = GoogleSignIn.Available;
+            // the one-tap sign-in this device offers: Apple on iPhone / iPad, Google elsewhere (Play Games on Android)
+            bool apple = AppleSignIn.Available, google = GoogleSignIn.Available || apple;
             NeonUI.Place(card, NeonUI.MidRight, NeonUI.MidRight, new Vector2(-56, 0), new Vector2(340, google ? 332 : 254));
             NeonUI.Label(card, "CHOOSE YOUR NICKNAME", NeonUI.Display, 18, NeonUI.TextColor, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -22), new Vector2(292, 26));
@@ -86,13 +87,13 @@ namespace MJArena.UI
                 // or sign in with Google: an account's progress (and name) loads; a new one just picks a name next
                 NeonUI.Label(card, "OR", NeonUI.Display, 13, NeonUI.Muted, TextAnchor.MiddleCenter,
                     NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -204), new Vector2(292, 16));
-                nickGoogle = NeonUI.Button(card, "SIGN IN WITH GOOGLE", ButtonStyle.Secondary, 15,
+                nickGoogle = NeonUI.Button(card, apple ? "SIGN IN WITH APPLE" : "SIGN IN WITH GOOGLE", ButtonStyle.Secondary, 15,
                     NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -224), new Vector2(292, 44));
                 nickGoogle.onClick.AddListener(() =>
                 {
                     if (CloudSync.Instance == null) return;
                     nickGoogleTried = true; nickPrefilled = false;
-                    CloudSync.Instance.SignInWithGoogle();
+                    if (apple) CloudSync.Instance.SignInWithApple(); else CloudSync.Instance.SignInWithGoogle();
                 });
                 nickStatus = NeonUI.Label(card, "", NeonUI.BodyBold, 12, NeonUI.Yellow, TextAnchor.MiddleLeft,
                     NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(24, -272), new Vector2(292, 18));
@@ -118,11 +119,11 @@ namespace MJArena.UI
             {
                 nickPrefilled = true;
                 string u = CloudSync.Username;
-                string name = u.StartsWith("Google: ") ? u.Substring(8) : "";
+                string name = u.StartsWith("Google: ") ? u.Substring(8) : u.StartsWith("Apple: ") ? u.Substring(7) : "";
                 int sp = name.IndexOf(' ');
                 if (sp > 0) name = name.Substring(0, sp);
                 if (nickInput.text.Length == 0) nickInput.text = MultiplayerGame.CleanNick(name);
-                NeonUI.SetText(nickStatus, "Signed in with Google. Now pick your nickname.");
+                NeonUI.SetText(nickStatus, (u.StartsWith("Apple") ? "Signed in with Apple." : "Signed in with Google.") + " Now pick your nickname.");
             }
         }
 

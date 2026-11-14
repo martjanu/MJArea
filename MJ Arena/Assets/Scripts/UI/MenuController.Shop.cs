@@ -1,14 +1,17 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace MJArena.UI
 {
-    // SHOP screen (BACKLOG 3 + 14): CHEST (buy 150 / open), COIN PACKS (real money - not connected yet),
+    // SHOP screen (BACKLOG 3 + 14): CHEST (buy 150 / open), COIN PACKS (real money: Google Play Billing, CoinStore),
     // ACHIEVEMENTS with progress. Styles themselves are bought in CUSTOMIZE (tap a locked style's box).
     public partial class MenuController
     {
         Text shopCoins, shopChestInfo, shopAchievements;
         Button shopBuyChest, shopOpenChest;
+        readonly List<Button> shopPackButtons = new List<Button>();
+        string pendingShopNote;
 
         const float ShopCardW = 236f, ShopCardH = 268f;
 
@@ -43,19 +46,25 @@ namespace MJArena.UI
                 NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-16, 14), new Vector2(98, 40));
             shopOpenChest.onClick.AddListener(OpenChest);
 
-            // COIN PACKS (the purchase itself comes later: BACKLOG 14)
+            // COIN PACKS: Google Play Billing (CoinStore); the price is the store's own, in the player's currency
             var packs = StatCard(s, "COINS", NeonUI.Yellow, 0f);
-            int[] amounts = { 500, 1500, 5000 };
-            string[] prices = { "0.99 €", "2.99 €", "7.99 €" };
-            for (int i = 0; i < amounts.Length; i++)
+            for (int i = 0; i < CoinStore.Packs.Length; i++)
             {
                 float y = -58f - i * 62f;
-                NeonUI.Label(packs, amounts[i] + " COINS", NeonUI.Display, 15, NeonUI.Yellow, TextAnchor.MiddleLeft,
+                NeonUI.Label(packs, CoinStore.Packs[i].coins + " COINS", NeonUI.Display, 15, NeonUI.Yellow, TextAnchor.MiddleLeft,
                     NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(20, y), new Vector2(110, 40));
-                var buy = NeonUI.Button(packs, prices[i], ButtonStyle.Ghost, 13,
-                    NeonUI.TopRight, NeonUI.TopRight, new Vector2(-16, y), new Vector2(86, 40));
-                buy.onClick.AddListener(() => ShowPopup("PAYMENTS ARE NOT AVAILABLE YET\nEarn coins by racing for now!"));
+                var buy = NeonUI.Button(packs, CoinStore.PriceOf(i), ButtonStyle.Ghost, 13,
+                    NeonUI.TopRight, NeonUI.TopRight, new Vector2(-16, y), new Vector2(96, 40));
+                int pack = i;
+                buy.onClick.AddListener(() =>
+                {
+                    string why;
+                    if (!CoinStore.Buy(pack, out why)) ShowPopup(why);
+                });
+                shopPackButtons.Add(buy);
             }
+            CoinStore.Changed += () => { if (current == ScreenId.Shop) RefreshShop(); };
+            CoinStore.Finished += (coins, note) => { if (note.Length > 0) pendingShopNote = note; if (current == ScreenId.Shop) RefreshShop(); };
 
             // ACHIEVEMENTS
             var ach = StatCard(s, "ACHIEVEMENTS", NeonUI.Lime, ShopCardW + 10f);
@@ -69,6 +78,12 @@ namespace MJArena.UI
 
         void RefreshShop()
         {
+            for (int i = 0; i < shopPackButtons.Count; i++)
+            {
+                NeonUI.SetText(shopPackButtons[i], CoinStore.Busy ? "..." : CoinStore.PriceOf(i));
+                NeonUI.SetEnabled(shopPackButtons[i], !CoinStore.Busy);
+            }
+            if (pendingShopNote != null && !popup.gameObject.activeSelf) { string n = pendingShopNote; pendingShopNote = null; ShowPopup(n); }
             var w = Economy.Mine;
             NeonUI.SetText(shopCoins, w.coins + " COINS");
             int all = w.chests + w.epicChests;

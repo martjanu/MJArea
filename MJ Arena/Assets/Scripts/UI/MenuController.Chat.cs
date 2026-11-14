@@ -33,8 +33,30 @@ namespace MJArena.UI
             var back = NeonUI.Button(chatPanel, "< BACK", ButtonStyle.Ghost, 12, NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(8, -6), new Vector2(84, 30), Sfx.Back);
             back.onClick.AddListener(CloseChat);
             chatTitle = NeonUI.Label(chatPanel, "", NeonUI.Display, 15, NeonUI.Cyan, TextAnchor.MiddleLeft,
-                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(104, -6), new Vector2(500, 30));
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(104, -6), new Vector2(380, 30));
             chatTitle.supportRichText = true;
+
+            // Google Play: chat between players needs REPORT and BLOCK (both ask first; a report also blocks)
+            var block = NeonUI.Button(chatPanel, "BLOCK", ButtonStyle.Ghost, 11, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-8, -6), new Vector2(76, 30), Sfx.Back);
+            block.onClick.AddListener(() =>
+            {
+                string id = chatId, nick = chatNick;
+                ShowChoice("BLOCK " + nick + "?\nThey stop being your friend and can't write to you.", "BLOCK", "CANCEL", () =>
+                {
+                    Friends.Block(id, m => ShowPopup(m));
+                    CloseChat();
+                });
+            });
+            var report = NeonUI.Button(chatPanel, "REPORT", ButtonStyle.Ghost, 11, NeonUI.TopRight, NeonUI.TopRight, new Vector2(-90, -6), new Vector2(84, 30), Sfx.Back);
+            report.onClick.AddListener(() =>
+            {
+                string id = chatId, nick = chatNick;
+                ShowChoice("REPORT " + nick + "?\nFor bad language, bullying or anything unsafe. They are blocked too.", "REPORT", "CANCEL", () =>
+                {
+                    Friends.ReportPlayer(id, nick, "chat", m => ShowPopup(m));
+                    CloseChat();
+                });
+            });
 
             var area = NeonUI.Node("Messages", chatPanel);
             NeonUI.Stretch(area, 8, 8, 42, 56);

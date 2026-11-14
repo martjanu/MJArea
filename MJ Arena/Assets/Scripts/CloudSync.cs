@@ -236,10 +236,76 @@ namespace MJArena
 
         /// <summary>Sign in with Google (GoogleSignIn: the official button on WebGL, the browser on Windows).
         /// A new Google player gets this device's progress; an existing one is handled like LogIn.</summary>
+        /// <summary>iPhone / iPad: Sign in with Apple (AppleSignIn) into Unity Authentication.</summary>
+        public async void SignInWithApple()
+        {
+            if (!AppleSignIn.Available) { SetStatus(Status, "Sign in with Apple isn't set up."); return; }
+            if (!CanAct()) return;
+            busy = true;
+            SetStatus(State.Busy, "Waiting for Apple...");
+            AppleSignIn.Result r;
+            try { r = await AppleSignIn.SignInAsync(); }
+            catch (Exception e)
+            {
+                busy = false;
+                bool cancelled = e.Message == "cancelled";
+                if (!cancelled) Debug.LogWarning("CloudSync: Apple sign-in failed (" + e.Message + ")");
+                SetStatus(State.Guest, cancelled ? "" : "Sign in with Apple didn't work. Try again.");
+                return;
+            }
+            try
+            {
+                SetStatus(State.Busy, "Logging in...");
+                var auth = AuthenticationService.Instance;
+                if (auth.IsSignedIn) auth.SignOut(true);
+                await auth.SignInWithAppleAsync(r.idToken);
+                await AfterSignIn(r.firstName.Length > 0 ? "Apple: " + r.firstName : "Apple");
+            }
+            catch (Exception e)
+            {
+                busy = false;
+                SetStatus(AuthenticationService.Instance.IsSignedIn ? State.LoggedIn : State.Guest, Friendly(e, false, true));
+            }
+        }
+
+        /// <summary>Android: Google Play Games (PlayGamesSignIn) into Unity Authentication.</summary>
+        async Task SignInWithPlayGames()
+        {
+            busy = true;
+            SetStatus(State.Busy, "Waiting for Google Play Games...");
+            string code;
+            try { code = await PlayGamesSignIn.GetAuthCodeAsync(); }
+            catch (Exception e)
+            {
+                busy = false;
+                bool cancelled = e.Message == "cancelled";
+                if (!cancelled) Debug.LogWarning("CloudSync: Play Games sign-in failed (" + e.Message + ")");
+                SetStatus(State.Guest, cancelled ? "" : "Google sign-in didn't work. Try again.");
+                return;
+            }
+            try
+            {
+                SetStatus(State.Busy, "Logging in...");
+                var auth = AuthenticationService.Instance;
+                if (auth.IsSignedIn) auth.SignOut(true);
+                await auth.SignInWithGooglePlayGamesAsync(code);
+                await AfterSignIn("Google");
+            }
+            catch (Exception e)
+            {
+                busy = false;
+                SetStatus(AuthenticationService.Instance.IsSignedIn ? State.LoggedIn : State.Guest, Friendly(e, false, true));
+            }
+        }
+
         public async void SignInWithGoogle()
         {
             if (!GoogleSignIn.Available) { SetStatus(Status, "Google sign-in isn't set up."); return; }
             if (!CanAct()) return;
+#if UNITY_ANDROID && !UNITY_EDITOR
+            await SignInWithPlayGames();
+            return;
+#endif
             busy = true;
             SetStatus(State.Busy, "Waiting for Google...");
             string token;
@@ -302,6 +368,40 @@ namespace MJArena
             PlayerPrefs.DeleteKey(AccountKey);
             PlayerPrefs.Save();
             SetStatus(State.Guest, "Logged out. Progress from now on stays on this device.");
+        }
+
+        /// <summary>
+        /// Deletes the account for good (Google Play requires that players can do this in the game): its online save
+        /// and chat history, then the account itself (Unity Authentication; the player's data in the other Unity
+        /// services goes with it). This device keeps playing as a guest with what it has.
+        /// </summary>
+        public async void DeleteAccount()
+        {
+            if (busy || !LoggedIn) return;
+            busy = true;
+            SetStatus(State.Busy, "Deleting your account...");
+            try
+            {
+                var opts = new Unity.Services.CloudSave.Models.Data.Player.DeleteOptions();
+                foreach (var key in new[] { CloudKey, "chat" })
+                {
+                    try { await CloudSaveService.Instance.Data.Player.DeleteAsync(key, opts); }
+                    catch (Exception e) { Debug.LogWarning("CloudSync: couldn't delete " + key + " (" + e.Message + ")"); }
+                }
+                await AuthenticationService.Instance.DeleteAccountAsync();
+                try { AuthenticationService.Instance.SignOut(true); } catch (Exception) { }
+                PlayerPrefs.DeleteKey(AccountKey);
+                PlayerPrefs.Save();
+                uploadAt = -1f;
+                busy = false;
+                SetStatus(State.Guest, "Account deleted. Progress from now on stays on this device.");
+            }
+            catch (Exception e)
+            {
+                busy = false;
+                Debug.LogWarning("CloudSync: delete account failed (" + e.Message + ")");
+                SetStatus(State.LoggedIn, "Couldn't delete the account right now - try again later.");
+            }
         }
 
         bool CanAct()

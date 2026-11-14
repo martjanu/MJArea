@@ -255,6 +255,53 @@ namespace MJArena
         public static async void Decline(string id) { try { await FriendsService.Instance.DeleteIncomingFriendRequestAsync(id); } catch (Exception e) { Debug.LogWarning("Friends: " + e.Message); } Raise(); }
         public static async void Remove(string id) { try { await FriendsService.Instance.DeleteFriendAsync(id); } catch (Exception e) { Debug.LogWarning("Friends: " + e.Message); } Raise(); }
 
+        /// <summary>Blocks a player (Google Play: chat needs a way to block): they stop being your friend and can't
+        /// write to you, send you requests or invites any more.</summary>
+        public static async void Block(string id, Action<string> done)
+        {
+            string msg = "Blocked.";
+            try { await FriendsService.Instance.AddBlockAsync(id); }
+            catch (Exception e) { msg = Friendly(e); }
+            Raise();
+            if (done != null) done(msg);
+        }
+
+        [Serializable] class ReportLine { public bool mine; public string text; public long t; }
+        [Serializable] class Report { public string who, nick, reason; public long t; public List<ReportLine> lines = new List<ReportLine>(); }
+        [Serializable] class ReportList { public List<Report> reports = new List<Report>(); }
+
+        /// <summary>
+        /// Reports a player and blocks them. The report (who, why, the last 10 messages of your chat with them) is kept in
+        /// YOUR account (Cloud Save key "reports", the last 20), where the developer can read it in the Unity Dashboard
+        /// (Player Management). A real moderation queue would need a server (Cloud Code) - later.
+        /// </summary>
+        public static async void ReportPlayer(string id, string nick, string reason, Action<string> done)
+        {
+            string msg = "Thanks - reported and blocked.";
+            try
+            {
+                var store = Unity.Services.CloudSave.CloudSaveService.Instance.Data.Player;
+                var list = new ReportList();
+                var items = await store.LoadAsync(new HashSet<string> { "reports" });
+                Unity.Services.CloudSave.Models.Item item;
+                if (items != null && items.TryGetValue("reports", out item) && item != null)
+                {
+                    try { list = JsonUtility.FromJson<ReportList>(item.Value.GetAsString()) ?? new ReportList(); } catch (Exception) { list = new ReportList(); }
+                }
+                var r = new Report { who = id, nick = nick, reason = reason, t = (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds };
+                var th = FriendChat.Get(id);
+                if (th != null)
+                    for (int i = Math.Max(0, th.lines.Count - 10); i < th.lines.Count; i++)
+                        r.lines.Add(new ReportLine { mine = th.lines[i].mine, text = th.lines[i].text, t = th.lines[i].t });
+                list.reports.Add(r);
+                while (list.reports.Count > 20) list.reports.RemoveAt(0);
+                await store.SaveAsync(new Dictionary<string, object> { { "reports", JsonUtility.ToJson(list) } });
+            }
+            catch (Exception e) { Debug.LogWarning("Friends: report not saved (" + e.Message + ")"); msg = "Blocked (the report couldn't be sent)."; }
+            Block(id, null);
+            if (done != null) done(msg);
+        }
+
         public static async void Invite(string id, Action<string> done)
         {
             var g = Net.MultiplayerGame.Instance;
