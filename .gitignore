@@ -12,6 +12,16 @@
 [Ll]ogs/
 [Mm]emoryCaptures/
 [Rr]ecordings/
+[Uu]ser[Ss]ettings/
+.utmp/
+
+# Editor crash recovery scenes, temp screenshots, test-runner output, AI scratch files
+_Recovery/
+_Recovery.meta
+**/Assets/~*
+PerformanceTestRun*.json*
+Claude outputs/
+Claude outputs.meta
 
 ############################
 # Asset meta data
