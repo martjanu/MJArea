@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     /// <summary>
-    /// SPARTA's backdrop (SPARTA_MAP_SPEC.md section 2), drawn in code in 20 m pieces around the camera, in parallax
+    /// SPARTA's backdrop (docs/design/SPARTA_MAP_SPEC.md section 2), drawn in code in 20 m pieces around the camera, in parallax
     /// layers (the further, the slower): the dusk sky, far mountains with the Persian camp's fires and Xerxes' gold tent,
     /// the sea with Persian banners, and near the ruined Phocian wall with resting Spartans and campfires; embers drift
     /// across. Dim and desaturated so the lane reads; no colliders. The same pieces on every machine (seeded by index).

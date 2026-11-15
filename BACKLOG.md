@@ -39,7 +39,7 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
 - XP for runs (distance, place, wins), bot matches and online matches; levels with an XP bar.
 - Decide: how much XP per action, level curve, what a level-up gives (skins, see 3).
 - Show: results card (+XP), level on the main menu and the room's player cards.
-- Done as decided in `XP_PLAN.md`: XP only from online rooms and bot matches (W = humans + bots × 0.25, XP = W × your run
+- Done as decided in `docs/design/XP_PLAN.md`: XP only from online rooms and bot matches (W = humans + bots × 0.25, XP = W × your run
   points / the winner's, match win +10 online / +5 bot match, first won match of the day ×2), levels with no cap.
   Kept in `PlayerStats.xpQuarters` (quarters, part of the Stats blob); maths in `PlayerLevel.cs`, awards in
   `Network/MultiplayerGame.Xp.cs`, screens in `UI/MenuController.Xp.cs` (results card "+X XP" + bar + LEVEL UP in its
@@ -85,8 +85,8 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
 
 ## 8. New outfits: Spartan and Dark Mage - DONE 2026-11-02 (as secret sets)
 - Two full themed outfits across the CHARACTER slots (helmet with crest, chest armour, sandals, shield-arm look / dark hood, robe, glowing hands, purple trail...).
-- Decided: secret sets unlocked by a code in the nickname field (Dark Mage `XS777`, Spartan `aemilius_termopilis`), a one-click SET button, a style in every slot, own music / sounds when the full set is worn (`DARK_MAGE_PLAN.md`, `SPARTAN_PLAN.md`, `UNIQUE_SETS_PLAN.md`).
-- The latest unique-set work (Spartan spec v2, host GO priority) has since been compiled and tested; the polish from `FEEDBACK_2026-11-02.md` is built too.
+- Decided: secret sets unlocked by a code in the nickname field (Dark Mage `XS777`, Spartan `aemilius_termopilis`), a one-click SET button, a style in every slot, own music / sounds when the full set is worn (`docs/design/DARK_MAGE_PLAN.md`, `docs/design/SPARTAN_PLAN.md`, `docs/design/UNIQUE_SETS_PLAN.md`).
+- The latest unique-set work (Spartan spec v2, host GO priority) has since been compiled and tested; the polish from `docs/feedback/FEEDBACK_2026-11-02.md` is built too.
 
 ## 9. Room: waiting animation - DONE 2026-11-02
 - The stickmen on the room's player cards move while waiting (idle bob, wave, stretch, dance when READY).
@@ -98,7 +98,7 @@ The game ships on **itch.io only** (WebGL + Windows), no app stores, so no Googl
 - Decide: a player choice (Customize) or a track theme everyone sees the same.
 
 ## 11. Leaderboard (levels of all accounts) - DONE 2026-11-02
-Needs 1 (Sync / accounts) and 2 (XP) first. Plan: XP_PLAN.md for the XP itself.
+Needs 1 (Sync / accounts) and 2 (XP) first. Plan: docs/design/XP_PLAN.md for the XP itself.
 - Unity Gaming Services **Leaderboards** (works with the Authentication + Cloud Save from item 1): submit the
   player's total XP whenever it changes; the server ranks everyone.
 - Screen: top 50-100 (place, nickname, level) + your own place ("You: #1 284 of 9 870").
@@ -129,7 +129,7 @@ Needs accounts from item 1 (logged-in players only; guests are asked to log in).
 - Check the Friends free tier / pricing on Unity's pricing page before building.
 
 ## 13. DARK MAGE CASTLE 2.5 km map - DONE 2026-11-03
-The full spec is `CASTLE_2500_PLAN.md` (repo root, incl. "Rules decided"). Floors / branching paths are for this map
+The full spec is `docs/design/CASTLE_2500_PLAN.md` (repo root, incl. "Rules decided"). Floors / branching paths are for this map
 only: the code lives in its own files, not as LevelGenerator defaults.
 - Wiring (2026-11-02): `Maps.CastleFull` (= 1, the same id as the castle sprint, so a castle match's tie-break sprint runs
   in the castle), `Maps.FullChoice` (PlayerPrefs `MJArena.FullMap`), `Maps.Choice(sprint)`; `MatchState.MapFor` returns

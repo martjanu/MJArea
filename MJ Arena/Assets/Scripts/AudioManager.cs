@@ -10,12 +10,12 @@ namespace MJArena
         SpImpact, SpClang, SpArrows, SpWhoosh, SpShatter, SpScrape, SpFanfare,
         // the whole DARK MAGE set worn (a missing file falls back to the normal sound, see SetSound)
         DmJump, DmLand, DmCrash, DmFinish, DmUnlock, DmGoFlames, DmGoBlow, DmCroak,
-        // SPARTAN v2 (SPARTAN_PLAN.md): the set's own sound for every event
+        // SPARTAN v2 (docs/design/SPARTAN_PLAN.md): the set's own sound for every event
         SpJump, SpLand, SpBox, SpShieldOn, SpShieldBreak, SpLightning, SpSoapDrop, SpSlip, SpFreezeStart, SpFreezeEnd,
         SpTeleport, SpFog, SpCrash, SpFinish, SpCountThis, SpCountIs, SpSparta, SpUnlock, SpThisIs,
         // SPEED BOOST / LOSER BOOST in a full unique set
         DmSpeed, DmLoser, SpSpeed, SpLoser,
-        // SPARTA map (SPARTA_MAP_SPEC.md 7)
+        // SPARTA map (docs/design/SPARTA_MAP_SPEC.md 7)
         PassPush, PassLaunch, PassHedge, PassVent, PassHorn, PassArrows, PassImmortal, PassWave, PassRock, PassRumble,
         PassHooves, PassWarHorn, PassRoar, PassStep }
     public enum Music { None, Menu, Game, Sprint, Customize }

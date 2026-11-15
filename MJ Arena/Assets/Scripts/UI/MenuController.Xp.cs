@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace MJArena.UI
 {
-    // XP and level on screen (XP_PLAN.md): the "+X XP" strip with a filling bar in the results card's top-left
+    // XP and level on screen (docs/design/XP_PLAN.md): the "+X XP" strip with a filling bar in the results card's top-left
     // corner (LEVEL UP! when it happens) and the level badge + bar next to the nickname chip on the main menu.
     public partial class MenuController
     {

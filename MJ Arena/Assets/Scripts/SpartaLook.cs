@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     /// <summary>
-    /// SPARTA (the hot gates, SPARTA_MAP_SPEC.md): its colours and the drawing helpers shared by the track pieces, the
+    /// SPARTA (the hot gates, docs/design/SPARTA_MAP_SPEC.md): its colours and the drawing helpers shared by the track pieces, the
     /// decor and the finish (bronze and blood-red, dust and embers - less neon than the other maps).
     /// </summary>
     public static class SpartaLook

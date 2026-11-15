@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     /// <summary>
-    /// SPARTA's tension (SPARTA_MAP_SPEC.md section 5): stay on the GROUND (the road) 8 s in a row and the Persian
+    /// SPARTA's tension (docs/design/SPARTA_MAP_SPEC.md section 5): stay on the GROUND (the road) 8 s in a row and the Persian
     /// cavalry comes - a horn, dust at the left edge and a low shake for 3 s, then the riders gallop in, a little faster
     /// than you. Get onto anything above the road (a phalanx block, a Phocian wall) and they crash into the shield wall
     /// and break off; caught = trampled (a shield breaks, second life as usual, else a crash). Each runner run on this

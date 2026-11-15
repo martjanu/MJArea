@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     // =====================================================================
-    // DARK MAGE CASTLE 2.5 km gadgets (CASTLE_2500_PLAN.md). Only that map builds them (LevelGenerator.Castle.cs).
+    // DARK MAGE CASTLE 2.5 km gadgets (docs/design/CASTLE_2500_PLAN.md). Only that map builds them (LevelGenerator.Castle.cs).
     // Every one works per runner (bots too) and is used once per runner; second life gives it back.
     // =====================================================================
 

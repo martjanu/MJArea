@@ -1,6 +1,6 @@
 # Spartan set – plan
 
-A second secret themed set (after Dark Mage, `DARK_MAGE_PLAN.md`), designed by another player on 2026-11-01.
+A second secret themed set (after Dark Mage, `docs/design/DARK_MAGE_PLAN.md`), designed by another player on 2026-11-01.
 Build it in the main session after backlog item 10 (OBSTACLES tab) and Dark Mage; it uses the same mechanics
 (extra style per slot + a SET button, unlock code, FOG slot, theme-specific sounds).
 
@@ -78,7 +78,7 @@ Notes / wishes: The start countdown says "THIS – IS – SPARTA!" instead of "3
   synth: make them as choir-like shout bursts with the right rhythm (one burst per word / syllable) and a drum
   hit, and say so to the developer; real voice clips would have to be recorded or supplied.
 - The countdown words replace the numbers only in the countdown widget; the 3-2-1 timing and the start moment stay
-  exactly the same (same as the host-priority GO rule in `UNIQUE_SETS_PLAN.md`).
+  exactly the same (same as the host-priority GO rule in `docs/design/UNIQUE_SETS_PLAN.md`).
 - Shield v2 layout (front / above / behind) replaces the v1 side-by-side wall.
 - Fog v2 (Persian Empire, violet with gold masks) replaces the v1 shield-wall fog.
 

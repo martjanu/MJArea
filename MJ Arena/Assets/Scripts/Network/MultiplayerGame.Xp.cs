@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace MJArena.Net
 {
-    // XP for the local player (XP_PLAN.md), given where the statistics count places and matches
+    // XP for the local player (docs/design/XP_PLAN.md), given where the statistics count places and matches
     // (MultiplayerGame.Stats.cs): online rooms and bot matches only, never practice, bots or ghosts.
     //   run:   W × (your run points / the winner's points), W = humans × 1 + bots × 0.25
     //   match: +10 for winning online, +5 for a bot match; the first won match of the day counts double

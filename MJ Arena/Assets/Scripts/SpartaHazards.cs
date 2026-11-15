@@ -20,7 +20,7 @@ namespace MJArena
     }
 
     /// <summary>
-    /// ARROW VOLLEY over a phalanx gap (SPARTA_MAP_SPEC.md 3.9): a Persian horn and a red shadow growing on the road for
+    /// ARROW VOLLEY over a phalanx gap (docs/design/SPARTA_MAP_SPEC.md 3.9): a Persian horn and a red shadow growing on the road for
     /// 1.5 s, then arrows rain 0.8 s. Only the ground is hit (feet below rim height): up on the shields, or flying over
     /// the gap, you're under the shield roof. Fall into the gap at the wrong moment and you're done. Global clock.
     /// </summary>

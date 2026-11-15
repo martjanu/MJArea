@@ -63,7 +63,7 @@ namespace MJArena.Net
             runner.ResetAt(SpawnPoint);
             runner.SetHidden(false);
             level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), PracticeIsSprint ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal,
-                Maps.Choice(PracticeIsSprint), true);   // practice: the "more action" castle (CASTLE_ACTION_PLAN.md)
+                Maps.Choice(PracticeIsSprint), true);   // practice: the "more action" castle (docs/design/CASTLE_ACTION_PLAN.md)
             practiceRunStart = -1f;
             practiceFinishTime = -1f;
             cameraFollow.target = runner.transform;

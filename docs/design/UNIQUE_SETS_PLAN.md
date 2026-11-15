@@ -1,7 +1,7 @@
 # Unique sets (Dark Mage, Spartan) – extra rules
 
 Agreed with the developer on 2026-11-02. Applies only to the unique secret sets (DARK MAGE, SPARTAN), not to the
-ten normal styles per slot. See `DARK_MAGE_PLAN.md` and `SPARTAN_PLAN.md` for the sets themselves.
+ten normal styles per slot. See `docs/design/DARK_MAGE_PLAN.md` and `docs/design/SPARTAN_PLAN.md` for the sets themselves.
 
 ## 1. Own slip animation on their soap
 When a rival steps on a unique set's soap object, they slip with that set's own animation (still the same 1 s stun,

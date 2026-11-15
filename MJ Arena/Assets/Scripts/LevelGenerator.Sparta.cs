@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace MJArena
 {
-    // SPARTA 2.5 km (SPARTA_MAP_SPEC.md + SPARTA_MAP_PLAN.md), PRACTICE only for now: the road through the pass and the
+    // SPARTA 2.5 km (docs/design/SPARTA_MAP_SPEC.md + docs/design/SPARTA_MAP_PLAN.md), PRACTICE only for now: the road through the pass and the
     // SHIELD ROAD on top of the phalanx blocks. Built in short stretches: a stretch of road with ground obstacles, then
     // a way up (a shield launch or a plain high jump) onto 1-4 phalanx blocks with gaps between them (the wide ones need
     // a PHALANX PUSH). Staying on the road too long brings the cavalry (SpartaCavalry), so a way up is never more than

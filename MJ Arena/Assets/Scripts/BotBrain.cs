@@ -27,7 +27,7 @@ namespace MJArena
         public static float CastleFactor = 5f, CastleEasyFactor = 6.1f;   // 2026-11-06 (denser floors, bots escape chases): Normal 3.6 -> 1056 m, 5 -> 779, 6 -> 619; Easy run winners 4.6 -> 861, 5.7 -> 736, 6.5 -> 499
         /// <summary>SPARTA 2.5 km: the same idea (BotSim-tuned to the castle's targets once it goes online).</summary>
         public static float SpartaFactor = 5f, SpartaEasyFactor = 6.1f;
-        /// <summary>SPARTA: how often a bot times a PHALANX PUSH over a wide gap (SPARTA_MAP_SPEC.md 8).</summary>
+        /// <summary>SPARTA: how often a bot times a PHALANX PUSH over a wide gap (docs/design/SPARTA_MAP_SPEC.md 8).</summary>
         float PushSkill { get { return perfect ? 1f : difficulty == BotDifficulty.Easy ? 0f : difficulty == BotDifficulty.Normal ? 0.6f : 0.95f; } }
         readonly System.Collections.Generic.Dictionary<LevelGenerator.BotHint, bool> pushRoll = new System.Collections.Generic.Dictionary<LevelGenerator.BotHint, bool>();
 

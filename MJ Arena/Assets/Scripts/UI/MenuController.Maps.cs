@@ -4,7 +4,7 @@ using UnityEngine.UI;
 
 namespace MJArena.UI
 {
-    // The mode and map windows (MAP_PLAN.md): CREATE / BOT MATCH / PRACTICE have a MODE button (FULL 2.5 KM or
+    // The mode and map windows (docs/design/MAP_PLAN.md): CREATE / BOT MATCH / PRACTICE have a MODE button (FULL 2.5 KM or
     // SPRINT 1 KM) and a MAP button. Picking a mode opens the map window with that mode's maps (a card each: a neon
     // icon and the map's name), so more modes and maps just mean more cards.
     public partial class MenuController

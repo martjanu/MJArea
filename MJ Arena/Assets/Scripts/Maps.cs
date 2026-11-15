@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     /// <summary>
-    /// The maps (MAP_PLAN.md, CASTLE_2500_PLAN.md). Sprint: NEON DASH (the classic sprint) or DARK MAGE CASTLE (only
+    /// The maps (docs/design/MAP_PLAN.md, docs/design/CASTLE_2500_PLAN.md). Sprint: NEON DASH (the classic sprint) or DARK MAGE CASTLE (only
     /// the look changes). Full 2.5 km: NEON GAUNTLET or the DARK MAGE CASTLE 2.5 km - a track of its own, with floors,
     /// branching paths and castle obstacles (LevelGenerator.Castle.cs). A castle map has the same id in both lists, so a
     /// castle match's tie-break sprint runs in the castle too.
@@ -18,7 +18,7 @@ namespace MJArena
         // (SPARTA is a sprint map only - developer 2026-11-14; its 2.5 km code, `SpartaFull`, stays but can't be picked)
         static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE" };
 
-        /// <summary>SPARTA (SPARTA_MAP_SPEC.md) is PRACTICE only until the developer says so (2026-11-08): rooms, bot
+        /// <summary>SPARTA (docs/design/SPARTA_MAP_SPEC.md) is PRACTICE only until the developer says so (2026-11-08): rooms, bot
         /// matches, QUICK PLAY and RANKED never use it.</summary>
         public static bool PracticeOnly(bool sprint, int map) { return sprint && map == SpartaSprint; }
         /// <summary>The maps rooms / bot matches may use (the practice-only ones are last in the lists).</summary>

@@ -63,7 +63,7 @@ namespace MJArena.Net
         [Networked] public byte CatchId { get; set; }
         [Networked] public byte PursuerKind { get; set; }
         [Networked] public Vector3 PursuerPos { get; set; }
-        /// <summary>The player's level (XP_PLAN.md) for room cards and name tags; 0 for bots (they show none).</summary>
+        /// <summary>The player's level (docs/design/XP_PLAN.md) for room cards and name tags; 0 for bots (they show none).</summary>
         [Networked] public int Level { get; set; }
         /// <summary>The player's UGS id (logged-in players; empty for guests and bots): friend requests from the results table.</summary>
         [Networked] public NetworkString<_32> UgsId { get; set; }

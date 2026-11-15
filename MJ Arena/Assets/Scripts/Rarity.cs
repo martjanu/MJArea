@@ -3,11 +3,11 @@ using UnityEngine;
 
 namespace MJArena
 {
-    /// <summary>How rare a style is (BACKLOG 4, RARITY_PLAN.md - approved 2026-11-05). UNIQUE = the secret sets.</summary>
+    /// <summary>How rare a style is (BACKLOG 4, docs/design/RARITY_PLAN.md - approved 2026-11-05). UNIQUE = the secret sets.</summary>
     public enum Rarity { Common, Rare, Epic, Legendary, Mythic, Unique }
 
     /// <summary>
-    /// Every style's rarity, by name (RARITY_PLAN.md): in a full slot 3 COMMON, 3 RARE, 2 EPIC, 1 LEGENDARY, 1 MYTHIC.
+    /// Every style's rarity, by name (docs/design/RARITY_PLAN.md): in a full slot 3 COMMON, 3 RARE, 2 EPIC, 1 LEGENDARY, 1 MYTHIC.
     /// The first style of a slot (NONE / CLASSIC / DEFAULT...) and anything not listed is COMMON; DARK MAGE and
     /// SPARTAN are UNIQUE. Locks, the shop and reward boxes (BACKLOG 3 / 14) will use these tiers.
     /// </summary>

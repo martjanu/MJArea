@@ -1,6 +1,6 @@
 # MJ Arena — map spec: SPARTA (THE HOT GATES)
 
-Status: approved by the owner ("Tinka") 2026-11-05, v1. Decisions made later are in `SPARTA_MAP_PLAN.md` (they win
+Status: approved by the owner ("Tinka") 2026-11-05, v1. Decisions made later are in `docs/design/SPARTA_MAP_PLAN.md` (they win
 where they differ). Build first in PRACTICE only, then everywhere once the owner likes it and the bots are taught
 (same rollout as DARK MAGE CASTLE).
 
@@ -284,7 +284,7 @@ Boxes:
     burst of embers.
 
 ## 7. Music and sounds
-Music (new; see also `SPARTA_MAP_PLAN.md`):
+Music (new; see also `docs/design/SPARTA_MAP_PLAN.md`):
 - a ~128 BPM epic war-drum track: deep taiko-style drums, low brass horns, a lyre motif, a dark synth bass under it;
 - the shields' march step is locked to the beat (2 beats per step);
 - layers rise with distance: +drums at 800 m, +horns at 1400 m, a full choir "hey" shouts on the finale straight;
@@ -340,5 +340,5 @@ Mistakes by difficulty:
 - Exact shield-bob reaction values (in metres) at different run speeds: the developer should check them against the
   current speed curve.
 - Whether the "Aspis" spare-shield twist stays: easy to drop if it hurts balance. Kept on 2026-11-07, see
-  `SPARTA_MAP_PLAN.md`.
+  `docs/design/SPARTA_MAP_PLAN.md`.
 - Bots' cavalry and throne must be per bot (each bot has its own pursuer), like the players'.

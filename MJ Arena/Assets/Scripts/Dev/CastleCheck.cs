@@ -199,7 +199,7 @@ namespace MJArena.Dev
                 return Bot(e0 - 4f, L.baseGroundY, e0 + bc.size.x + 6f);
             }, judge = Alive });
 
-            // ---- the "more action" castle (CASTLE_ACTION_PLAN.md)
+            // ---- the "more action" castle (docs/design/CASTLE_ACTION_PLAN.md)
             Func<Transform, bool> chainStart = t =>
             {
                 var c = t.GetComponent<Chandelier>();

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace MJArena
 {
     /// <summary>
-    /// Levels from total XP (XP_PLAN.md). No cap: level n -> n+1 needs 10 × (n + 1) XP, so level 1 -> 2 needs 20,
+    /// Levels from total XP (docs/design/XP_PLAN.md). No cap: level n -> n+1 needs 10 × (n + 1) XP, so level 1 -> 2 needs 20,
     /// 2 -> 3 needs 30 ... and reaching level L takes 5 × (L × (L + 1) − 2) XP in total. A level is only a number.
     /// XP is kept in quarters (PlayerStats.xpQuarters) because a bot in the room is worth 0.25.
     /// </summary>

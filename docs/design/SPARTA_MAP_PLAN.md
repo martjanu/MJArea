@@ -1,6 +1,6 @@
 # SPARTA (THE HOT GATES) – map plan
 
-The developer approved the full spec (v1) on 2026-11-05; it is in `SPARTA_MAP_SPEC.md`. These decisions from
+The developer approved the full spec (v1) on 2026-11-05; it is in `docs/design/SPARTA_MAP_SPEC.md`. These decisions from
 2026-11-07 come on top of it, and where the two differ, these win:
 
 - **Available to everyone** (like DARK MAGE CASTLE), not locked behind the Spartan set code.

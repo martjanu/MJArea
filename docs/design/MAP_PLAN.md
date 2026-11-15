@@ -28,5 +28,5 @@
   - Dark Mage banners and stone columns holding up the ceiling,
   - chandeliers on chains hanging from the ceiling (swaying gently, decoration only, never fall).
 - **Music:** the Dark Mage background music plays on this map (everyone in the room). A unique set's music (host
-  wearing a full unique set, per `UNIQUE_SETS_PLAN.md`) overrides it.
+  wearing a full unique set, per `docs/design/UNIQUE_SETS_PLAN.md`) overrides it.
 - Customize styles: boxes, trails, effects keep the players' own styles as on any map (no new obstacles here).

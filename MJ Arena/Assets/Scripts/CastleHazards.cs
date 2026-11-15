@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     // =====================================================================
-    // DARK MAGE CASTLE "more action" (CASTLE_ACTION_PLAN.md) - for now built only in PRACTICE on the castle
+    // DARK MAGE CASTLE "more action" (docs/design/CASTLE_ACTION_PLAN.md) - for now built only in PRACTICE on the castle
     // (LevelGenerator.CastleAction.cs). Every moving hazard follows RunClock, so its timing is the same for
     // everyone, and kills on a hit like any hazard (shield / second life as usual).
     // =====================================================================

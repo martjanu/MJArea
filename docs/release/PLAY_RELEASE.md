@@ -1,6 +1,6 @@
 # MJ Arena – Google Play release checklist
 
-Done in the project (2026-11-14): Android app id `com.mjgames.mjarena`, IL2CPP, ARM64 + ARMv7, target API = latest installed, AAB build, landscape only, coin packs on Google Play Billing (Unity IAP 5.5, `CoinStore.cs`), account deletion in the game (Settings → Account → DELETE), chat REPORT / BLOCK, Google Play Games sign-in code (`PlayGamesSignIn.cs`, switched on by the `MJ_GPGS` define), privacy policy updated for Android (`PRIVACY_POLICY.md`: fill in [CONTACT EMAIL] and the date, publish it).
+Done in the project (2026-11-14): Android app id `com.mjgames.mjarena`, IL2CPP, ARM64 + ARMv7, target API = latest installed, AAB build, landscape only, coin packs on Google Play Billing (Unity IAP 5.5, `CoinStore.cs`), account deletion in the game (Settings → Account → DELETE), chat REPORT / BLOCK, Google Play Games sign-in code (`PlayGamesSignIn.cs`, switched on by the `MJ_GPGS` define), privacy policy updated for Android (`docs/legal/PRIVACY_POLICY.md`: fill in [CONTACT EMAIL] and the date, publish it).
 
 Note: the Unity **company name stays `DefaultCompany`** – PlayerPrefs (local progress, the logged-in session) are stored under it on Windows / WebGL / the editor; changing it makes every existing player's local save look empty. The developer name on Google Play is set in the Play Console, not here.
 

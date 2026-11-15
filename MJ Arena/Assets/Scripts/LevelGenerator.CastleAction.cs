@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     // =====================================================================
-    // DARK MAGE CASTLE "more action" (CASTLE_ACTION_PLAN.md). For now only in PRACTICE on the castle
+    // DARK MAGE CASTLE "more action" (docs/design/CASTLE_ACTION_PLAN.md). For now only in PRACTICE on the castle
     // (`castleAction`); online rooms and bot matches build the castle as before. Everything here is drawn
     // from the seed in build order like the rest of the castle, and nothing here runs (or draws a random
     // number) unless castleAction is on, so the normal castle stays exactly the same.

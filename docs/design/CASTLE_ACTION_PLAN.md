@@ -1,6 +1,6 @@
 # DARK MAGE CASTLE 2.5 km – more action (decided with the developer 2026-11-03)
 
-Feedback on the built castle (`CASTLE_2500_PLAN.md`, `LevelGenerator.Castle.cs`, `CastleGadgets.cs`): **too little
+Feedback on the built castle (`docs/design/CASTLE_2500_PLAN.md`, `LevelGenerator.Castle.cs`, `CastleGadgets.cs`): **too little
 happens** and **every obstacle looks too small**. Castle map only; NEON GAUNTLET and the sprints stay unchanged.
 Everything stays seed-based (same for every player), difficulty still by distance, 2000–2500 m straight unchanged.
 

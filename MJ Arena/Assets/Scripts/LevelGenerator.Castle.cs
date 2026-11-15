@@ -4,7 +4,7 @@ using UnityEngine;
 namespace MJArena
 {
     // =====================================================================
-    // DARK MAGE CASTLE 2.5 km (CASTLE_2500_PLAN.md). This map only: floors stacked 7 m apart, paths that split
+    // DARK MAGE CASTLE 2.5 km (docs/design/CASTLE_2500_PLAN.md). This map only: floors stacked 7 m apart, paths that split
     // and merge again, castle obstacles. Nothing here is a LevelGenerator default - NEON GAUNTLET and the sprint
     // maps never come through this file (`castle` is set only for Maps.CastleFullActive).
     //
