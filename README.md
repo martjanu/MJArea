@@ -10,12 +10,33 @@
 ![URP](https://img.shields.io/badge/Render-URP%202D-blue)
 ![Platforms](https://img.shields.io/badge/Platforms-WebGL%20%7C%20Windows-success)
 
+### [▶ Play it in the browser on itch.io](https://martynas1371.itch.io/mj-arena)
+
+<img src="docs/screenshots/gameplay.gif" alt="Gameplay: six runners racing through the Dark Mage Castle, swinging on a chandelier and grabbing mystery boxes" width="720">
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/race-neon-gauntlet.png" alt="Six runners jumping a gap on the Neon Gauntlet map"></td>
+    <td><img src="docs/screenshots/race-castle.png" alt="A bot match in the Dark Mage Castle"></td>
+  </tr>
+  <tr>
+    <td align="center">Race on <i>Neon Gauntlet</i>, the first map</td>
+    <td align="center">Race in the <i>Dark Mage Castle</i></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/main-menu.png" alt="Main menu"></td>
+    <td><img src="docs/screenshots/customize.png" alt="Customize screen with item rarities"></td>
+  </tr>
+  <tr>
+    <td align="center">Main menu</td>
+    <td align="center">Cosmetics with rarities</td>
+  </tr>
+</table>
+
 </div>
 
-<!--
-  TODO: add a gameplay GIF or 2-3 screenshots here, e.g.
-  ![Gameplay](docs/gameplay.gif)
--->
+**How it's built:** a solo project. I design and build MJ Arena on my own, using
+[Claude Code](https://claude.com/claude-code) as a pair programmer (see [AI-assisted development](#ai-assisted-development)).
 
 ---
 
@@ -85,8 +106,18 @@ glowing neon lines to the cosmetic outfits.
   whenever networked state changes.
 - **A physics jump model** (`LevelGenerator.JumpModel`) lets the generator check that every gap and
   obstacle can be cleared before it places it.
-- **Local-first saves.** PlayerPrefs are the working copy; changes are stamped, uploaded to Cloud Save
-  in the background, and the newer copy wins on the next sign-in.
+- **Local-first saves with conflict handling.** PlayerPrefs are the working copy; every change is
+  time-stamped and uploaded to Cloud Save in the background, and on start the newer copy wins. When a
+  player signs in on a device that has *more* progress (XP, then runs played) than the account's cloud
+  copy, the game asks which one to keep instead of silently overwriting either.
+- **Purchases are never granted twice.** In-app purchases follow a grant-then-confirm flow: the coins
+  and the store's order id go into the wallet's ledger and are saved *before* the purchase is confirmed
+  with the store. A re-delivered, unconfirmed order whose id is already in the ledger is confirmed
+  without paying out again.
+- **Ranked matchmaking with Elo.** Rooms are tagged with a rating bucket; a player joins their own
+  bucket or opens a room, and after 20 s alone the search widens by one bucket. Ratings are snapshotted
+  at match start and updated with pairwise Elo (K = 40) from the final standings; leaving early counts
+  as last place. Tiers come from the player's position on a monthly-reset leaderboard.
 
 ## Testing and balancing tools
 
@@ -143,18 +174,101 @@ MJArea/
 
 ## Getting started
 
-1. Install **Unity 6000.3.4f1** through Unity Hub (add WebGL / Android / iOS build support as needed).
-2. Clone the repository and open the `MJ Arena` folder in Unity Hub.
-3. Open `Assets/Scenes/Multiplayer.unity` and press **Play**. Practice mode works offline.
-4. For online play and accounts:
-   - set your own **Photon Fusion App ID** in the Photon settings;
-   - link the project to your own **Unity Gaming Services** project (Authentication, Cloud Save,
-     Leaderboards, Friends).
+### Just play it
+
+**[Play MJ Arena on itch.io](https://martynas1371.itch.io/mj-arena)**: in the browser (WebGL) or as a
+Windows download.
+No Unity needed.
+
+### Run the project in Unity
+
+1. Install **Unity 6000.3.4f1** through Unity Hub. Add **WebGL Build Support** and/or
+   **Windows Build Support (IL2CPP)**, and **Android** / **iOS Build Support** if you build for phones.
+2. Clone the repository and open the `MJ Arena` folder (not the repository root) in Unity Hub.
+   The first import takes a few minutes.
+3. Open `Assets/Scenes/Multiplayer.unity` (the only scene) and press **Play**.
+4. **PRACTICE** and **BOT MATCH** work offline right away. Online modes, accounts, friends,
+   leaderboards and the shop need the services below.
+
+### Connect the online services (for your own copy)
+
+The repository contains the IDs of the original project, so a fresh clone talks to the original
+servers. For your own copy, replace them with your own:
+
+1. **Photon Fusion (multiplayer).** Create a *Fusion* app at
+   [dashboard.photonengine.com](https://dashboard.photonengine.com) and paste its App ID into
+   **App Id Fusion** in `Assets/Photon/Fusion/Resources/PhotonAppSettings.asset`.
+   The free plan allows 20 players online at once, and the free launch plan allows 100.
+2. **Unity Gaming Services.** In Unity: *Edit → Project Settings → Services*, link the project to your
+   own Unity Cloud project. Then, in the [Unity Dashboard](https://cloud.unity.com):
+   - **Authentication:** turn on *Username & Password* (and *Google* if you use Google sign-in);
+   - **Cloud Save** and **Friends:** turn them on, no extra setup needed;
+   - **Leaderboards:** create two boards with exactly these IDs:
+
+     | ID | Sort | Score kept | Reset |
+     |---|---|---|---|
+     | `total_xp` | highest first | best | never |
+     | `ranked_rating` | highest first | latest | monthly, on the 1st at 00:00 UTC, scores archived |
+
+3. **Google sign-in (optional).** In Google Cloud Console, create an OAuth client of type
+   *Web application*:
+   - add your WebGL host as an authorised JavaScript origin (for itch.io: `https://html-classic.itch.zone`);
+   - add `http://localhost:53682/` as a redirect URI (used by the Windows build and the editor);
+   - put the client ID into `GoogleSignIn.ClientId` (`Assets/Scripts/GoogleSignIn.cs`) and add it to the
+     Google provider in Unity Authentication.
+4. **In-app purchases (optional).** The editor uses Unity IAP's fake store, so the shop can be tested
+   without a store account. Real purchases need the consumable products `com.mjgames.mjarena.coins500`,
+   `coins1500` and `coins5000` created in Google Play Console / App Store Connect.
+
+### Build
+
+*File → Build Profiles*, pick **Web** or **Windows**, then **Build**. Builds go to `MJ Arena/Builds/`
+(ignored by git). For phones, follow the step-by-step checklists in
+[`docs/release/PLAY_RELEASE.md`](docs/release/PLAY_RELEASE.md) and
+[`docs/release/APPLE_RELEASE.md`](docs/release/APPLE_RELEASE.md).
 
 ## Roadmap
 
-See [BACKLOG.md](BACKLOG.md). Next up: the Sparta map in online modes, server-side checks of ranked
-results, and store releases on Google Play and the App Store.
+### Milestones so far
+
+| Date | Milestone |
+|---|---|
+| 2026-10-03 | First prototype: neon runner, seeded track generator, bots, online rooms |
+| 2026-10-27 | Full 2.5 km track, 1 km sprint mode and mystery boxes on the home straight |
+| 2026-11-01 | Customization: outfits, trails and effect styles, and two secret unique sets |
+| 2026-11-02 | Accounts with cloud save and Google sign-in, XP and levels, stats, leaderboard |
+| 2026-11-03 | *Dark Mage Castle*: a 2.5 km multi-floor map with branching paths and chases |
+| 2026-11-05 | Economy, shop, achievements, friends and ranked seasons |
+| 2026-11-08 | *Sparta* map with music-synced obstacles (practice mode) |
+| 2026-11-14 | Friend chat, in-app purchases, Google Play and App Store release prep |
+
+### In progress: mobile launch 📱
+
+The game already runs on WebGL and Windows. Now it is heading to phones:
+
+- [ ] **Google Play:** Android build (IL2CPP, ARM64, AAB), the closed test that Google requires
+      (12 testers for 14 days), store listing and Data safety form
+- [ ] **App Store:** Sign in with Apple, Xcode build, TestFlight beta, App Review
+- [ ] **Coin packs for real money** on both stores: the code is ready (Unity IAP, an order-id ledger so a
+      purchase is never granted twice); the store products are still to be created
+- [ ] **Google Play Games sign-in** on Android
+- [ ] Photon **launch plan** (100 players online at once) and testing on real low-end phones
+
+### Next up
+
+- [ ] **Sparta map online:** bring it from practice to bot matches and online rooms, with bot
+      difficulty tuning
+- [ ] **"Servers are full" screen:** when the player limit is reached, show a neon popup with
+      *Try again*, *Practice* and *Bot match* instead of a plain connection error
+- [ ] **Anti-cheat for ranked:** check ranked results on the server (Unity Cloud Code) instead of
+      trusting the client
+- [ ] **Friends and chat** tested end to end with real accounts on several devices
+
+### Later
+
+- [ ] More maps and unique sets. New ones start from the design prompts in [`docs/prompts/`](docs/prompts).
+
+The full list, with decisions and details, is in [BACKLOG.md](BACKLOG.md).
 
 ## Author
 
