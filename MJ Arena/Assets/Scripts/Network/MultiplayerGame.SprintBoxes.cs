@@ -14,6 +14,7 @@ namespace MJArena.Net
         void HookSprintBoxes()
         {
             RunnerController.LightningCast += OnLightningCast;
+            RunnerController.FreezeCast += OnFreezeCast;
             RunnerController.SoapDropped += OnSoapDropped;
             RunnerController.RunnersAheadOf = RunnersAhead;
             Soap.Stepped = OnSoapStepped;
@@ -22,6 +23,7 @@ namespace MJArena.Net
         void UnhookSprintBoxes()
         {
             RunnerController.LightningCast -= OnLightningCast;
+            RunnerController.FreezeCast -= OnFreezeCast;
             RunnerController.SoapDropped -= OnSoapDropped;
             if (RunnerController.RunnersAheadOf == (RunnerController.RaceCount)RunnersAhead) RunnerController.RunnersAheadOf = null;
             Soap.Stepped = null;
@@ -86,6 +88,31 @@ namespace MJArena.Net
         {
             if (r == null || r == struck) return;
             if (Mathf.Abs(r.transform.position.x - strikeX) <= BoxEffects.SplashMeters) r.Jolt(style);
+        }
+
+        // ---------- ICE STORM (the third FREEZE on the straight) ----------
+
+        void OnFreezeCast(RunnerController caster)
+        {
+            if (Status == State.BotMatch && Bots != null) { Bots.CastFreeze(caster); return; }
+            if (Status != State.InRoom) return;   // practice: nobody ahead to freeze
+            var ms = MatchState.Instance;
+            if (ms == null || caster == null) return;
+            var by = NetPlayer.FindByRunner(caster);
+            foreach (var np in NetPlayer.All)
+            {
+                if (np == null || np == by || np.Object == null || !np.Object.IsValid) continue;
+                if (np.RunId != ms.RunNumber || np.Dead || np.Finished || np.Hidden || !np.Running) continue;
+                if (DistanceOf(np) <= caster.Distance) continue;   // only the runners ahead
+                np.RPC_IceStorm(by != null ? by.Owner : PlayerRef.None);
+            }
+        }
+
+        /// <summary>A rival's ICE STORM caught this player (called on every machine through NetPlayer.RPC_IceStorm):
+        /// the machine that runs its runner freezes it; everyone else sees the ice through the networked effect.</summary>
+        public void OnIceStorm(NetPlayer target)
+        {
+            if (target != null && target.OwnRunner != null) target.OwnRunner.FreezeBy();
         }
 
         // ---------- PINK SOAP ----------

@@ -201,6 +201,8 @@ namespace MJArena
             CursedByBook = false;
             Effect = BoxEffect.None;
             BoxesTaken = 0;
+            StraightFreezes = 0;
+            FrozeOthers = false;
             effectUntil = 0f;
             reviveGraceUntil = -10f;
             ClearIce();

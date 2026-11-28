@@ -22,6 +22,18 @@ namespace MJArena.UI
         Image fogRampImg, fogSolidImg;
         UIMaskWall fogShields;   // SPARTAN: gold Immortal masks and spear tips along the fog edge
 
+        // the box opening: a short reel of effect names in a neon frame that slows down and lands on what you got.
+        // Only a show - the effect is already on (a reel that held it back would cost a jump).
+        RectTransform reelFrame;
+        float reelAge = 99f, popAge = 99f;
+        int reelStep = -1;
+        string reelTitle, reelHint;
+        Color reelColor;
+        BoxEffect reelLast;
+        bool reelSprint;
+        const float ReelSeconds = 0.6f, PopSeconds = 0.22f, ToastFadeIn = 0.12f;
+        const int ReelSteps = 9;
+
         void BuildBoxHud()
         {
             // fog goes behind every screen (first child of the canvas), the rest on top
@@ -70,6 +82,10 @@ namespace MJArena.UI
             NeonUI.Place(toast, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 42), new Vector2(560, 64));
             toastGroup = toast.gameObject.AddComponent<CanvasGroup>();
             toastGroup.blocksRaycasts = false;
+            reelFrame = NeonUI.Box(toast, "Reel", NeonUI.Alpha(NeonUI.Surface, 0.85f), NeonUI.Cyan, 0.35f);
+            NeonUI.Place(reelFrame, NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, 2), new Vector2(320, 36));
+            foreach (var g in reelFrame.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+            reelFrame.gameObject.SetActive(false);
             toastTitle = NeonUI.Label(toast, "", NeonUI.Display, 24, Color.white, TextAnchor.MiddleCenter,
                 NeonUI.TopCenter, NeonUI.TopCenter, new Vector2(0, 0), new Vector2(560, 32));
             NeonUI.GlowText(toastTitle, Color.white);
@@ -81,6 +97,8 @@ namespace MJArena.UI
         /// <summary>The big message at the bottom of the screen, in the given colour (with a matching glow).</summary>
         void ShowToast(string title, string hint, Color c)
         {
+            reelAge = 99f;   // a newer message stops a box reel still spinning
+            toastTitle.rectTransform.anchoredPosition = Vector2.zero;
             toastAge = 0f;
             toastTitle.text = title;
             toastTitle.color = c;
@@ -96,7 +114,16 @@ namespace MJArena.UI
             if (e == BoxEffect.LoserBoost && r != null) title += "  +" + r.LoserBonusPercent + "%";
             if (e == BoxEffect.Shield && r != null && r.ShieldLayers > 1) title += "  x" + r.ShieldLayers;
             if (e == BoxEffect.Soap) title = Cosmetics.StyleName(CosmeticSlot.Soap, Cosmetics.Mine[CosmeticSlot.Soap]);   // your own soap
-            ShowToast(title, BoxEffects.Hint(e, straight), BoxEffects.ColorOf(e));
+            string hint = BoxEffects.Hint(e, straight);
+            if (e == BoxEffect.Freeze && r != null && r.FrozeOthers)
+            {
+                title = "ICE STORM!";
+                hint = "Everyone ahead is frozen for " + BoxEffects.SprintFreezeSeconds.ToString("0") + " s";
+            }
+            else if (e == BoxEffect.Freeze && straight && r != null && r.StraightFreezes > 0)
+                hint += "  ·  FREEZE " + r.StraightFreezes + "/" + BoxEffects.FreezeOthersFrom
+                        + (r.StraightFreezes == BoxEffects.FreezeOthersFrom - 1 ? ": the next one freezes everyone ahead" : "");
+            StartReel(title, hint, BoxEffects.ColorOf(e), straight);
             if (e == BoxEffect.Fog)
             {
                 fogAge = 0f;
@@ -124,13 +151,80 @@ namespace MJArena.UI
             else ShowToast("SECOND LIFE!", "Back 10 m - keep going", BoxEffects.ColorOf(e));
         }
 
+        /// <summary>A rival's ICE STORM caught you.</summary>
+        void OnIcedByRival()
+        {
+            ShowToast("FROZEN!", "A rival's third FREEZE froze everyone ahead", BoxEffects.ColorOf(BoxEffect.Freeze));
+        }
+
         /// <summary>Listens to this runner's box / finish events (null: stop listening).</summary>
         void WatchRunner(RunnerController r)
         {
             if (r == boxRunner) return;
-            if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; boxRunner.Stunned -= OnStunned; }
+            if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; boxRunner.Stunned -= OnStunned; boxRunner.IcedByRival -= OnIcedByRival; }
             boxRunner = r;
-            if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; r.Stunned += OnStunned; }
+            if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; r.Stunned += OnStunned; r.IcedByRival += OnIcedByRival; }
+        }
+
+        /// <summary>Starts the box-opening reel; it lands on `title` and then shows like any other message.</summary>
+        void StartReel(string title, string hint, Color c, bool sprint)
+        {
+            reelTitle = title; reelHint = hint; reelColor = c; reelSprint = sprint;
+            reelAge = 0f; reelStep = -1; popAge = 99f;
+            reelLast = BoxEffect.None;
+            toastAge = 0f;
+            toastHint.text = "";
+        }
+
+        /// <summary>The reel: names flick by, slowing down (ease-out), each sliding in from above; then the real
+        /// one lands with a pop and the frame takes its colour.</summary>
+        void UpdateReel()
+        {
+            var title = toastTitle.rectTransform;
+            bool spinning = reelAge < ReelSeconds;
+            NeonUI.SetShown(reelFrame, spinning || popAge < PopSeconds * 3f);
+            if (spinning)
+            {
+                reelAge += Mathf.Min(Time.unscaledDeltaTime, 0.05f);   // (a frame hitch doesn't skip the reel)
+                toastAge = Mathf.Min(reelAge, ToastFadeIn);   // fades in, then stays up while it spins
+                if (reelAge >= ReelSeconds)
+                {
+                    ShowToast(reelTitle, reelHint, reelColor);
+                    toastAge = ToastFadeIn;   // (already in: no second fade-in)
+                    popAge = 0f;
+                    NeonUI.SetBoxColors(reelFrame, NeonUI.Alpha(NeonUI.Surface, 0.85f), reelColor, 0.6f);
+                    title.anchoredPosition = Vector2.zero;
+                    AudioManager.Play(Sfx.Click, 0.6f, 1.25f);
+                }
+                else
+                {
+                    float p = reelAge / ReelSeconds;
+                    float eased = 1f - (1f - p) * (1f - p);
+                    int step = Mathf.Min(ReelSteps - 1, Mathf.FloorToInt(eased * ReelSteps));
+                    if (step != reelStep)
+                    {
+                        reelStep = step;
+                        var pool = reelSprint ? BoxEffects.Sprint : BoxEffects.All;
+                        BoxEffect e;
+                        do e = pool[Random.Range(0, pool.Length)]; while (e == reelLast && pool.Length > 1);
+                        reelLast = e;
+                        Color c = BoxEffects.ColorOf(e);
+                        toastTitle.text = BoxEffects.Title(e);
+                        toastTitle.color = c;
+                        NeonUI.SetGlow(toastTitle, c);
+                        NeonUI.SetBoxColors(reelFrame, NeonUI.Alpha(NeonUI.Surface, 0.85f), NeonUI.Alpha(c, 0.8f), 0.3f);
+                        AudioManager.Play(Sfx.Tick, 0.25f, 1f + step * 0.06f);
+                    }
+                    // each name slides down into place within the first part of its step
+                    float stepLen = ReelSeconds / ReelSteps;
+                    float inStep = Mathf.Repeat(reelAge, stepLen) / stepLen;
+                    title.anchoredPosition = new Vector2(0f, Mathf.Lerp(10f, 0f, Mathf.Clamp01(inStep * 2.5f)));
+                }
+            }
+            // the landing pop: a quick swell back to normal size
+            if (popAge < PopSeconds * 3f) popAge += Time.unscaledDeltaTime;
+            float s = popAge < PopSeconds ? Mathf.Lerp(1.3f, 1f, Mathf.SmoothStep(0f, 1f, popAge / PopSeconds)) : 1f;
+            title.localScale = new Vector3(s, s, 1f);
         }
 
         void UpdateBoxHud()
@@ -165,11 +259,12 @@ namespace MJArena.UI
                 }
             }
 
-            // what you just got (bottom of the screen)
+            // what you just got (bottom of the screen): first the reel, then the message
+            UpdateReel();
             toastAge += Time.unscaledDeltaTime;
             bool showToast = toastAge < ToastSeconds && inRun;
             NeonUI.SetShown(toastGroup, showToast);
-            if (showToast) toastGroup.alpha = Mathf.Clamp01(Mathf.Min(toastAge / 0.12f, (ToastSeconds - toastAge) / 0.5f));
+            if (showToast) toastGroup.alpha = Mathf.Clamp01(Mathf.Min(toastAge / ToastFadeIn, (ToastSeconds - toastAge) / 0.5f));
 
             // fog: only ~8 m ahead of you is visible
             Vector3 fogEdge = Vector3.zero;

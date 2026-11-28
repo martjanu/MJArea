@@ -553,6 +553,14 @@ namespace MJArena.Net
             if (MultiplayerGame.Instance != null) MultiplayerGame.Instance.OnZapped(this, by);
         }
 
+        /// <summary>A rival's ICE STORM (third FREEZE on the straight) caught this player: the machine running its
+        /// runner freezes it.</summary>
+        [Rpc(RpcSources.All, RpcTargets.All)]
+        public void RPC_IceStorm(PlayerRef by)
+        {
+            if (MultiplayerGame.Instance != null) MultiplayerGame.Instance.OnIceStorm(this);
+        }
+
         /// <summary>This player dropped PINK SOAP at a track distance: every machine puts a copy there.</summary>
         [Rpc(RpcSources.All, RpcTargets.All)]
         public void RPC_DropSoap(float distance, int id)

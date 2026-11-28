@@ -32,6 +32,8 @@ namespace MJArena
         public const float EffectSeconds = 30f;
         /// <summary>FREEZE on the full track: stuck in a block of ice this long (cracks a second before the end).</summary>
         public const float FreezeSeconds = 4f, SprintFreezeSeconds = 2f;   // (sprint: 3 -> 2 s, developer 2026-11-14)
+        /// <summary>On the straight, this FREEZE of a run (and every later one) freezes the runners ahead instead of you.</summary>
+        public const int FreezeOthersFrom = 3;
         public const float TeleportMeters = 25f;
         /// <summary>Second life: you come back this far behind where you crashed.</summary>
         public const float SecondLifeBack = 10f;

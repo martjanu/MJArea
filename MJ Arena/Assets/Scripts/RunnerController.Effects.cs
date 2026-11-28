@@ -157,11 +157,53 @@ namespace MJArena
             return BoxEffect.Shield;
         }
 
-        /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.</summary>
+        /// <summary>FREEZE boxes opened on the straight this run (the third one on freezes the runners ahead instead).</summary>
+        public int StraightFreezes { get; private set; }
+        /// <summary>The box just opened was a FREEZE that froze the runners ahead (not us).</summary>
+        public bool FrozeOthers { get; private set; }
+        /// <summary>A runner's third (or later) FREEZE on the straight this run: whoever runs the race freezes every
+        /// runner ahead of it (BotMatch.CastFreeze / MultiplayerGame.OnFreezeCast).</summary>
+        public static event System.Action<RunnerController> FreezeCast;
+        /// <summary>Fired when a rival's ICE STORM froze this runner.</summary>
+        public event System.Action IcedByRival;
+
+        /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.
+        /// On the straight the third FREEZE of a run (and every one after it) turns into an ICE STORM: the runners
+        /// ahead are frozen for 2 s and we keep running with whatever we had (developer 2026-11-28).</summary>
         public void OpenBox(BoxEffect e)
         {
             BoxesTaken++;
+            FrozeOthers = false;
+            if (e == BoxEffect.Freeze && Sprint)
+            {
+                StraightFreezes++;
+                if (StraightFreezes >= BoxEffects.FreezeOthersFrom)
+                {
+                    FrozeOthers = true;
+                    if (FreezeCast != null) FreezeCast(this);
+                    if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(BoxEffect.Freeze));
+                    if (BoxTaken != null) BoxTaken(e);
+                    return;
+                }
+            }
             ApplyEffect(e);
+        }
+
+        /// <summary>Caught by a rival's ICE STORM: stuck in ice for the straight's FREEZE time from the next landing
+        /// (it replaces our effect, like a FREEZE box). A SHIELD takes it instead; already in ice = nothing more.</summary>
+        public void FreezeBy()
+        {
+            if (!CanBeHit || Effect == BoxEffect.Freeze) return;
+            if (HasShield)
+            {
+                BreakShield();
+                if (Saved != null) Saved(BoxEffect.Shield);
+                return;
+            }
+            Effect = BoxEffect.Freeze;
+            effectTotal = BoxEffects.SprintFreezeSeconds;
+            effectUntil = Time.time + effectTotal;   // (counts from the landing, see UpdateFreeze)
+            if (IcedByRival != null) IcedByRival();
         }
 
         /// <summary>Gives this runner an effect; the new effect replaces the old one.</summary>

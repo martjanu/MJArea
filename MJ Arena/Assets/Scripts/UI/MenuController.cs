@@ -189,6 +189,7 @@ namespace MJArena.UI
         void BuildOverlays()
         {
             BuildBoxHud();
+            BuildPing();
             BuildTrackBar();
             connectingOverlay = NeonUI.Node("Connecting", root);
             NeonUI.Stretch(connectingOverlay);
@@ -273,6 +274,7 @@ namespace MJArena.UI
         {
             if (game == null) return;
             UpdateBoxHud();
+            UpdatePing();
 
             // connecting, or between the tries of a ranked search
             bool searching = game.RankedSearching && game.Status != MultiplayerGame.State.InRoom;

@@ -417,6 +417,15 @@ namespace MJArena.Net
             }
         }
 
+        /// <summary>ICE STORM (a third FREEZE on the straight): every rival still running ahead of the caster is frozen.</summary>
+        public void CastFreeze(RunnerController caster)
+        {
+            if (caster == null) return;
+            foreach (var p in Players)
+                if (p.Runner != caster && p.Started && !p.Dead && p.FinishOrder == 0 && p.Runner.Distance > caster.Distance)
+                    p.Runner.FreezeBy();
+        }
+
         /// <summary>Rivals of this runner still in the race (running or finished; crashed ones don't count),
         /// and how many of them are ahead of it.</summary>
         public int RunnersAhead(RunnerController asking, out int rivals, out float leader)

@@ -18,11 +18,16 @@ namespace MJArena
         // (SPARTA is a sprint map only - developer 2026-11-14; its 2.5 km code, `SpartaFull`, stays but can't be picked)
         static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE" };
 
-        /// <summary>SPARTA (docs/design/SPARTA_MAP_SPEC.md) is PRACTICE only until the developer says so (2026-11-08): rooms, bot
-        /// matches, QUICK PLAY and RANKED never use it.</summary>
-        public static bool PracticeOnly(bool sprint, int map) { return sprint && map == SpartaSprint; }
+        /// <summary>Maps only PRACTICE may use (none now: the SPARTA sprint opened to bot matches, rooms, QUICK PLAY and RANKED on
+        /// 2026-11-28, developer: "Sparta galimas tik 1 km bėgimo mode tiek bot match tiek multiplayer"). Kept for the next new map.</summary>
+        public static bool PracticeOnly(bool sprint, int map) { return false; }
         /// <summary>The maps rooms / bot matches may use (the practice-only ones are last in the lists).</summary>
-        public static int OnlineCount(bool sprint) { return sprint ? Count(sprint) - 1 : Count(sprint); }
+        public static int OnlineCount(bool sprint)
+        {
+            int n = Count(sprint);
+            while (n > 1 && PracticeOnly(sprint, n - 1)) n--;
+            return n;
+        }
         /// <summary>Your pick for a room / bot match: a practice-only pick falls back to the first map.</summary>
         public static int OnlineChoice(bool sprint) { int m = Choice(sprint); return PracticeOnly(sprint, m) && !PracticeOnlyEverywhere ? 0 : m; }
         /// <summary>Test switch (BotSim on SPARTA): the practice-only maps work in a bot match too.</summary>
