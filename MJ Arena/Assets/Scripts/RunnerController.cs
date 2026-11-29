@@ -202,6 +202,8 @@ namespace MJArena
             Effect = BoxEffect.None;
             BoxesTaken = 0;
             StraightFreezes = 0;
+            SprintSoaps = 0;
+            LightningBoxes = 0;
             FrozeOthers = false;
             effectUntil = 0f;
             reviveGraceUntil = -10f;

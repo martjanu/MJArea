@@ -50,9 +50,9 @@ namespace MJArena
         public const int ChestPrice = 150, LevelUpCoins = 50, MatchWinCoins = 25;
         static readonly int[] placeCoins = { 0, 10, 7, 5 };   // 1st, 2nd, 3rd; the rest 2
         static readonly int[] prices = { 100, 300, 600, 1500, 3000 };
-        /// <summary>CHEST odds in 0.1 % steps by rarity (COMMON .. MYTHIC; decided 2026-11-05: LEGENDARY 3 %, MYTHIC 0.1 %,
-        /// the rest to COMMON) - shown in the shop.</summary>
-        public static readonly int[] ChestOdds = { 529, 300, 140, 30, 1 };
+        /// <summary>CHEST odds in 0.1 % steps by rarity (COMMON .. MYTHIC; decided 2026-11-05: LEGENDARY 3 %, the rest to
+        /// COMMON; MYTHIC 0.1 -> 1 % on 2026-11-29) - shown in the shop.</summary>
+        public static readonly int[] ChestOdds = { 520, 300, 140, 30, 10 };
 
         static Wallet mine;
         /// <summary>Raised when coins, styles or chests change (the save and the screens follow).</summary>
@@ -138,18 +138,20 @@ namespace MJArena
             return true;
         }
 
-        /// <summary>Opens one chest: a rarity by the odds, then any style of that rarity (a duplicate: half its price back).</summary>
-        public static bool OpenChest(out ChestPrize prize)
+        /// <summary>A rarity by the CHEST odds (an EPIC+ chest rolls only among EPIC, LEGENDARY and MYTHIC, same odds
+        /// between them). Also used for the filler items of the opening reel, so it looks like a real draw.</summary>
+        public static Rarity RollRarity(bool epicPlus)
         {
-            prize = new ChestPrize();
-            if (Mine.chests <= 0 && Mine.epicChests <= 0) return false;
-            bool epic = Mine.epicChests > 0;
-            // an EPIC+ chest rolls only among EPIC, LEGENDARY and MYTHIC (same odds between them)
-            int from = epic ? (int)Rarity.Epic : 0, sum = 0;
+            int from = epicPlus ? (int)Rarity.Epic : 0, sum = 0;
             for (int i = from; i < ChestOdds.Length; i++) sum += ChestOdds[i];
             int roll = UnityEngine.Random.Range(0, sum), acc = 0;
-            var rarity = (Rarity)from;
-            for (int i = from; i < ChestOdds.Length; i++) { acc += ChestOdds[i]; if (roll < acc) { rarity = (Rarity)i; break; } }
+            for (int i = from; i < ChestOdds.Length; i++) { acc += ChestOdds[i]; if (roll < acc) return (Rarity)i; }
+            return (Rarity)from;
+        }
+
+        /// <summary>Any chest style of this rarity (never UNIQUE, never the retired OBSTACLES themes).</summary>
+        public static bool RandomStyle(Rarity rarity, out KeyValuePair<CosmeticSlot, int> pick)
+        {
             var pool = new List<KeyValuePair<CosmeticSlot, int>>();
             for (int i = 0; i < Cosmetics.Slots; i++)
             {
@@ -158,8 +160,19 @@ namespace MJArena
                 for (int st = 1; st < Cosmetics.DarkMage(s); st++)
                     if (Rarities.Of(s, st) == rarity) pool.Add(new KeyValuePair<CosmeticSlot, int>(s, st));
             }
-            if (pool.Count == 0) return false;
-            var pick = pool[UnityEngine.Random.Range(0, pool.Count)];
+            pick = pool.Count > 0 ? pool[UnityEngine.Random.Range(0, pool.Count)] : default(KeyValuePair<CosmeticSlot, int>);
+            return pool.Count > 0;
+        }
+
+        /// <summary>Opens one chest: a rarity by the odds, then any style of that rarity (a duplicate: half its price back).</summary>
+        public static bool OpenChest(out ChestPrize prize)
+        {
+            prize = new ChestPrize();
+            if (Mine.chests <= 0 && Mine.epicChests <= 0) return false;
+            bool epic = Mine.epicChests > 0;
+            var rarity = RollRarity(epic);
+            KeyValuePair<CosmeticSlot, int> pick;
+            if (!RandomStyle(rarity, out pick)) return false;
             if (epic) Mine.epicChests--; else Mine.chests--;
             prize.slot = pick.Key; prize.style = pick.Value; prize.rarity = rarity;
             prize.duplicate = Owns(pick.Key, pick.Value);
@@ -211,8 +224,12 @@ namespace MJArena
 
         // ---------- achievements ----------
 
+        /// <summary>What an achievement's icon shows (SHOP: one tile per achievement, UI/UIGlyph draws it).</summary>
+        public enum AchievementIcon { Trophy, Road, Box, Bolt, Soap }
+
         public class Achievement
         {
+            public AchievementIcon icon;
             public string id, title;
             public Func<PlayerStats, float> progress;
             public float goal;
@@ -222,16 +239,16 @@ namespace MJArena
         /// <summary>The achievements (decided 2026-11-05: wins, distance, boxes and effects; amounts to tune).</summary>
         public static readonly Achievement[] Achievements =
         {
-            new Achievement { id = "win1", title = "Win an online run", progress = p => p.onlineRunWins, goal = 1, coins = 25 },
-            new Achievement { id = "win10", title = "Win 10 online runs", progress = p => p.onlineRunWins, goal = 10, coins = 100, chests = 1 },
-            new Achievement { id = "win50", title = "Win 50 online runs", progress = p => p.onlineRunWins, goal = 50, coins = 300, chests = 2 },
-            new Achievement { id = "win100", title = "Win 100 online runs", progress = p => p.onlineRunWins, goal = 100, coins = 600, chests = 3 },
-            new Achievement { id = "km10", title = "Run 10 km in all", progress = p => p.totalMeters / 1000f, goal = 10, coins = 50 },
-            new Achievement { id = "km100", title = "Run 100 km in all", progress = p => p.totalMeters / 1000f, goal = 100, coins = 300, chests = 1 },
-            new Achievement { id = "km1000", title = "Run 1000 km in all", progress = p => p.totalMeters / 1000f, goal = 1000, coins = 1000, chests = 3 },
-            new Achievement { id = "box100", title = "Open 100 boxes", progress = p => p.boxesOpened, goal = 100, coins = 100, chests = 1 },
-            new Achievement { id = "zap50", title = "Cast lightning 50 times", progress = p => p.lightningCast, goal = 50, coins = 150, chests = 1 },
-            new Achievement { id = "soap20", title = "20 rivals on your soap", progress = p => p.soapHits, goal = 20, coins = 100 },
+            new Achievement { icon = AchievementIcon.Trophy, id = "win1", title = "Win an online run", progress = p => p.onlineRunWins, goal = 1, coins = 25 },
+            new Achievement { icon = AchievementIcon.Trophy, id = "win10", title = "Win 10 online runs", progress = p => p.onlineRunWins, goal = 10, coins = 100, chests = 1 },
+            new Achievement { icon = AchievementIcon.Trophy, id = "win50", title = "Win 50 online runs", progress = p => p.onlineRunWins, goal = 50, coins = 300, chests = 2 },
+            new Achievement { icon = AchievementIcon.Trophy, id = "win100", title = "Win 100 online runs", progress = p => p.onlineRunWins, goal = 100, coins = 600, chests = 3 },
+            new Achievement { icon = AchievementIcon.Road, id = "km10", title = "Run 10 km in all", progress = p => p.totalMeters / 1000f, goal = 10, coins = 50 },
+            new Achievement { icon = AchievementIcon.Road, id = "km100", title = "Run 100 km in all", progress = p => p.totalMeters / 1000f, goal = 100, coins = 300, chests = 1 },
+            new Achievement { icon = AchievementIcon.Road, id = "km1000", title = "Run 1000 km in all", progress = p => p.totalMeters / 1000f, goal = 1000, coins = 1000, chests = 3 },
+            new Achievement { icon = AchievementIcon.Box, id = "box100", title = "Open 100 boxes", progress = p => p.boxesOpened, goal = 100, coins = 100, chests = 1 },
+            new Achievement { icon = AchievementIcon.Bolt, id = "zap50", title = "Cast lightning 50 times", progress = p => p.lightningCast, goal = 50, coins = 150, chests = 1 },
+            new Achievement { icon = AchievementIcon.Soap, id = "soap20", title = "20 rivals on your soap", progress = p => p.soapHits, goal = 20, coins = 100 },
         };
 
         /// <summary>Achievements given but not shown yet (the main menu's popup sums them up).</summary>

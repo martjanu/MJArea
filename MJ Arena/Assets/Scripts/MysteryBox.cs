@@ -32,8 +32,10 @@ namespace MJArena
         public const float EffectSeconds = 30f;
         /// <summary>FREEZE on the full track: stuck in a block of ice this long (cracks a second before the end).</summary>
         public const float FreezeSeconds = 4f, SprintFreezeSeconds = 2f;   // (sprint: 3 -> 2 s, developer 2026-11-14)
-        /// <summary>On the straight, this FREEZE of a run (and every later one) freezes the runners ahead instead of you.</summary>
+        /// <summary>On the straight, this FREEZE of a run (and every later one) freezes every rival instead of you (ICE STORM).</summary>
         public const int FreezeOthersFrom = 3;
+        /// <summary>SPRINT 1 KM: every PINK SOAP you open makes you this much faster until the run ends (no limit).</summary>
+        public const float SoapSpeedStep = 0.10f;
         public const float TeleportMeters = 25f;
         /// <summary>Second life: you come back this far behind where you crashed.</summary>
         public const float SecondLifeBack = 10f;

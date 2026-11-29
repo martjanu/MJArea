@@ -275,6 +275,7 @@ namespace MJArena.UI
             if (game == null) return;
             UpdateBoxHud();
             UpdatePing();
+            UpdateChestReel();
 
             // connecting, or between the tries of a ranked search
             bool searching = game.RankedSearching && game.Status != MultiplayerGame.State.InRoom;

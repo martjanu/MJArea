@@ -403,7 +403,7 @@ namespace MJArena.Net
             zapPick.Sort((a, b) => b.Runner.Distance.CompareTo(a.Runner.Distance));
             int pool = BoxEffects.LightningPool(zapPick.Count);
             zapPick.RemoveRange(pool, zapPick.Count - pool);
-            for (int i = 0; i < BoxEffects.LightningTargets && zapPick.Count > 0; i++)
+            for (int i = 0; i < (caster != null ? caster.LightningTargetsNow : BoxEffects.LightningTargets) && zapPick.Count > 0; i++)
             {
                 int k = Random.Range(0, zapPick.Count);
                 var hit = zapPick[k].Runner;
@@ -417,12 +417,12 @@ namespace MJArena.Net
             }
         }
 
-        /// <summary>ICE STORM (a third FREEZE on the straight): every rival still running ahead of the caster is frozen.</summary>
+        /// <summary>ICE STORM (a third FREEZE on the straight): every rival still running is frozen.</summary>
         public void CastFreeze(RunnerController caster)
         {
             if (caster == null) return;
             foreach (var p in Players)
-                if (p.Runner != caster && p.Started && !p.Dead && p.FinishOrder == 0 && p.Runner.Distance > caster.Distance)
+                if (p.Runner != caster && p.Started && !p.Dead && p.FinishOrder == 0)
                     p.Runner.FreezeBy();
         }
 

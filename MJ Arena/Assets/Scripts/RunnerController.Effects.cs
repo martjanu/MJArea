@@ -104,13 +104,26 @@ namespace MJArena
         /// <summary>How long the current effect lasts in all.</summary>
         public float EffectTotalSeconds { get { return effectTotal; } }
 
-        /// <summary>Speed from the current effect (SPEED BOOST, LOSER BOOST).</summary>
+        /// <summary>Speed from the current effect (SPEED BOOST, LOSER BOOST), times the SOAP speed below.</summary>
         float EffectSpeedFactor()
         {
-            if (Effect == BoxEffect.SpeedBoost) return boostFactor;
-            if (Effect == BoxEffect.LoserBoost) { UpdateLoserFactor(); return loserFactor; }
-            return 1f;
+            float f = 1f;
+            if (Effect == BoxEffect.SpeedBoost) f = boostFactor;
+            else if (Effect == BoxEffect.LoserBoost) { UpdateLoserFactor(); f = loserFactor; }
+            return f * SoapSpeedFactor;
         }
+
+        /// <summary>PINK SOAP boxes opened this run on a SPRINT 1 KM track (the sprint mode and the tie-break sprint).
+        /// Each one is +10 % speed until the run ends, with no limit, and nothing takes it away (developer 2026-11-29):
+        /// it isn't an effect, so no box, strike or freeze touches it.</summary>
+        public int SprintSoaps { get; private set; }
+
+        /// <summary>LIGHTNING boxes opened this run. The first strikes BoxEffects.LightningTargets (3) rivals, each
+        /// later one a rival more (developer 2026-11-29) - still only among the leading 80 %.</summary>
+        public int LightningBoxes { get; private set; }
+        public int LightningTargetsNow { get { return BoxEffects.LightningTargets + Mathf.Max(0, LightningBoxes - 1); } }
+        public float SoapSpeedFactor { get { return 1f + BoxEffects.SoapSpeedStep * SprintSoaps; } }
+        public int SoapSpeedPercent { get { return Mathf.RoundToInt(BoxEffects.SoapSpeedStep * 100f * SprintSoaps); } }
 
         /// <summary>LOSER BOOST: one step (+200% / the rivals at opening) for every runner ahead, counted all the time,
         /// so each one you pass takes a step off (down to +0% once you lead); the last place gets exactly +200%.
@@ -162,14 +175,14 @@ namespace MJArena
         /// <summary>The box just opened was a FREEZE that froze the runners ahead (not us).</summary>
         public bool FrozeOthers { get; private set; }
         /// <summary>A runner's third (or later) FREEZE on the straight this run: whoever runs the race freezes every
-        /// runner ahead of it (BotMatch.CastFreeze / MultiplayerGame.OnFreezeCast).</summary>
+        /// other runner still running (BotMatch.CastFreeze / MultiplayerGame.OnFreezeCast).</summary>
         public static event System.Action<RunnerController> FreezeCast;
         /// <summary>Fired when a rival's ICE STORM froze this runner.</summary>
         public event System.Action IcedByRival;
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.
-        /// On the straight the third FREEZE of a run (and every one after it) turns into an ICE STORM: the runners
-        /// ahead are frozen for 2 s and we keep running with whatever we had (developer 2026-11-28).</summary>
+        /// On the straight the third FREEZE of a run (and every one after it) turns into an ICE STORM: every rival still
+        /// running is frozen for 2 s, shields or not, and we keep running with whatever we had (developer 2026-11-28/29).</summary>
         public void OpenBox(BoxEffect e)
         {
             BoxesTaken++;
@@ -190,16 +203,11 @@ namespace MJArena
         }
 
         /// <summary>Caught by a rival's ICE STORM: stuck in ice for the straight's FREEZE time from the next landing
-        /// (it replaces our effect, like a FREEZE box). A SHIELD takes it instead; already in ice = nothing more.</summary>
+        /// (it replaces our effect, like a FREEZE box). A SHIELD doesn't stop it and isn't used up (developer
+        /// 2026-11-29); already in ice = nothing more.</summary>
         public void FreezeBy()
         {
             if (!CanBeHit || Effect == BoxEffect.Freeze) return;
-            if (HasShield)
-            {
-                BreakShield();
-                if (Saved != null) Saved(BoxEffect.Shield);
-                return;
-            }
             Effect = BoxEffect.Freeze;
             effectTotal = BoxEffects.SprintFreezeSeconds;
             effectUntil = Time.time + effectTotal;   // (counts from the landing, see UpdateFreeze)
@@ -245,10 +253,12 @@ namespace MJArena
                     UpdateLoserFactor(true);
                     Effect = e; effectUntil = Time.time + BoxEffects.LoserSeconds;
                     break;
-                case BoxEffect.Lightning:   // instant: strikes the others
+                case BoxEffect.Lightning:   // instant: strikes the others (one more of them with every LIGHTNING this run)
+                    LightningBoxes++;
                     if (LightningCast != null) LightningCast(this);
                     break;
                 case BoxEffect.Soap:        // instant: thrown somewhere ahead, for the rivals in front (or coming up behind)
+                    if (level != null && level.Kind == LevelGenerator.TrackKind.Sprint) SprintSoaps++;   // +10 % speed for the rest of the run
                     if (SoapDropped != null)
                     {
                         float at = Distance + UnityEngine.Random.Range(BoxEffects.SoapMinAhead, BoxEffects.SoapMaxAhead);

@@ -7,7 +7,8 @@ namespace MJArena.UI
     // Mystery box HUD: what you have, what you just got, fog.
     public partial class MenuController
     {
-        Text effectLabel, toastTitle, toastHint;
+        Text effectLabel, toastTitle, toastHint, soapSpeedLabel;
+        int soapSpeedShown = -1;
         RectTransform fogRamp, fogSolid;
         UIFlames fogFlames;   // DARK MAGE fog: its edge burns
         ParticleSystem fogFire;   // ... with real dark flames in the world too
@@ -76,6 +77,10 @@ namespace MJArena.UI
             effectLabel = NeonUI.Label(root, "", NeonUI.Display, 15, Color.white, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(26, -76), new Vector2(420, 22));
             effectLabel.gameObject.SetActive(false);
+            soapSpeedLabel = NeonUI.Label(root, "", NeonUI.Display, 13, BoxEffects.ColorOf(BoxEffect.Soap), TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(26, -98), new Vector2(420, 20));
+            soapSpeedLabel.raycastTarget = false;
+            soapSpeedLabel.gameObject.SetActive(false);
 
             var toast = NeonUI.Node("BoxToast", root);
             // above the progress strip at the very bottom
@@ -118,11 +123,15 @@ namespace MJArena.UI
             if (e == BoxEffect.Freeze && r != null && r.FrozeOthers)
             {
                 title = "ICE STORM!";
-                hint = "Everyone ahead is frozen for " + BoxEffects.SprintFreezeSeconds.ToString("0") + " s";
+                hint = "Every rival is frozen for " + BoxEffects.SprintFreezeSeconds.ToString("0") + " s - shields don't help";
             }
             else if (e == BoxEffect.Freeze && straight && r != null && r.StraightFreezes > 0)
                 hint += "  ·  FREEZE " + r.StraightFreezes + "/" + BoxEffects.FreezeOthersFrom
-                        + (r.StraightFreezes == BoxEffects.FreezeOthersFrom - 1 ? ": the next one freezes everyone ahead" : "");
+                        + (r.StraightFreezes == BoxEffects.FreezeOthersFrom - 1 ? ": the next one freezes every rival" : "");
+            if (e == BoxEffect.Lightning && r != null)
+                hint = "Strikes " + r.LightningTargetsNow + " rivals: 1 s stun" + (r.LightningBoxes > 1 ? "  ·  +1 with every LIGHTNING" : "");
+            if (e == BoxEffect.Soap && r != null && r.SprintSoaps > 0)
+                hint = "Thrown ahead  ·  you: +" + r.SoapSpeedPercent + "% speed for this run";
             StartReel(title, hint, BoxEffects.ColorOf(e), straight);
             if (e == BoxEffect.Fog)
             {
@@ -154,7 +163,7 @@ namespace MJArena.UI
         /// <summary>A rival's ICE STORM caught you.</summary>
         void OnIcedByRival()
         {
-            ShowToast("FROZEN!", "A rival's third FREEZE froze everyone ahead", BoxEffects.ColorOf(BoxEffect.Freeze));
+            ShowToast("FROZEN!", "A rival's ICE STORM froze everyone", BoxEffects.ColorOf(BoxEffect.Freeze));
         }
 
         /// <summary>Listens to this runner's box / finish events (null: stop listening).</summary>
@@ -257,6 +266,15 @@ namespace MJArena.UI
                     effectLabel.text = BoxEffects.Title(shown) + bonus + "  " + (Mathf.RoundToInt(left * 10f) / 10f).ToString("0.0") + "s" + (plusShield ? "  +  SHIELD" + stack : "");
                     effectLabel.color = BoxEffects.ColorOf(shown);
                 }
+            }
+
+            // SPRINT 1 KM: the speed every PINK SOAP has added this run (it stays to the end; under the effect line)
+            int soapPct = live ? r.SoapSpeedPercent : 0;
+            NeonUI.SetShown(soapSpeedLabel, soapPct > 0);
+            if (soapPct > 0 && soapPct != soapSpeedShown)
+            {
+                soapSpeedShown = soapPct;
+                soapSpeedLabel.text = "SOAP SPEED +" + soapPct + "%";
             }
 
             // what you just got (bottom of the screen): first the reel, then the message

@@ -157,6 +157,10 @@ namespace MJArena
                         if (r != null) landedOn.Add(r);
                     }
                     col.enabled = true;
+                    // its thrower's runner doesn't touch it at all: no trigger, no contact (developer 2026-11-29:
+                    // running over your own soap felt bumpy and grabbed boxes by accident)
+                    if (Owner != null)
+                        foreach (var oc in Owner.GetComponentsInChildren<Collider2D>(true)) Physics2D.IgnoreCollision(col, oc, true);
                     Explosion.Spawn(landAt + Vector3.up * 0.2f, color, 0.9f, 0.3f);
                     if (Cosmetics.IsDarkMage(CosmeticSlot.Soap, Style)) AudioManager.Play(Sfx.DmPages, 0.7f);   // the spell book lands, pages flipping
                     else if (Cosmetics.IsSpartan(CosmeticSlot.Soap, Style)) AudioManager.Play(Sfx.SpSoapDrop, 0.7f);   // a shield clattering flat

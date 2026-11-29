@@ -38,7 +38,7 @@ namespace MJArena.Net
             var ms = MatchState.Instance;
             if (ms == null) return;
             var by = NetPlayer.FindByRunner(caster);
-            // three random rivals among the leading 80% still running this run
+            // random rivals among the leading 80% still running this run: 3, and one more with every later LIGHTNING
             zapCandidates.Clear();
             foreach (var np in NetPlayer.All)
             {
@@ -49,7 +49,7 @@ namespace MJArena.Net
             zapCandidates.Sort((a, b) => DistanceOf(b).CompareTo(DistanceOf(a)));
             int pool = BoxEffects.LightningPool(zapCandidates.Count);
             zapCandidates.RemoveRange(pool, zapCandidates.Count - pool);
-            for (int i = 0; i < BoxEffects.LightningTargets && zapCandidates.Count > 0; i++)
+            for (int i = 0; i < caster.LightningTargetsNow && zapCandidates.Count > 0; i++)
             {
                 int k = Random.Range(0, zapCandidates.Count);
                 zapCandidates[k].RPC_Zap(by != null ? by.Owner : PlayerRef.None);
@@ -103,7 +103,6 @@ namespace MJArena.Net
             {
                 if (np == null || np == by || np.Object == null || !np.Object.IsValid) continue;
                 if (np.RunId != ms.RunNumber || np.Dead || np.Finished || np.Hidden || !np.Running) continue;
-                if (DistanceOf(np) <= caster.Distance) continue;   // only the runners ahead
                 np.RPC_IceStorm(by != null ? by.Owner : PlayerRef.None);
             }
         }
