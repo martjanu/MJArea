@@ -79,7 +79,7 @@ namespace MJArena.Net
                         { "name", RoomName ?? RoomCode },
                         { "host", LocalNick },
                         { "runs", ms.RunsPerMatch },
-                        { "mode", ms.Sprint ? 1 : 0 },
+                        { "mode", ms.Marathon ? 2 : ms.Sprint ? 1 : 0 },
                         { "map", ms.MapId },
                         { "qp", RoomQuickPlay && !RoomRanked ? 1 : 0 },
                         { "ver", NetVersion },
@@ -111,7 +111,13 @@ namespace MJArena.Net
         /// </summary>
         Vector3 StartSpot(MatchState ms, PlayerRef who)
         {
-            if (ms.RunKind == LevelGenerator.TrackKind.Sprint) return SpawnPoint;
+            if (ms.Pursuit)
+            {
+                // the marathon pursuit: a queue behind the line, the best total time at the front
+                int k = ms.PursuitOrder().IndexOf(who);
+                return SpawnPoint - new Vector3(Mathf.Max(0, k) * BotMatch.QueueGap, 0f, 0f);
+            }
+            if (ms.RunKind != LevelGenerator.TrackKind.Normal) return SpawnPoint;   // sprint and marathon: all on one spot
             var line = new List<PlayerRef>();
             foreach (var kv in ms.Totals) if (ms.IsPresent(kv.Key)) line.Add(kv.Key);
             int seed = ms.Seed;
@@ -145,7 +151,7 @@ namespace MJArena.Net
                 Practice = PracticePhase.Crashed;
                 // only a run that reaches the finish line counts (both modes); then the faster time is the better one
                 float t = PracticeTime;
-                if (runner.Finished && (PracticeBest <= 0f || t < PracticeBest)) SavePracticeBest(t, PracticeIsSprint ? PracticeSprintBestKey : PracticeFullTimeKey);
+                if (runner.Finished && (PracticeBest <= 0f || t < PracticeBest)) SavePracticeBest(t, PracticeBestKeyOf(PracticeMode));
                 return;
             }
             if (Status == State.InRoom && NetPlayer.Local != null)
@@ -185,6 +191,7 @@ namespace MJArena.Net
 
         void SavePracticeBest(float value, string key)
         {
+            if (!PlayerStats.Counting) return;   // tests (autopilot runs) never set the player's best time
             PracticeBest = value;
             PracticeNewBest = true;
             PlayerPrefs.SetFloat(key, value);

@@ -14,7 +14,8 @@ namespace MJArena.UI
         Text pickerTitle;
         // the mode and map buttons on the set-up screens, each with how to read that screen's mode
         readonly List<Button> mapButtons = new List<Button>(), modeButtons = new List<Button>();
-        readonly List<System.Func<bool>> mapButtonSprint = new List<System.Func<bool>>(), modeButtonSprint = new List<System.Func<bool>>();
+        readonly List<System.Func<bool>> mapButtonSprint = new List<System.Func<bool>>();
+        readonly List<System.Func<int>> modeButtonMode = new List<System.Func<int>>();
         // whether a screen's mode / map counts as picked (CREATE asks for both every time; null = always)
         readonly List<System.Func<bool>> mapButtonChosen = new List<System.Func<bool>>(), modeButtonChosen = new List<System.Func<bool>>();
         // what a screen does when one of its maps is picked
@@ -26,8 +27,19 @@ namespace MJArena.UI
         /// <summary>The picker being opened belongs to PRACTICE (the only screen that lists practice-only maps).</summary>
         static bool pickingForPractice;
         readonly List<bool> mapButtonPractice = new List<bool>();
-        /// <summary>The modes, in the mode window's order.</summary>
-        static readonly bool[] Modes = { false, true };
+        /// <summary>The modes, in the mode window's order (MultiplayerGame.ModeFull / ModeSprint / ModeMarathon).</summary>
+        static readonly int[] Modes = { MJArena.Net.MultiplayerGame.ModeFull, MJArena.Net.MultiplayerGame.ModeSprint, MJArena.Net.MultiplayerGame.ModeMarathon };
+        /// <summary>How a mode is named in the menus.</summary>
+        static string ModeName(int mode)
+        {
+            return mode == MJArena.Net.MultiplayerGame.ModeMarathon ? "MARATHON 10 KM" : TrackName(mode == MJArena.Net.MultiplayerGame.ModeSprint);
+        }
+        /// <summary>A mode runs on the sprint maps (sprint and marathon) or on the full-track maps.</summary>
+        static bool SprintMaps(int mode) { return mode != MJArena.Net.MultiplayerGame.ModeFull; }
+        /// <summary>The mode window's icon for a mode.</summary>
+        static int ModeIcon(int mode) { return mode == MJArena.Net.MultiplayerGame.ModeFull ? UIMapIcon.Gauntlet : mode == MJArena.Net.MultiplayerGame.ModeMarathon ? Maps.SpartaSprint : Maps.NeonDash; }
+        /// <summary>The mode whose maps the map window shows (for its title).</summary>
+        static int pickerMode;
 
         static string EntryName(int e) { return Maps.Name(EntrySprint[e], EntryMap[e]); }
         static string EntryTrack(int e) { return TrackName(EntrySprint[e]); }
@@ -166,18 +178,19 @@ namespace MJArena.UI
         }
 
         /// <summary>The mode window: picking a mode sets it and, when the mode has more than one map, opens its maps.</summary>
-        void OpenModePicker(bool sprintNow, System.Action<bool> setSprint, System.Action onMapPicked)
+        void OpenModePicker(int modeNow, System.Action<int> setMode, System.Action onMapPicked)
         {
             ShowPicker("CHOOSE A MODE", Modes.Length,
-                i => Modes[i] ? Maps.NeonDash : UIMapIcon.Gauntlet,
-                i => TrackName(Modes[i]),
-                i => { int c = EntriesOf(Modes[i]).Count; return c == 1 ? "1 MAP" : c + " MAPS"; },
-                System.Array.IndexOf(Modes, sprintNow),
+                i => ModeIcon(Modes[i]),
+                i => ModeName(Modes[i]),
+                i => { int c = EntriesOf(SprintMaps(Modes[i])).Count; return c == 1 ? "1 MAP" : c + " MAPS"; },
+                System.Array.IndexOf(Modes, modeNow),
                 i =>
                 {
-                    setSprint(Modes[i]);
+                    setMode(Modes[i]);
                     RefreshMapButtons();
-                    if (EntriesOf(Modes[i]).Count > 1) OpenMapPicker(Modes[i], onMapPicked);
+                    pickerMode = Modes[i];
+                    if (EntriesOf(SprintMaps(Modes[i])).Count > 1) OpenMapPicker(SprintMaps(Modes[i]), onMapPicked);
                 });
         }
 
@@ -186,7 +199,7 @@ namespace MJArena.UI
         {
             var list = EntriesOf(sprint);
             int current = MapPicked || list.Count == 1 ? list.IndexOf(EntryOf(sprint)) : -1;
-            ShowPicker("CHOOSE A MAP  ·  " + TrackName(sprint), list.Count,
+            ShowPicker("CHOOSE A MAP  ·  " + (sprint && pickerMode == MJArena.Net.MultiplayerGame.ModeMarathon ? ModeName(pickerMode) : TrackName(sprint)), list.Count,
                 i => EntryIcon(list[i]), i => EntryName(list[i]), i => EntryTrack(list[i]), current,
                 i =>
                 {
@@ -198,13 +211,13 @@ namespace MJArena.UI
                 });
         }
 
-        /// <summary>The mode button of a set-up screen: shows the mode; `sprint` reads it, `setSprint` sets it.</summary>
-        Button ModeButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, System.Func<bool> sprint, System.Action<bool> setSprint,
+        /// <summary>The mode button of a set-up screen: shows the mode; `mode` reads it, `setMode` sets it.</summary>
+        Button ModeButton(Transform parent, Vector2 anchor, Vector2 pos, Vector2 size, System.Func<int> mode, System.Action<int> setMode,
             System.Func<bool> chosen = null, bool practice = false)
         {
-            var b = NeonUI.Button(parent, TrackName(sprint()), ButtonStyle.Ghost, 13, anchor, anchor, pos, size);
+            var b = NeonUI.Button(parent, ModeName(mode()), ButtonStyle.Ghost, 13, anchor, anchor, pos, size);
             modeButtons.Add(b);
-            modeButtonSprint.Add(sprint);
+            modeButtonMode.Add(mode);
             modeButtonChosen.Add(chosen);
             // the screen's map button (made right after this one) gets told when the follow-up map window picks
             int mapIndex = mapButtons.Count;
@@ -213,7 +226,7 @@ namespace MJArena.UI
                 System.Action after = null;
                 if (mapIndex < mapButtons.Count) mapPicked.TryGetValue(mapButtons[mapIndex], out after);
                 pickingForPractice = practice;
-                OpenModePicker(sprint(), setSprint, after);
+                OpenModePicker(mode(), setMode, after);
             });
             return b;
         }
@@ -234,7 +247,7 @@ namespace MJArena.UI
             {
                 pickingForPractice = practice;
                 if (modeIndex >= 0 && modeButtonChosen[modeIndex] != null && !modeButtonChosen[modeIndex]()) modeButtons[modeIndex].onClick.Invoke();
-                else OpenMapPicker(sprint(), onPicked);
+                else { pickerMode = modeIndex >= 0 ? modeButtonMode[modeIndex]() : 0; OpenMapPicker(sprint(), onPicked); }
             });
             mapButtons.Add(b);
             mapButtonPractice.Add(practice);
@@ -249,7 +262,7 @@ namespace MJArena.UI
         {
             for (int i = 0; i < modeButtons.Count; i++)
                 if (modeButtons[i] != null)
-                    NeonUI.SetText(modeButtons[i], modeButtonChosen[i] == null || modeButtonChosen[i]() ? TrackName(modeButtonSprint[i]()) : "CHOOSE MODE");
+                    NeonUI.SetText(modeButtons[i], modeButtonChosen[i] == null || modeButtonChosen[i]() ? ModeName(modeButtonMode[i]()) : "CHOOSE MODE");
             for (int i = 0; i < mapButtons.Count; i++)
             {
                 var b = mapButtons[i];

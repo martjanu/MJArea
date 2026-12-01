@@ -158,7 +158,7 @@ namespace MJArena.Net
                     if (phase == BotMatch.Phase.MatchOver)
                     {
                         CountMatch(false, Bots.Winner == Bots.Me);
-                        MatchXp(false, Bots.Winner == Bots.Me);
+                        MatchXp(false, Bots.Winner == Bots.Me, Bots.FastestRunner == Bots.Me);
                         if (Bots.Winner == Bots.Me) Economy.MatchWin();
                         CheckAchievements();
                     }
@@ -185,7 +185,7 @@ namespace MJArena.Net
                 if (p == MatchPhase.MatchOver && ms.IsParticipant(net.LocalPlayer))
                 {
                     CountMatch(true, ms.Winner == net.LocalPlayer);
-                    MatchXp(true, ms.Winner == net.LocalPlayer);
+                    MatchXp(true, ms.Winner == net.LocalPlayer, ms.FastestRunTime > 0f && ms.FastestRunner == net.LocalPlayer);
                     if (ms.Winner == net.LocalPlayer) Economy.MatchWin();
                     CheckAchievements();
                     RankedMatchOver(ms);

@@ -30,7 +30,8 @@ namespace MJArena
             bool ok = risky ? (PlaceRiskyBox(from, x1, out placedX) || PlacePlainBox(from, x1, out placedX))
                             : (PlacePlainBox(from, x1, out placedX) || PlaceRiskyBox(from, x1, out placedX));
             if (!ok) return false;
-            if (Dist(placedX) >= FlatFromDistance) nextBoxAt = Dist(placedX) + StraightBoxSpacing;
+            if (IsMarathon) nextBoxAt = Dist(placedX) + MarathonBoxSpacing;
+            else if (Dist(placedX) >= FlatFromDistance) nextBoxAt = Dist(placedX) + StraightBoxSpacing;
             else nextBoxAt = Dist(placedX) + R(26f, 40f);   // + the wait for a fitting spot -> ~40-60 m apart
             return true;
         }

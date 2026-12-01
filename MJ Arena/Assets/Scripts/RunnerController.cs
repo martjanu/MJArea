@@ -140,6 +140,7 @@ namespace MJArena
             {
                 Outfit = visual.GetComponent<StickmanOutfit>();
                 if (Outfit == null) Outfit = visual.gameObject.AddComponent<StickmanOutfit>();
+                BoostTrail.On(visual.transform, () => MarathonBoosting);   // the marathon SPEED BOOST, seen from afar
             }
         }
 
@@ -150,6 +151,7 @@ namespace MJArena
         {
             if (IsDead) return;
             IsRunning = true;
+            QueueTargetX = float.NaN;   // (off from the pursuit queue)
             startFrame = Time.frameCount;
             // only your own start sets the clock: bots set off a moment later, and restarting it
             // for them would make every moving obstacle jump mid-run
@@ -169,6 +171,7 @@ namespace MJArena
         {
             IsDead = false;
             IsRunning = false;
+            QueueTargetX = float.NaN;
             Finished = false;
             lastFrameTime = 0f;
             LastFloorTop = float.NaN;
@@ -203,6 +206,9 @@ namespace MJArena
             BoxesTaken = 0;
             StraightFreezes = 0;
             SprintSoaps = 0;
+            StaminaBonus = 0f;
+            KeptBoosts = 0;
+            BoostFired = false;
             LightningBoxes = 0;
             FrozeOthers = false;
             effectUntil = 0f;
@@ -225,6 +231,11 @@ namespace MJArena
         /// <summary>Hides the runner completely (spectator who joined mid-match).</summary>
         public bool IsHidden { get; private set; }
 
+        /// <summary>MARATHON pursuit start queue: before setting off, walk right up to this x (NaN = stand still) at up to
+        /// this speed. Cleared when the runner sets off or is reset.</summary>
+        [System.NonSerialized] public float QueueTargetX = float.NaN;
+        [System.NonSerialized] public float QueueWalkSpeed;
+
         public void SetHidden(bool hidden)
         {
             IsHidden = hidden;
@@ -246,7 +257,7 @@ namespace MJArena
                     lastJumpPressedTime = Time.time;
             }
 
-            if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning); visual.ShockStyle = ShockStyle; visual.Stun = Stun; visual.Hanging = Hanging != null; }
+            if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning || CurrentSpeed > 0.05f); visual.ShockStyle = ShockStyle; visual.Stun = Stun; visual.Hanging = Hanging != null; }
 
             if (level != null && (transform.position.y < level.KillY || transform.position.y > level.KillTopY)) Die("fell");
 
@@ -313,6 +324,12 @@ namespace MJArena
             float baseSpeed = (IsRunning && level != null) ? level.SpeedAt(Distance) : 0f;
             CurrentSpeed = frozen || IsStunned ? 0f
                          : baseSpeed * BoostFactor() * EffectSpeedFactor() * JoltFactor + ThrowBonus();
+            // MARATHON pursuit: waiting in the start queue, walking up towards the line (BotMatch / the room moves the target)
+            if (!IsRunning && !float.IsNaN(QueueTargetX))
+            {
+                float gap = QueueTargetX - transform.position.x;
+                CurrentSpeed = gap > 0.02f ? Mathf.Min(QueueWalkSpeed, gap / Time.fixedDeltaTime) : 0f;
+            }
             v.x = CurrentSpeed;
             // no jumping out of the ice or while stunned; stay in contact with the ground
             if (frozen || IsStunned) { lastJumpPressedTime = -10f; rb.WakeUp(); }
@@ -388,10 +405,22 @@ namespace MJArena
             }
             if (!jumpHeld || v.y * dir <= 0f) highJumpPlayed = true;
 
+            // MARATHON: stacked STAMINA + a fired boost reach ~80 m/s, and at that speed the seam between two ground
+            // pieces can catch the collider and fling the runner far above the track ("fell" at the top kill line).
+            // The flat 10 km has no pads or orbs, so nothing should ever lift you faster than a jump.
+            if (level != null && level.IsMarathon && v.y * dir > jumpVelocity * 1.05f)
+            {
+                v.y = jumpVelocity * 1.05f * dir;
+                MarathonLiftClamps++;
+            }
+
             float g = (v.y * dir < 0f) ? gravityScale * fallGravityMultiplier : gravityScale;
             rb.gravityScale = g * dir;
             rb.linearVelocity = v;
         }
+
+        /// <summary>Test counter: how often a marathon runner was flung up faster than a jump (seam catch).</summary>
+        public static int MarathonLiftClamps;
 
         float BoostFactor()
         {

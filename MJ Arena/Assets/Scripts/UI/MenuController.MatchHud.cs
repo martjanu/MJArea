@@ -41,6 +41,12 @@ namespace MJArena.UI
             public bool ran, isMe;
             public string ugsId;   // another logged-in player: can be added as a friend
             public int crown;      // last ranked season's top 3
+            /// <summary>MARATHON: standings by time - `time` = total over the runs, `runTime` = this run (seconds).
+            /// `total` then holds minus the total's tenths, so the usual sort and ranking put the fastest first.</summary>
+            public bool timed;
+            public float time, runTime;
+            /// <summary>Holds the match's fastest single run (the stopwatch icon after the name).</summary>
+            public bool fastest;
         }
         readonly List<Standing> standings = new List<Standing>();
         // by total points; equal totals: better place in this run first
@@ -169,12 +175,13 @@ namespace MJArena.UI
         }
 
         /// <summary>"RUN 2 / 3" (or the final run, a sprint to the line) at the top and above the countdown.</summary>
-        void ShowRunName(int run, int runs, bool final, bool sprintMatch)
+        void ShowRunName(int run, int runs, bool final, bool sprintMatch, bool marathon = false, bool pursuit = false)
         {
-            int key = final ? 1 : (run * 100 + runs) * 2 + (sprintMatch ? 1 : 0) + 2;
+            int key = final ? 1 : ((run * 100 + runs) * 2 + (sprintMatch ? 1 : 0) + 2) * 4 + (marathon ? 1 : 0) + (pursuit ? 2 : 0);
             if (key == shownRun) return;
             shownRun = key;
             string runName = final ? "FINAL RUN  ·  1 KM SPRINT"
+                           : marathon ? (pursuit ? "MARATHON  ·  PURSUIT  " : "MARATHON  ·  RUN ") + run + " / " + runs
                            : (sprintMatch ? "SPRINT  ·  RUN " : "RUN ") + run + " / " + runs;
             hudRun.text = runName;
             countdownLabel.text = runName;
@@ -222,6 +229,20 @@ namespace MJArena.UI
             hudMine.color = beat ? NeonUI.Yellow : NeonUI.Muted;
         }
 
+        int shownPursuitWait = -1;
+
+        /// <summary>MARATHON pursuit: "YOU START IN 12.3 s" while you wait in the queue (in the spectate line's place).</summary>
+        void ShowPursuitWait(float seconds)
+        {
+            int tenths = seconds > 0f ? Mathf.CeilToInt(seconds * 10f) : -1;
+            if (tenths >= 0) NeonUI.SetShown(hudSpectate, true);   // (ShowHudParts hides it every frame: nobody is spectating)
+            if (tenths == shownPursuitWait) return;
+            shownPursuitWait = tenths;
+            if (tenths < 0) { shownWatched = null; shownSpectateFlags = -1; return; }   // (the spectate line takes the label back)
+            NeonUI.SetShown(hudSpectate, true);
+            hudSpectate.text = "PURSUIT  ·  YOU START IN " + (tenths / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s";
+        }
+
         /// <summary>"WATCHING TOMAS · TAP = NEXT"; rebuilt only when who you watch (or the options) change.</summary>
         void ShowSpectating(object watched, string watchedName, bool fastForward, bool canSwitch)
         {
@@ -255,6 +276,7 @@ namespace MJArena.UI
                 key = key * 31 + st.color.GetHashCode();
                 key = key * 31 + (st.ugsId ?? "").GetHashCode();
                 key = key * 31 + st.crown;
+                key = key * 31 + (st.fastest ? 7 : 0) + Mathf.RoundToInt(st.runTime * 10f);
             }
             if (key == shownStandings) return;
             shownStandings = key;
@@ -281,8 +303,14 @@ namespace MJArena.UI
                 string nameText = st.name + st.tag;
                 string ptsText = (!matchOver && st.ran) ? "+" + st.runPoints : "";
                 string totalText = st.total + " pts";
+                if (st.timed)
+                {
+                    ptsText = !matchOver && st.ran && st.runTime > 0f ? NeonUI.FormatTime(st.runTime) : "";
+                    totalText = NeonUI.FormatTime(st.time);
+                }
                 FillRow(r, placeText, nameText, st.color, ptsText, totalText);
                 NeonUI.SetCrown(r.name, st.crown);
+                NeonUI.SetFastest(r.name, st.fastest);
                 // friend request: other logged-in players who aren't your friends yet (you must be logged in too)
                 bool canAdd = !string.IsNullOrEmpty(st.ugsId) && Friends.Status == Friends.State.Ready && !Friends.IsFriend(st.ugsId);
                 if (canAdd != r.add.gameObject.activeSelf || r.addId != st.ugsId)
@@ -293,7 +321,7 @@ namespace MJArena.UI
                     NeonUI.SetText(r.add, sent ? "OK" : "+");
                     NeonUI.SetEnabled(r.add, !sent);
                 }
-                if (st.isMe) { FillRow(myRow, placeText, nameText, NeonUI.Cyan, ptsText, totalText); NeonUI.SetCrown(myRow.name, st.crown); mine = true; }
+                if (st.isMe) { FillRow(myRow, placeText, nameText, NeonUI.Cyan, ptsText, totalText); NeonUI.SetCrown(myRow.name, st.crown); NeonUI.SetFastest(myRow.name, st.fastest); mine = true; }
             }
 
             // Fit the card to the rows, but never taller than the screen; extra rows scroll.
@@ -318,7 +346,8 @@ namespace MJArena.UI
                 var w = bm.Watched;
                 ShowDistances(w != null ? w.Runner.Distance : -1f, game.runner.Distance);
                 ShowSpectating(w, w != null ? w.Name : null, bm.FastForward, w != null && bm.AliveBots > 1);
-                ShowRunName(bm.RunNumber, bm.Runs, bm.IsFinalRun, bm.Sprint);
+                ShowRunName(bm.RunNumber, bm.Runs, bm.IsFinalRun, bm.Sprint, bm.Marathon, bm.Pursuit);
+                ShowPursuitWait(bm.MyStartIn);
                 ShowAlive(bm.AliveCount, bm.Players.Count);
             }
             if (phase == BotMatch.Phase.Countdown) ShowCountdown(bm.SecondsLeft);
@@ -355,8 +384,9 @@ namespace MJArena.UI
                 standings.Add(new Standing
                 {
                     name = p.Name, tag = p.IsBot ? "  ·  BOT" : " (you)", color = p.IsBot ? p.Color : NeonUI.Cyan,
-                    total = p.Total, runPoints = p.RunPoints, runPlace = p.RunPlace, ran = true, isMe = !p.IsBot,
+                    total = bm.Marathon ? -Mathf.RoundToInt(p.TotalTime * 10f) : p.Total, runPoints = p.RunPoints, runPlace = p.RunPlace, ran = true, isMe = !p.IsBot,
                     crown = p.IsBot ? 0 : Ranked.Crown,
+                    timed = bm.Marathon, time = p.TotalTime, runTime = p.RunTime, fastest = p == bm.FastestRunner,
                 });
             string winner = bm.Winner == null ? null : (bm.Winner.IsBot ? bm.Winner.Name : "YOU WIN!");
             ShowStandings(bm.RunNumber, bm.IsFinalRun, matchOver, winner, true);
@@ -383,7 +413,8 @@ namespace MJArena.UI
                 bool ranThisRun = ms.IsParticipant(game.LocalPlayerRef);
                 ShowDistances(w != null ? game.level.DistanceOf(w.DisplayPosition.x) : -1f, ranThisRun ? game.runner.Distance : -1f);
                 ShowSpectating(w, w != null ? game.DisplayName(w.Owner) : null, game.BotFastForward, game.SpectateChoices > 1);
-                ShowRunName(ms.RunNumber, ms.RunsPerMatch, ms.IsFinalRun, ms.Sprint);
+                ShowRunName(ms.RunNumber, ms.RunsPerMatch, ms.IsFinalRun, ms.Sprint, ms.Marathon, ms.Pursuit);
+                ShowPursuitWait(game.OnlineMyStartIn);
                 int participants;
                 int alive = game.AliveCount(ms, out participants);
                 ShowAlive(alive, participants);
@@ -443,7 +474,17 @@ namespace MJArena.UI
                     crown = np == null || np.IsBot ? 0 : np.Rank.crown,
                     color = np == null ? NeonUI.Muted : (isMe ? NeonUI.Cyan : np.PlayerColor),
                     total = kv.Value, runPoints = pts, runPlace = place, ran = ran, isMe = isMe,
+                    fastest = ms.FastestRunTime > 0f && kv.Key == ms.FastestRunner,
                 });
+                if (ms.Marathon)
+                {
+                    float tt, rt;
+                    ms.TotalTimes.TryGet(kv.Key, out tt);
+                    ms.RunTimes.TryGet(kv.Key, out rt);
+                    var st = standings[standings.Count - 1];
+                    st.timed = true; st.time = tt; st.runTime = rt; st.total = -Mathf.RoundToInt(tt * 10f);
+                    standings[standings.Count - 1] = st;
+                }
             }
             ShowStandings(ms.RunNumber, ms.IsFinalRun, matchOver, game.DisplayName(ms.Winner), false);
 

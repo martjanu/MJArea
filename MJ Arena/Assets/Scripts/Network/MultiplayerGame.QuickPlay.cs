@@ -13,7 +13,7 @@ namespace MJArena.Net
         /// **Change it whenever a [Networked] field, an RPC, the BoxEffect enum or the track generation changes** -
         /// the same moments the notes say "new builds". Rooms carry it as the session property "ver".
         /// </summary>
-        public const int NetVersion = 2026112801;   // 2026-11-28: SPARTA sprint online, ICE STORM (NetPlayer.RPC_IceStorm); before: 2026110504 castle mirrors + UgsId, Rating, RankInfo
+        public const int NetVersion = 2026120102;   // 2026-12-01 (2nd): MARATHON 10 KM (BoxEffect.Stamina, TrackMode 3, MatchState times / pursuit / fastest run), match ghost RPCs; before: 2026120101 sprint ghost
         public const float QuickPlayWait = 30f;
 
         float quickPlayAt = -1f, quickPlayStartAt = -1f;

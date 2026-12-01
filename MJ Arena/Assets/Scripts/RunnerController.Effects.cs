@@ -110,7 +110,46 @@ namespace MJArena
             float f = 1f;
             if (Effect == BoxEffect.SpeedBoost) f = boostFactor;
             else if (Effect == BoxEffect.LoserBoost) { UpdateLoserFactor(); f = loserFactor; }
-            return f * SoapSpeedFactor;
+            return f * SoapSpeedFactor * StaminaFactor;
+        }
+
+        // ---------- MARATHON 10 KM: STAMINA and the kept SPEED BOOST (developer 2026-12-01) ----------
+
+        /// <summary>STAMINA collected this run (+0.10..0.25 each, added up): faster until the finish; not an effect, so
+        /// nothing takes it away.</summary>
+        public float StaminaBonus { get; private set; }
+        public float StaminaFactor { get { return 1f + StaminaBonus; } }
+        public int StaminaPercent { get { return Mathf.RoundToInt(StaminaBonus * 100f); } }
+        /// <summary>SPEED BOOSTs kept for later (marathon): fired all at once, one = x1.5, each more +0.5.</summary>
+        public int KeptBoosts { get; private set; }
+        /// <summary>The marathon SPEED BOOST was fired this run: later SPEED BOOST boxes do nothing.</summary>
+        public bool BoostFired { get; private set; }
+        /// <summary>The SPEED BOOST running now multiplies speed by this.</summary>
+        public float CurrentBoostFactor { get { return boostFactor; } }
+        public float KeptBoostFactor { get { return KeptBoosts > 0 ? BoxEffects.MarathonBoostBase + BoxEffects.MarathonBoostStep * (KeptBoosts - 1) : 1f; } }
+        public bool CanFireBoost { get { return KeptBoosts > 0 && !BoostFired && IsRunning && !IsDead && !Finished; } }
+        /// <summary>Fired when this runner fires its kept SPEED BOOST (the HUD flash, the sound).</summary>
+        public event System.Action BoostLaunched;
+        /// <summary>Is the marathon SPEED BOOST running right now (the big trail: `BoostTrail`).</summary>
+        public bool MarathonBoosting { get { return level != null && level.IsMarathon && Effect == BoxEffect.SpeedBoost && EffectSecondsLeft > 0f; } }
+
+        /// <summary>Fires the kept SPEED BOOSTs (marathon): one burst for 15 s with an explosion. Once a run.</summary>
+        public bool FireBoost()
+        {
+            if (!CanFireBoost) return false;
+            float factor = KeptBoostFactor;
+            KeptBoosts = 0;
+            BoostFired = true;
+            Effect = BoxEffect.SpeedBoost;
+            effectTotal = BoxEffects.MarathonBoostSeconds;
+            effectUntil = Time.time + effectTotal;
+            boostFactor = factor;
+            Explosion.Spawn(transform.position + Vector3.up * 0.3f, BoxEffects.ColorOf(BoxEffect.SpeedBoost), 3.2f, 0.5f);
+            Particles.Burst(transform.position + Vector3.up * 0.3f, new Color(1f, 0.6f, 0.2f), 40, 9f, 0.15f, 0.5f, Particles.Tex.Spark, 0f);
+            Sound(Sfx.Explosion, 1f, 0.9f);
+            if (isLocalPlayer) CameraFollow.Shake(0.35f, 0.25f);
+            if (BoostLaunched != null) BoostLaunched();
+            return true;
         }
 
         /// <summary>PINK SOAP boxes opened this run on a SPRINT 1 KM track (the sprint mode and the tie-break sprint).
@@ -159,6 +198,7 @@ namespace MJArena
         /// </summary>
         public BoxEffect RollBox()
         {
+            if (level != null && level.IsMarathon) return BoxEffects.RandomMarathon();   // the marathon: STAMINA or SPEED BOOST only
             bool loser = Sprint && FarBehind();
             for (int i = 0; i < 40; i++)
             {
@@ -175,17 +215,21 @@ namespace MJArena
         /// <summary>The box just opened was a FREEZE that froze the runners ahead (not us).</summary>
         public bool FrozeOthers { get; private set; }
         /// <summary>A runner's third (or later) FREEZE on the straight this run: whoever runs the race freezes every
-        /// other runner still running (BotMatch.CastFreeze / MultiplayerGame.OnFreezeCast).</summary>
+        /// other runner still running (BotMatch.CastFreeze / MultiplayerGame.OnFreezeCast); a shield stops it.</summary>
         public static event System.Action<RunnerController> FreezeCast;
         /// <summary>Fired when a rival's ICE STORM froze this runner.</summary>
         public event System.Action IcedByRival;
 
         /// <summary>A box was opened: its effect replaces the previous one. Boxes give no points.
         /// On the straight the third FREEZE of a run (and every one after it) turns into an ICE STORM: every rival still
-        /// running is frozen for 2 s, shields or not, and we keep running with whatever we had (developer 2026-11-28/29).</summary>
+        /// running is frozen for 2 s (a shield takes it), and we keep running with whatever we had (developer 2026-11-28 / 12-01).</summary>
+        /// <summary>What the last box opened gave (the ghost recorder shows its colour).</summary>
+        public BoxEffect LastBoxEffect { get; private set; }
+
         public void OpenBox(BoxEffect e)
         {
             BoxesTaken++;
+            LastBoxEffect = e;
             FrozeOthers = false;
             if (e == BoxEffect.Freeze && Sprint)
             {
@@ -203,11 +247,17 @@ namespace MJArena
         }
 
         /// <summary>Caught by a rival's ICE STORM: stuck in ice for the straight's FREEZE time from the next landing
-        /// (it replaces our effect, like a FREEZE box). A SHIELD doesn't stop it and isn't used up (developer
-        /// 2026-11-29); already in ice = nothing more.</summary>
+        /// (it replaces our effect, like a FREEZE box). A SHIELD takes it instead - one layer breaks, no ice
+        /// (developer 2026-12-01, back from "shields don't help"); already in ice = nothing more.</summary>
         public void FreezeBy()
         {
             if (!CanBeHit || Effect == BoxEffect.Freeze) return;
+            if (HasShield)
+            {
+                BreakShield();
+                if (Saved != null) Saved(BoxEffect.Shield);   // "SHIELD BROKE - It stopped the freeze"
+                return;
+            }
             Effect = BoxEffect.Freeze;
             effectTotal = BoxEffects.SprintFreezeSeconds;
             effectUntil = Time.time + effectTotal;   // (counts from the landing, see UpdateFreeze)
@@ -217,6 +267,20 @@ namespace MJArena
         /// <summary>Gives this runner an effect; the new effect replaces the old one.</summary>
         public void ApplyEffect(BoxEffect e)
         {
+            if (e == BoxEffect.Stamina)
+            {
+                StaminaBonus += UnityEngine.Random.Range(BoxEffects.StaminaMin, BoxEffects.StaminaMax);
+                if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e));
+                if (BoxTaken != null) BoxTaken(e);
+                return;
+            }
+            if (e == BoxEffect.SpeedBoost && level != null && level.IsMarathon)
+            {
+                if (!BoostFired) KeptBoosts++;   // kept for later; once fired, more do nothing
+                if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e), BoostFired ? 0.4f : 1f);
+                if (BoxTaken != null) BoxTaken(e);
+                return;
+            }
             // a SHIELD takes the FREEZE instead: no ice, and the shield is used up
             if (e == BoxEffect.Freeze && HasShield)
             {
@@ -334,8 +398,9 @@ namespace MJArena
         public void Zap(int lightningStyle = 0)
         {
             if (!CanBeHit || hardStun == StunKind.Zapped) return;   // already struck: a second strike doesn't start it over
-            if (HasShield) { BreakShield(); return; }
+            // in ice (a FREEZE box or a rival's ICE STORM): the strike shatters the ice and the shield stays (developer 2026-12-01)
             if (Effect == BoxEffect.Freeze) { Thaw(); return; }
+            if (HasShield) { BreakShield(); return; }
             ShockStyle = lightningStyle;
             CursedByBook = false;
             StartStun(StunKind.Zapped);

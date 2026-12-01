@@ -102,6 +102,7 @@ namespace MJArena
         /// <summary>Call when a new run (new track) starts.</summary>
         public void ResetForRun()
         {
+            boostAim = -1f;
             dodgeRolledUntilX = dodgeSkipUntilX = float.MinValue;
             events.Clear();
             seen.Clear();
@@ -248,11 +249,30 @@ namespace MJArena
         {
             get
             {
+                if (level != null && level.IsMarathon) return false;   // marathon boxes never replace the boost: take them all
                 if (runner.EffectSecondsLeft <= KeepBoostSeconds) return false;
                 return runner.Effect == BoxEffect.SpeedBoost || (runner.Effect == BoxEffect.LoserBoost && runner.LoserBonusPercent > WeakLoserPercent);
             }
         }
         const float KeepBoostSeconds = 3f;
+
+        /// <summary>MARATHON: how many seconds before the finish this bot means to fire its kept SPEED BOOST (-1 = not
+        /// picked yet). Picked once a run, around 15 s but never spot on - people misjudge it at high speed (developer:
+        /// no "tip top" 15 s); most fire too early, some a little late. Better bots are closer.</summary>
+        float boostAim = -1f;
+
+        void MarathonBoost(float v)
+        {
+            if (!runner.CanFireBoost) return;
+            if (boostAim < 0f)
+            {
+                float sigma = perfect ? 0f : difficulty == BotDifficulty.Easy ? 6f : difficulty == BotDifficulty.Normal ? 4f : 2.5f;
+                float early = perfect ? 0f : difficulty == BotDifficulty.Easy ? 4f : difficulty == BotDifficulty.Normal ? 2.5f : 1.2f;
+                boostAim = Mathf.Max(4f, BoxEffects.MarathonBoostSeconds + early + Gauss() * sigma);
+            }
+            float left = level.FinishDistance - runner.Distance;
+            if (left <= v * runner.KeptBoostFactor * boostAim) runner.FireBoost();
+        }
         const int WeakLoserPercent = 40;
 
         /// <summary>How often a bot sees pink soap in time and hops over it.</summary>
@@ -431,6 +451,7 @@ namespace MJArena
                 for (int k = events.Count - 1; k >= 0; k--) if (events[k].x < x + 0.3f) events.RemoveAt(k);
             }
             float v = Mathf.Max(1f, runner.CurrentSpeed);
+            if (level.IsMarathon) MarathonBoost(v);
 
             // a castle chase just started after us: read the stretch ahead again, now looking for the way out
             var chasing = CastleChase.All.Count > 0 ? CastleChase.After(runner) : null;

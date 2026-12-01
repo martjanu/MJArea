@@ -43,7 +43,7 @@ namespace MJArena.Net
                 else { lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x); }
             }
             if (!any) { level.ClearInterestRange(); return; }
-            lo = Mathf.Max(lo, hi - 400f);   // don't keep an endless track behind a straggler
+            if (!level.IsMarathon) lo = Mathf.Max(lo, hi - 400f);   // don't keep an endless track behind a straggler (the marathon: keep it all - a pursuit spreads runners over km)
             level.SetInterestRange(lo, hi);
         }
 

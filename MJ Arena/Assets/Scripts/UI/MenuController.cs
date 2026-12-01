@@ -153,7 +153,7 @@ namespace MJArena.UI
                     SetBotCount(MultiplayerGame.SavedBotCount);
                     SetBotRuns(MultiplayerGame.SavedBotRuns);
                     SetBotDifficulty((int)MultiplayerGame.SavedBotDifficulty);
-                    SetBotSprint(MultiplayerGame.SavedBotSprint);
+                    SetBotMode(MultiplayerGame.SavedBotMode);
                     break;
                 case ScreenId.Customize:
                     EnterCustomize();

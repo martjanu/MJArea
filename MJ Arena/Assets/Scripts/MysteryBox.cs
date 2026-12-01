@@ -5,7 +5,7 @@ namespace MJArena
 {
     /// <summary>What a mystery box gave you. Boxes give no points - only a (mostly helpful) effect.
     /// One effect at a time: a new box replaces the old one. (Changing this enum needs new builds.)</summary>
-    public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SecondLife, SpeedBoost, Freeze, Lightning, LoserBoost, Soap }
+    public enum BoxEffect { None, Shield, DoubleJump, Fog, Teleport, SecondLife, SpeedBoost, Freeze, Lightning, LoserBoost, Soap, Stamina }
 
     /// <summary>Knocked out of running for a moment (sprint boxes): struck by lightning, slipped on soap,
     /// or slowed by a lightning strike nearby. Sent over the network so everyone sees it. Cursed / Surfed are
@@ -70,6 +70,18 @@ namespace MJArena
         /// <summary>PINK SOAP: thrown somewhere this far ahead of the runner who opened the box.</summary>
         public const float SoapMinAhead = 40f, SoapMaxAhead = 80f;
 
+        /// <summary>The boxes on the MARATHON 10 KM: nobody can hurt anyone, everyone collects speed.</summary>
+        public static readonly BoxEffect[] Marathon = { BoxEffect.Stamina, BoxEffect.SpeedBoost };
+        /// <summary>MARATHON: the share of boxes that are STAMINA (the rest are SPEED BOOST).</summary>
+        public const float MarathonStaminaChance = 0.65f;
+        /// <summary>STAMINA: each one adds this much to your speed (random between) until the run ends.</summary>
+        public const float StaminaMin = 0.10f, StaminaMax = 0.25f;
+        /// <summary>MARATHON SPEED BOOST: kept until you fire it; one = x1.5, each more +0.5; fired once, for this long.</summary>
+        public const float MarathonBoostBase = 1.5f, MarathonBoostStep = 0.5f, MarathonBoostSeconds = 15f;
+
+        /// <summary>A random MARATHON box effect.</summary>
+        public static BoxEffect RandomMarathon() { return UnityEngine.Random.value < MarathonStaminaChance ? BoxEffect.Stamina : BoxEffect.SpeedBoost; }
+
         public static BoxEffect[] PoolFor(bool sprint) { return sprint ? Sprint : All; }
 
         /// <summary>A random box effect for this kind of track.</summary>
@@ -117,6 +129,7 @@ namespace MJArena
                 case BoxEffect.Lightning: return "LIGHTNING!";
                 case BoxEffect.LoserBoost: return "LOSER BOOST";
                 case BoxEffect.Soap: return "PINK SOAP";
+                case BoxEffect.Stamina: return "STAMINA";
             }
             return "";
         }
@@ -131,6 +144,7 @@ namespace MJArena
                 case BoxEffect.Lightning: return "Struck 3 rivals: 1 s stun";
                 case BoxEffect.LoserBoost: return "Far behind: up to +200% speed, less for each runner you pass - 20 seconds";
                 case BoxEffect.Soap: return "Thrown 40-80 m ahead - the first rival to step on it slips";
+                case BoxEffect.Stamina: return "Faster until the finish - it adds up";
             }
             switch (e)
             {
@@ -158,6 +172,7 @@ namespace MJArena
                 case BoxEffect.Lightning: return new Color(1f, 0.95f, 0.45f);
                 case BoxEffect.LoserBoost: return new Color(1f, 0.58f, 0.2f);
                 case BoxEffect.Soap: return new Color(1f, 0.55f, 0.85f);
+                case BoxEffect.Stamina: return new Color(1f, 0.78f, 0.25f);
             }
             return Color.white;
         }
@@ -176,6 +191,7 @@ namespace MJArena
                 case BoxEffect.Lightning: return Sfx.Explosion;
                 case BoxEffect.LoserBoost: return Sfx.FxBoost;
                 case BoxEffect.Soap: return Sfx.FxThaw;
+                case BoxEffect.Stamina: return Sfx.FxBoost;
             }
             return Sfx.Click;
         }

@@ -49,6 +49,13 @@ namespace MJArena.Net
 
         public void CreateRoom(string roomName, bool isPublic, int maxPlayers, int runs, bool sprint = false)
         {
+            CreateRoom(roomName, isPublic, maxPlayers, runs, sprint ? ModeSprint : ModeFull);
+        }
+
+        /// <summary>A room in a mode (ModeFull / ModeSprint / ModeMarathon).</summary>
+        public void CreateRoom(string roomName, bool isPublic, int maxPlayers, int runs, int mode)
+        {
+            bool sprint = mode == ModeSprint, marathon = mode == ModeMarathon;
             roomName = (roomName ?? "").Trim();
             if (roomName.Length == 0) roomName = LocalNick + " room";
             if (roomName.Length > RoomNameMaxLength) roomName = roomName.Substring(0, RoomNameMaxLength);
@@ -56,9 +63,9 @@ namespace MJArena.Net
             runs = Mathf.Clamp(runs, 1, MatchState.MaxRuns);
             PlayerPrefs.SetInt(MaxPlayersKey, maxPlayers);
             PlayerPrefs.SetInt(RunsKey, runs);
-            PlayerPrefs.SetInt(SprintKey, sprint ? 1 : 0);
+            PlayerPrefs.SetInt(SprintKey, mode);
             PlayerPrefs.Save();
-            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, Maps.OnlineChoice(sprint));
+            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, Maps.OnlineChoice(sprint || marathon), false, -1, marathon);
         }
 
         /// <summary>
@@ -94,7 +101,7 @@ namespace MJArena.Net
 
         /// <param name="quick">A QUICK PLAY room: with no code, join a random open one (none: CreateQuickPlayRoom).</param>
         /// <param name="rankedBucket">A RANKED room (BACKLOG 15): join one in this rating bucket, or make one carrying it (-1 = not ranked).</param>
-        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint, int map, bool quick = false, int rankedBucket = -1)
+        async void StartSession(string code, string roomName, bool isPublic, bool create, int maxPlayers, int runs, bool sprint, int map, bool quick = false, int rankedBucket = -1, bool marathon = false)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
@@ -128,7 +135,7 @@ namespace MJArena.Net
                     { "name", roomName },
                     { "host", LocalNick },
                     { "runs", runs },
-                    { "mode", sprint ? 1 : 0 },
+                    { "mode", marathon ? 2 : sprint ? 1 : 0 },
                     { "map", map },
                     { "qp", quick ? 1 : 0 },
                     { "ver", NetVersion },
@@ -161,7 +168,9 @@ namespace MJArena.Net
                 RoomName = ReadProperty(r.SessionInfo.Properties, "name", create ? roomName : code);
                 RoomMaxPlayers = Mathf.Clamp(r.SessionInfo.MaxPlayers > 0 ? r.SessionInfo.MaxPlayers : maxPlayers, 1, MatchState.MaxPlayers);
                 RoomRuns = Mathf.Clamp(ReadIntProperty(r.SessionInfo.Properties, "runs", create ? runs : 3), 1, MatchState.MaxRuns);
-                RoomSprint = ReadIntProperty(r.SessionInfo.Properties, "mode", create && sprint ? 1 : 0) == 1;
+                int roomMode = ReadIntProperty(r.SessionInfo.Properties, "mode", create ? (marathon ? 2 : sprint ? 1 : 0) : 0);
+                RoomSprint = roomMode == 1;
+                RoomMarathon = roomMode == 2;
                 RoomMap = ReadIntProperty(r.SessionInfo.Properties, "map", create ? map : 0);
                 RoomRanked = ReadIntProperty(r.SessionInfo.Properties, "rk", rankedBucket >= 0 ? 1 : 0) == 1;
                 RoomBucket = ReadIntProperty(r.SessionInfo.Properties, "rb", rankedBucket);
@@ -303,6 +312,7 @@ namespace MJArena.Net
                     MaxPlayers = s.MaxPlayers,
                     Open = s.IsOpen,
                     Sprint = ReadIntProperty(s.Properties, "mode", 0) == 1,
+                    Marathon = ReadIntProperty(s.Properties, "mode", 0) == 2,
                 });
             }
             PublicRooms.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));

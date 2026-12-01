@@ -10,6 +10,8 @@ namespace MJArena.Net
     public partial class MultiplayerGame
     {
         public const int OnlineWinXp = 10, BotWinXp = 5;
+        /// <summary>The match's fastest single run: +25 XP, given when the match ends (developer 2026-12-01).</summary>
+        public const int FastestRunXp = 25;
 
         /// <summary>XP (quarters) earned by the runs of the match in progress, for the daily double.</summary>
         int matchXpQuarters;
@@ -49,7 +51,7 @@ namespace MJArena.Net
         }
 
         /// <summary>Match over: the win bonus, then the card shows everything the match brought (runs + bonus).</summary>
-        void MatchXp(bool online, bool won)
+        void MatchXp(bool online, bool won, bool fastestRun = false)
         {
             if (!PlayerStats.Counting) return;
             var s = PlayerStats.Mine;
@@ -67,6 +69,11 @@ namespace MJArena.Net
                     bonus = bonus * 2 + matchXpQuarters;
                     detail = "FIRST WIN TODAY x2";
                 }
+            }
+            if (fastestRun)
+            {
+                bonus += FastestRunXp * 4;
+                detail = won ? detail + "  ·  FASTEST RUN" : "FASTEST RUN +" + FastestRunXp;
             }
             GiveXp(bonus, detail);
             int total = matchXpQuarters + bonus;

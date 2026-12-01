@@ -49,7 +49,7 @@ namespace MJArena
 
         // the PlayerPrefs keys of the synced progress (owned by their classes; listed here so the save is one place)
         const string NickKey = "MJArena.Nick", DarkMageKey = "MJArena.DarkMage", SpartanKey = "MJArena.Spartan",
-            PracticeBestKey = "MJArena.PracticeBest", PracticeSprintBestKey = "MJArena.PracticeSprintBest", PracticeFullTimeKey = "MJArena.PracticeFullBestTime";
+            PracticeBestKey = "MJArena.PracticeBest", PracticeSprintBestKey = "MJArena.PracticeSprintBest", PracticeFullTimeKey = "MJArena.PracticeFullBestTime", PracticeMarathonKey = "MJArena.PracticeMarathonBest";
 
         /// <summary>Everything that follows the player between devices. Adding a field is safe; renaming loses it.</summary>
         [Serializable]
@@ -63,6 +63,7 @@ namespace MJArena
             public float practiceBest, practiceSprintBest;
             /// <summary>Practice's best full-track time (seconds, 0 = none; BACKLOG 16).</summary>
             public float practiceFullTime;
+            public float practiceMarathonTime;   // MARATHON 10 KM practice best (seconds, 0 = none)
             public PlayerStats stats;
             /// <summary>Coins, owned styles, chests and achievements (BACKLOG 3 / 14).</summary>
             public Wallet wallet;
@@ -428,6 +429,7 @@ namespace MJArena
             d.practiceBest = PlayerPrefs.GetFloat(PracticeBestKey, 0f);
             d.practiceSprintBest = PlayerPrefs.GetFloat(PracticeSprintBestKey, 0f);
             d.practiceFullTime = PlayerPrefs.GetFloat(PracticeFullTimeKey, 0f);
+            d.practiceMarathonTime = PlayerPrefs.GetFloat(PracticeMarathonKey, 0f);
             d.stats = PlayerStats.Mine;
             d.wallet = Economy.Mine;
             return d;
@@ -466,6 +468,7 @@ namespace MJArena
             PlayerPrefs.SetFloat(PracticeBestKey, d.practiceBest);
             PlayerPrefs.SetFloat(PracticeSprintBestKey, d.practiceSprintBest);
             PlayerPrefs.SetFloat(PracticeFullTimeKey, d.practiceFullTime);
+            PlayerPrefs.SetFloat(PracticeMarathonKey, d.practiceMarathonTime);
             if (d.stats != null) PlayerStats.Replace(d.stats);
             if (d.wallet != null) Economy.Replace(d.wallet);
             if (!string.IsNullOrEmpty(d.nick)) Net.MultiplayerGame.SaveNick(d.nick);

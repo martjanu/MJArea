@@ -18,31 +18,42 @@ namespace MJArena.Net
         public static int SavedBotRuns { get { return Mathf.Clamp(PlayerPrefs.GetInt(BotMatch.RunsKey, 3), 1, MatchState.MaxRuns); } }
         public static BotDifficulty SavedBotDifficulty { get { return (BotDifficulty)Mathf.Clamp(PlayerPrefs.GetInt(BotMatch.DiffKey, 1), 0, 2); } }
         public static bool SavedBotSprint { get { return PlayerPrefs.GetInt(BotMatch.SprintKey, 0) == 1; } }
+        /// <summary>The bot match mode last used (ModeFull / ModeSprint / ModeMarathon; stored under the old sprint key).</summary>
+        public static int SavedBotMode { get { return Mathf.Clamp(PlayerPrefs.GetInt(BotMatch.SprintKey, 0), ModeFull, ModeMarathon); } }
 
         public void StartBotMatch(int bots, int runs, BotDifficulty difficulty, bool sprint = false)
+        {
+            StartBotMatch(bots, runs, difficulty, sprint ? ModeSprint : ModeFull);
+        }
+
+        public void StartBotMatch(int bots, int runs, BotDifficulty difficulty, int mode)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
             PlayerPrefs.SetInt(BotMatch.BotsKey, bots);
             PlayerPrefs.SetInt(BotMatch.RunsKey, runs);
             PlayerPrefs.SetInt(BotMatch.DiffKey, (int)difficulty);
-            PlayerPrefs.SetInt(BotMatch.SprintKey, sprint ? 1 : 0);
+            PlayerPrefs.SetInt(BotMatch.SprintKey, mode);
             PlayerPrefs.Save();
             Status = State.BotMatch;
-            Bots = new BotMatch(this, bots, runs, difficulty, sprint);
+            Bots = new BotMatch(this, bots, runs, difficulty, mode == ModeSprint, mode == ModeMarathon);
             Bots.Begin();
         }
 
         // ---------- solo practice ----------
 
         /// <summary>Single-player run: no room, no network, a new random track each time (or the 1 km straight).</summary>
-        public void StartPractice(bool sprint = false)
+        public void StartPractice(bool sprint = false) { StartPractice(sprint ? ModeSprint : ModeFull); }
+
+        /// <summary>Practice in a mode (ModeFull / ModeSprint / ModeMarathon).</summary>
+        public void StartPractice(int mode)
         {
             if (Status != State.Offline) return;
             StopBrowsing();
             Status = State.Practice;
-            PracticeIsSprint = sprint;
-            PracticeBest = PlayerPrefs.GetFloat(sprint ? PracticeSprintBestKey : PracticeFullTimeKey, 0f);   // seconds (0 = no time yet)
+            PracticeMode = mode;
+            PracticeIsSprint = mode == ModeSprint;
+            PracticeBest = PlayerPrefs.GetFloat(PracticeBestKeyOf(mode), 0f);   // seconds (0 = no time yet)
             RestartPractice();
         }
 
@@ -62,8 +73,8 @@ namespace MJArena.Net
             if (Status != State.Practice) return;
             runner.ResetAt(SpawnPoint);
             runner.SetHidden(false);
-            level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), PracticeIsSprint ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal,
-                Maps.Choice(PracticeIsSprint), true);   // practice: the "more action" castle (docs/design/CASTLE_ACTION_PLAN.md)
+            level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), KindOf(PracticeMode),
+                Maps.Choice(PracticeMode != ModeFull), true);   // (the marathon runs on the sprint maps)   // practice: the "more action" castle (docs/design/CASTLE_ACTION_PLAN.md)
             practiceRunStart = -1f;
             practiceFinishTime = -1f;
             cameraFollow.target = runner.transform;

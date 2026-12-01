@@ -96,7 +96,7 @@ namespace MJArena.UI
             le.preferredHeight = 50;
             NeonUI.Label(row, room.Name, NeonUI.BodyBold, 16, NeonUI.TextColor, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(14, -5), new Vector2(260, 22));
-            NeonUI.Label(row, "Host: " + room.Host + (room.Sprint ? "  ·  Sprint 1 km" : ""), NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
+            NeonUI.Label(row, "Host: " + room.Host + (room.Sprint ? "  ·  Sprint 1 km" : room.Marathon ? "  ·  Marathon 10 km" : ""), NeonUI.Body, 12, NeonUI.Muted, TextAnchor.MiddleLeft,
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(14, -27), new Vector2(260, 18));
             NeonUI.Label(row, room.Players + "/" + room.MaxPlayers, NeonUI.BodyBold, 15, NeonUI.TextColor, TextAnchor.MiddleRight,
                 NeonUI.MidRight, NeonUI.MidRight, new Vector2(-100, 0), new Vector2(50, 22));

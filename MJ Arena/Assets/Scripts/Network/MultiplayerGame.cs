@@ -18,6 +18,7 @@ namespace MJArena.Net
         public bool IsFull { get { return Players >= MaxPlayers; } }
         /// <summary>A 1 km sprint room (the straight only) instead of the full track.</summary>
         public bool Sprint;
+        public bool Marathon;
     }
 
     /// <summary>
@@ -59,6 +60,8 @@ namespace MJArena.Net
         public int RoomRuns { get; private set; }
         /// <summary>The current room races the 1 km straight instead of the full track (set when it was created).</summary>
         public bool RoomSprint { get; private set; }
+        /// <summary>The room is a MARATHON 10 KM room (session property "mode" = 2).</summary>
+        public bool RoomMarathon { get; private set; }
         /// <summary>The current room's sprint map (Maps).</summary>
         public int RoomMap { get; private set; }
         /// <summary>The current room is a QUICK PLAY room (starts and fills itself, BACKLOG 6).</summary>
@@ -86,7 +89,19 @@ namespace MJArena.Net
         public float practiceCountdownSeconds = 3f;
         // practice keeps the best TIME of a finished run in both modes (BACKLOG 16); the old full-track best distance
         // ("MJArena.PracticeBest") isn't used any more
-        public const string PracticeFullTimeKey = "MJArena.PracticeFullBestTime", PracticeSprintBestKey = "MJArena.PracticeSprintBest";
+        public const string PracticeFullTimeKey = "MJArena.PracticeFullBestTime", PracticeSprintBestKey = "MJArena.PracticeSprintBest",
+            PracticeMarathonBestKey = "MJArena.PracticeMarathonBest";
+        /// <summary>Game modes (the MODE window): FULL 2.5 KM, SPRINT 1 KM, MARATHON 10 KM.</summary>
+        public const int ModeFull = 0, ModeSprint = 1, ModeMarathon = 2;
+        public static LevelGenerator.TrackKind KindOf(int mode)
+        {
+            return mode == ModeSprint ? LevelGenerator.TrackKind.Sprint : mode == ModeMarathon ? LevelGenerator.TrackKind.Marathon : LevelGenerator.TrackKind.Normal;
+        }
+        /// <summary>The practice mode being run (ModeFull / ModeSprint / ModeMarathon).</summary>
+        public int PracticeMode { get; private set; }
+        public bool PracticeIsMarathon { get { return PracticeMode == ModeMarathon; } }
+        /// <summary>Where practice keeps its best time for a mode.</summary>
+        public static string PracticeBestKeyOf(int mode) { return mode == ModeSprint ? PracticeSprintBestKey : mode == ModeMarathon ? PracticeMarathonBestKey : PracticeFullTimeKey; }
         public PracticePhase Practice { get; private set; }
         /// <summary>Practice on the 1 km straight: the score is your time, not how far you got.</summary>
         public bool PracticeIsSprint { get; private set; }
@@ -218,15 +233,17 @@ namespace MJArena.Net
                     foreach (var np in NetPlayer.All)
                         if (np != null && np.IsBot && np.HasStateAuthority && ms.IsParticipant(np.Owner))
                             np.PrepareBotRun(ms.RunNumber, StartSpot(ms, np.Owner), SpawnPoint.x, 0f);
+                pursuitStarted.Clear();
             }
             if (ms.HasStateAuthority && (phase == MatchPhase.Running || (phase == MatchPhase.Countdown && ms.Timer.Expired(net))))
-                foreach (var np in NetPlayer.All) if (np != null && np.IsBot && np.HasStateAuthority) np.BotGo();
+                foreach (var np in NetPlayer.All) if (np != null && np.IsBot && np.HasStateAuthority && PursuitDue(ms, np.Owner)) np.BotGo();
+            if (ms.Pursuit && (phase == MatchPhase.Countdown || phase == MatchPhase.Running)) UpdateOnlineQueue(ms);
 
             // Start on the countdown's own end tick (the same moment on every machine) instead of
             // waiting for the host's "Running" to arrive over the network - otherwise whoever hears
             // it later starts later and trails behind everyone for the whole run.
             bool go = phase == MatchPhase.Running || (phase == MatchPhase.Countdown && ms.Timer.Expired(net));
-            if (go && participant && localRunId == ms.RunNumber && startedRunId != ms.RunNumber && !runner.IsDead)
+            if (go && participant && localRunId == ms.RunNumber && startedRunId != ms.RunNumber && !runner.IsDead && PursuitDue(ms, net.LocalPlayer))
             {
                 startedRunId = ms.RunNumber;
                 runner.StartRunning();

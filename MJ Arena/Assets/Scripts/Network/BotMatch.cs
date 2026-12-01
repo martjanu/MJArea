@@ -25,6 +25,8 @@ namespace MJArena.Net
             public float FinishTime;
             public float StartDelay;
             public bool Started;
+            /// <summary>MARATHON: this run's time and the time over all runs so far (seconds; the lower the better).</summary>
+            public float RunTime, TotalTime;
         }
 
         public const int MaxBots = 14;
@@ -65,7 +67,16 @@ namespace MJArena.Net
         /// <summary>Every run is the 1 km straight (chosen in the bot match setup).</summary>
         public bool Sprint { get; private set; }
         /// <summary>The track of the current run: a sprint match always sprints, and so does the tie-break run.</summary>
-        public LevelGenerator.TrackKind RunKind { get { return Sprint || IsFinalRun ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal; } }
+        public LevelGenerator.TrackKind RunKind { get { return Marathon ? LevelGenerator.TrackKind.Marathon : Sprint || IsFinalRun ? LevelGenerator.TrackKind.Sprint : LevelGenerator.TrackKind.Normal; } }
+        /// <summary>MARATHON 10 KM: times instead of points, the last run a pursuit start (developer 2026-12-01).</summary>
+        public bool Marathon { get; private set; }
+        /// <summary>MARATHON: this run is the pursuit (the last of 2+): everyone sets off as far behind the leader as
+        /// their total time is (the leader first, like the pentathlon's final event).</summary>
+        public bool Pursuit { get { return Marathon && Runs >= 2 && RunNumber == Runs; } }
+        /// <summary>Who ran the match's fastest single run (bots too), and its time - the stopwatch icon; +25 XP if it's
+        /// you at the end (developer 2026-12-01). Not the tie-break run.</summary>
+        public Participant FastestRunner { get; private set; }
+        public float FastestRunTime { get; private set; }
         public float SecondsLeft { get { return Mathf.Max(0f, phaseEnd - Time.time); } }
         public bool Finished { get; private set; }
         public Participant Me { get { return Players[0]; } }
@@ -78,9 +89,11 @@ namespace MJArena.Net
         /// <summary>Crossings closer than this (seconds) share a place - only a real photo finish.</summary>
         const float SameMomentSeconds = 0.02f;
 
-        public BotMatch(MultiplayerGame g, int bots, int runs, BotDifficulty difficulty, bool sprint = false)
+        public BotMatch(MultiplayerGame g, int bots, int runs, BotDifficulty difficulty, bool sprint = false, bool marathon = false)
         {
             game = g;
+            Marathon = marathon;
+            if (marathon) sprint = false;
             Sprint = sprint;
             Runs = Mathf.Clamp(runs, 1, MatchState.MaxRuns);
             Difficulty = sprint ? BotDifficulty.Normal : difficulty;   // a sprint has no difficulty levels
@@ -143,7 +156,9 @@ namespace MJArena.Net
 
         public void Begin()
         {
-            foreach (var p in Players) p.Total = 0;
+            foreach (var p in Players) { p.Total = 0; p.TotalTime = 0f; p.RunTime = 0f; }
+            FastestRunner = null;
+            FastestRunTime = 0f;
             RunNumber = 0;
             Winner = null;
             BeginRun();
@@ -155,16 +170,22 @@ namespace MJArena.Net
             int seed = Random.Range(1, int.MaxValue);
             // the start line: a sprint all on one spot; the full track 1 m apart, the most points at the back,
             // equal points in a random order (as online, `MultiplayerGame.StartSpot`)
-            bool sprint = RunKind == LevelGenerator.TrackKind.Sprint;
+            bool sprint = RunKind != LevelGenerator.TrackKind.Normal;   // (sprint and marathon: all on one spot)
+            float leaderTime = float.MaxValue;
+            foreach (var q in Players) leaderTime = Mathf.Min(leaderTime, q.TotalTime);
             var line = new List<Participant>(Players);
             line.Sort((a, b) => a.Total != b.Total ? b.Total.CompareTo(a.Total)
                 : MultiplayerGame.TieKey(seed, Players.IndexOf(a)).CompareTo(MultiplayerGame.TieKey(seed, Players.IndexOf(b))));
+            // the marathon pursuit: a queue behind the line, the best total time at the front (it sets off first)
+            var queueOrder = new List<Participant>(Players);
+            queueOrder.Sort((a, b) => a.TotalTime.CompareTo(b.TotalTime));
             for (int i = 0; i < Players.Count; i++)
             {
                 var p = Players[i];
-                float ahead = sprint ? 0f : line.IndexOf(p) * MultiplayerGame.StartLineGap;
+                float ahead = Pursuit ? -queueOrder.IndexOf(p) * QueueGap : sprint ? 0f : line.IndexOf(p) * MultiplayerGame.StartLineGap;
                 p.Runner.ResetAt(game.SpawnPoint + new Vector3(ahead, 0f, 0f), game.SpawnPoint.x);
-                p.StartDelay = 0f;   // everyone sets off together
+                p.StartDelay = Pursuit ? p.TotalTime - leaderTime : 0f;   // everyone together - or the marathon pursuit
+                p.RunTime = 0f;
                 p.Started = false;
                 p.Runner.SetHidden(false);
                 p.Dead = false;
@@ -189,7 +210,7 @@ namespace MJArena.Net
                 }
             finishers = 0;
             game.level.ClearInterestRange();
-            game.level.ResetTrack(seed, RunKind, Maps.OnlineChoice(Sprint));   // a tie-break sprint: the same map id (castle -> castle sprint)
+            game.level.ResetTrack(seed, RunKind, Maps.OnlineChoice(Sprint || Marathon));   // a tie-break sprint: the same map id (castle -> castle sprint)
             game.cameraFollow.target = game.runner.transform;
             game.cameraFollow.Snap();
             CurrentPhase = Phase.Countdown;
@@ -214,7 +235,41 @@ namespace MJArena.Net
                 {
                     p.Started = true;
                     p.Runner.StartRunning();
+                    if (Pursuit) AudioManager.Play(Sfx.StartGun, p.IsBot ? 0.5f : 1f);   // the starting pistol for each one
                 }
+            UpdateQueue();
+        }
+
+        // ---------- MARATHON pursuit: the start queue ----------
+
+        /// <summary>How far apart runners stand in the pursuit queue (m) and how fast they shuffle up to the line.</summary>
+        public const float QueueGap = 1.3f, QueueWalk = 1.1f;
+        readonly List<Participant> queue = new List<Participant>();
+
+        /// <summary>Everyone still waiting walks slowly up the queue; the next to go reaches the line just in time
+        /// (quicker when their turn comes soon after the one before - developer 2026-12-01).</summary>
+        void UpdateQueue()
+        {
+            if (!Pursuit) return;
+            queue.Clear();
+            foreach (var p in Players) if (!p.Started) queue.Add(p);
+            queue.Sort((a, b) => a.StartDelay.CompareTo(b.StartDelay));
+            float lineX = game.SpawnPoint.x;
+            for (int k = 0; k < queue.Count; k++)
+            {
+                var r = queue[k].Runner;
+                float target = lineX - k * QueueGap;
+                float dueIn = runStartTime + queue[k].StartDelay - Time.time;
+                float dist = target - r.transform.position.x;
+                r.QueueTargetX = target;
+                r.QueueWalkSpeed = k == 0 ? Mathf.Max(QueueWalk, dist / Mathf.Max(0.15f, dueIn)) : QueueWalk;
+            }
+        }
+
+        /// <summary>MARATHON pursuit: seconds until you set off (0 = running or not a pursuit).</summary>
+        public float MyStartIn
+        {
+            get { return Pursuit && CurrentPhase == Phase.Running && !Me.Started ? Mathf.Max(0f, runStartTime + Me.StartDelay - Time.time) : 0f; }
         }
 
         public void Tick()
@@ -235,9 +290,14 @@ namespace MJArena.Net
                     foreach (var p in Players)
                     {
                         if (!p.Dead && p.Runner.IsDead) { p.Dead = true; p.DeathDistance = Mathf.Max(0f, p.Runner.Distance); }
-                        if (p.FinishOrder == 0 && p.Runner.Finished) { p.FinishOrder = ++finishers; p.FinishTime = p.Runner.CrossTime; }
+                        if (p.FinishOrder == 0 && p.Runner.Finished)
+                        {
+                            p.FinishOrder = ++finishers;
+                            p.FinishTime = p.Runner.CrossTime;
+                            p.RunTime = p.FinishTime - (runStartTime + p.StartDelay);   // (from its own start: the pursuit gap isn't run time)
+                        }
                     }
-                    if (AliveCount == 0 || (Players.Count >= 2 && !SimRunUntilAllDead && finishers == 0 && LastOneOutran()))
+                    if (AliveCount == 0 || (!Marathon && Players.Count >= 2 && !SimRunUntilAllDead && finishers == 0 && LastOneOutran()))
                     {
                         if (!SimRunUntilAllDead) SetSpeed(1f);
                         Watched = null;
@@ -297,7 +357,9 @@ namespace MJArena.Net
                 lo = Mathf.Min(lo, x); hi = Mathf.Max(hi, x);
                 if (leader == null || p.Runner.Distance > leader.Runner.Distance) leader = p;
             }
-            if (leader != null) game.level.SetInterestRange(Mathf.Max(lo, hi - 400f), hi);
+            // (the marathon keeps the whole flat track between the last runner and the first: a pursuit spreads them
+            // over kilometres, and the ground mustn't vanish under the ones behind)
+            if (leader != null) game.level.SetInterestRange(game.level.IsMarathon ? lo : Mathf.Max(lo, hi - 400f), hi);
 
             // spectating: lock onto one bot (the leader at first); tap / click = the next one by distance
             if (Me.Dead || Me.FinishOrder > 0)
@@ -348,7 +410,17 @@ namespace MJArena.Net
                 int pts = MatchState.PointsFor(s.place, n);
                 p.RunPlace = s.place + 1;
                 p.RunPoints = pts;
-                p.Total += pts;
+                p.Total += pts;   // (the marathon still keeps points for XP / coins; its standings are by time)
+                if (p.FinishOrder > 0 && !IsFinalRun && p.RunTime > 0f && (FastestRunTime <= 0f || p.RunTime < FastestRunTime))
+                {
+                    FastestRunTime = p.RunTime;
+                    FastestRunner = p;
+                }
+                if (Marathon)
+                {
+                    if (p.FinishOrder == 0) p.RunTime = Mathf.Max(0f, Time.time - (runStartTime + p.StartDelay)) + 60f;   // (never happens on a flat track: a minute's penalty)
+                    p.TotalTime += p.RunTime;
+                }
             }
             CurrentPhase = Phase.RunResults;
             phaseEnd = Time.time + resultsSeconds;
@@ -375,6 +447,16 @@ namespace MJArena.Net
         void AfterResults()
         {
             if (RunNumber < Runs) { BeginRun(); return; }
+            if (Marathon)
+            {
+                // the lowest total time wins (after a pursuit that's also who crossed the line first)
+                Participant fastest = null;
+                foreach (var p in Players) if (fastest == null || p.TotalTime < fastest.TotalTime) fastest = p;
+                Winner = fastest;
+                CurrentPhase = Phase.MatchOver;
+                phaseEnd = Time.time + matchOverSeconds;
+                return;
+            }
 
             int best = int.MinValue, countBest = 0;
             Participant bestP = null;

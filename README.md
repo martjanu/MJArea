@@ -60,6 +60,9 @@ glowing neon lines to the cosmetic outfits.
   pendulums, mirrors, doors, illusion walls.
 - **Mystery boxes** with lightning, freeze, shield, soap, speed boost and a catch-up *loser boost*.
 - **Second life**, spectating after a crash and a live track bar with every runner's position.
+- **Three modes:** full 2.5 km, 1 km sprint, and a **10 km marathon**: no attacks, collect stamina and
+  speed boosts, fire your one boost at the right moment; times add up and the last run is a pursuit
+  start ordered by total time. A ghost replays the match's fastest run.
 
 ### Multiplayer
 - Rooms with join codes, a room browser, **quick play** and **bot matches**.
@@ -241,6 +244,7 @@ servers. For your own copy, replace them with your own:
 | 2026-11-05 | Economy, shop, achievements, friends and ranked seasons |
 | 2026-11-08 | *Sparta* map with music-synced obstacles (practice mode) |
 | 2026-11-14 | Friend chat, in-app purchases, Google Play and App Store release prep |
+| 2026-12-01 | Sprint ghosts, ICE STORM, chest reel, 10 km marathon mode with a pursuit start |
 
 ### In progress: mobile launch 📱
 

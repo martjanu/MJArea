@@ -72,7 +72,7 @@ namespace MJArena.Net
         /// <summary>Tier, last season's badge and crown, packed (Ranked.MyRankInfo / Ranked.Unpack).</summary>
         [Networked] public int RankInfo { get; set; }
         public Ranked.Info Rank { get { return Ranked.Unpack(RankInfo); } }
-        byte seenAirJump, seenRevive, seenCatch;
+        byte seenAirJump, seenRevive, seenCatch, seenEffect;
         bool seenInit;
         public Look Look { get { return new Look(LookCode, LookCode2); } }
         /// <summary>Track switches (buttons, crumbling platforms) this player triggered in the current run (ring buffer).</summary>
@@ -224,6 +224,9 @@ namespace MJArena.Net
                 ghost.SetSortingOffset(-10);   // your own stickman is always drawn in front
                 ghostOutfit = ghost.GetComponent<StickmanOutfit>();
                 if (ghostOutfit == null) ghostOutfit = ghost.gameObject.AddComponent<StickmanOutfit>();
+                // the marathon SPEED BOOST of another player: everyone sees the big trail
+                BoostTrail.On(ghost.transform, () => !Hidden && !Dead && EffectId == (byte)BoxEffect.SpeedBoost
+                    && MultiplayerGame.Instance != null && MultiplayerGame.Instance.level != null && MultiplayerGame.Instance.level.IsMarathon);
                 ghostOutfit.look = Look;
             }
         }
@@ -261,7 +264,7 @@ namespace MJArena.Net
             botBrain = go.AddComponent<BotBrain>();
             var rnd = new System.Random(BotId * 7919 + 17);
             // the same bots as a bot match: EASY on a full-track room, a sprint room's bots all alike (no difficulty)
-            if (game.RoomSprint) botBrain.Setup(localRunner, game.level, BotDifficulty.Normal, 1f, rnd.Next());
+            if (game.RoomSprint || game.RoomMarathon) botBrain.Setup(localRunner, game.level, BotDifficulty.Normal, 1f, rnd.Next());
             else botBrain.Setup(localRunner, game.level, BotDifficulty.Easy, BotMatch.Talent(rnd), rnd.Next());
             var vis = go.GetComponentInChildren<StickmanVisual>();
             if (vis != null) { vis.SetColor(PlayerColor, ghostGlow, ghostAlpha); vis.SetSortingOffset(-10); }
@@ -428,6 +431,16 @@ namespace MJArena.Net
             ghost.Dancing = Finished && !Running && !Dead;
             ghost.ShockStyle = ShockId;
             ghost.Stun = Dead ? StunKind.None : (StunKind)StunId;
+            // the marathon: another player fires their SPEED BOOST - the bang and burst on their ghost too
+            if (EffectId != seenEffect)
+            {
+                if (show && EffectId == (byte)BoxEffect.SpeedBoost && game.level != null && game.level.IsMarathon)
+                {
+                    Explosion.Spawn(ghost.transform.position + Vector3.up * 0.3f, BoxEffects.ColorOf(BoxEffect.SpeedBoost), 3.2f, 0.5f);
+                    AudioManager.Play(Sfx.Explosion, 0.45f, 0.9f);
+                }
+                seenEffect = EffectId;
+            }
             if (!seenInit) { seenInit = true; seenAirJump = AirJumpId; seenRevive = ReviveId; seenCatch = CatchId; }
             if (CatchId != seenCatch)
             {
@@ -551,6 +564,22 @@ namespace MJArena.Net
         public void RPC_Zap(PlayerRef by)
         {
             if (MultiplayerGame.Instance != null) MultiplayerGame.Instance.OnZapped(this, by);
+        }
+
+        // ---------- the match's fastest run: its owner sends the ghost to everyone (SprintGhost) ----------
+
+        /// <summary>A ghost is on its way to `target` alone: its track kind, map, time, sample step, outfit and how many pieces.</summary>
+        [Rpc]
+        public void RPC_GhostHeader([RpcTarget] PlayerRef target, int kind, int map, float time, float step, long look, long look2, int parts)
+        {
+            SprintGhost.OnHeader(Owner, kind, map, time, step, look, look2, parts);
+        }
+
+        /// <summary>One piece of a ghost (base64, SprintGhost.PartChars long) for `target` alone.</summary>
+        [Rpc]
+        public void RPC_GhostPart([RpcTarget] PlayerRef target, int map, float time, int index, string data)
+        {
+            SprintGhost.OnPart(Owner, map, time, index, data);
         }
 
         /// <summary>A rival's ICE STORM (third FREEZE on the straight) caught this player: the machine running its

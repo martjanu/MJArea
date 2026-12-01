@@ -17,7 +17,9 @@ namespace MJArena
         DmSpeed, DmLoser, SpSpeed, SpLoser,
         // SPARTA map (docs/design/SPARTA_MAP_SPEC.md 7)
         PassPush, PassLaunch, PassHedge, PassVent, PassHorn, PassArrows, PassImmortal, PassWave, PassRock, PassRumble,
-        PassHooves, PassWarHorn, PassRoar, PassStep }
+        PassHooves, PassWarHorn, PassRoar, PassStep,
+        // MARATHON pursuit: the starting pistol for each runner setting off
+        StartGun }
     public enum Music { None, Menu, Game, Sprint, Customize }
 
     /// <summary>Whose music plays: the normal tracks, or a unique set's own (menu / room, race, final sprint, victory).</summary>
@@ -47,7 +49,8 @@ namespace MJArena
               "fx_sp2_count_this", "fx_sp2_count_is", "fx_sp2_sparta", "fx_sp2_unlock", "fx_sp2_this_is",
               "fx_dm_speed", "fx_dm_loser", "fx_sp2_speed", "fx_sp2_loser",
               "fx_pass_push", "fx_pass_launch", "fx_pass_hedge", "fx_pass_vent", "fx_pass_horn", "fx_pass_arrows", "fx_pass_immortal",
-              "fx_pass_wave", "fx_pass_rock", "fx_pass_rumble", "fx_pass_hooves", "fx_pass_warhorn", "fx_pass_roar", "fx_pass_step" };
+              "fx_pass_wave", "fx_pass_rock", "fx_pass_rumble", "fx_pass_hooves", "fx_pass_warhorn", "fx_pass_roar", "fx_pass_step",
+              "fx_start_gun" };
         static readonly float[] SfxGain =
             { 0.55f, 0.45f, 0.35f, 0.9f, 0.6f, 0.75f, 0.45f, 0.45f, 0.75f, 0.8f, 0.85f,
               0.7f, 0.65f, 0.7f, 0.7f, 0.95f,
@@ -58,7 +61,8 @@ namespace MJArena
               0.45f, 0.45f, 0.7f, 0.7f, 0.75f, 0.8f, 0.6f, 0.65f, 0.7f, 0.65f,
               0.7f, 0.7f, 0.85f, 0.9f, 0.8f, 0.8f, 1f, 0.85f, 0.9f,
               0.75f, 0.75f, 0.75f, 0.75f,
-              0.7f, 0.75f, 0.55f, 0.6f, 0.7f, 0.7f, 0.65f, 0.65f, 0.7f, 0.55f, 0.55f, 0.85f, 0.9f, 0.3f };
+              0.7f, 0.75f, 0.55f, 0.6f, 0.7f, 0.7f, 0.65f, 0.65f, 0.7f, 0.55f, 0.55f, 0.85f, 0.9f, 0.3f,
+              0.85f };
 
         AudioClip[] clips;
         AudioClip menuClip, gameClip;

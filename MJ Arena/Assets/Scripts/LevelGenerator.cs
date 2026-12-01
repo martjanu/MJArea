@@ -59,16 +59,20 @@ namespace MJArena
 
         /// <summary>Normal: obstacles, then the flat home straight. Sprint: the flat straight only, from the start
         /// (a game mode of its own, and the tie-break run of a match).</summary>
-        public enum TrackKind { Normal = 0, Sprint = 1 }
+        public enum TrackKind { Normal = 0, Sprint = 1, Marathon = 2 }
 
         public const float NormalFinish = 2500f, NormalFlatFrom = 2000f, SprintFinish = 1000f;
+        /// <summary>MARATHON 10 KM (developer 2026-12-01): the flat straight, 10 km, a box every MarathonBoxSpacing m,
+        /// no speed-up with distance (only STAMINA boxes and the one SPEED BOOST make you faster).</summary>
+        public const float MarathonFinish = 10000f, MarathonBoxSpacing = 250f, MarathonPace = 9f;
+        public bool IsMarathon { get { return Kind == TrackKind.Marathon; } }
         const float AfterFinish = 60f;
 
         public TrackKind Kind { get; private set; }
         /// <summary>The run ends here: whoever crosses first wins the run.</summary>
-        public float FinishDistance { get { return Kind == TrackKind.Sprint ? SprintFinish : NormalFinish; } }
+        public float FinishDistance { get { return Kind == TrackKind.Sprint ? SprintFinish : Kind == TrackKind.Marathon ? MarathonFinish : NormalFinish; } }
         /// <summary>From here to the finish the track is flat, with a box every 25 m.</summary>
-        public float FlatFromDistance { get { return Kind == TrackKind.Sprint ? 0f : NormalFlatFrom; } }
+        public float FlatFromDistance { get { return Kind == TrackKind.Normal ? NormalFlatFrom : 0f; } }
         /// <summary>No TELEPORT from boxes this close to the finish.</summary>
         public float NoTeleportFrom { get { return FinishDistance - 100f; } }
         /// <summary>Is this distance on the flat straight (where boxes are the whole game)?</summary>
@@ -148,6 +152,7 @@ namespace MJArena
 
         public float SpeedAt(float distance)
         {
+            if (Kind == TrackKind.Marathon) return MarathonPace;   // the marathon: the same pace all the way (boxes make you faster)
             return Mathf.Min(maxSpeed, startSpeed + Mathf.Max(0f, distance) * speedGainPer100m / 100f);
         }
 
@@ -181,7 +186,7 @@ namespace MJArena
         {
             Kind = kind;
             // the map only changes the look (Maps): the castle hall around a DARK MAGE CASTLE sprint
-            Maps.ActiveSprint = kind == TrackKind.Sprint;
+            Maps.ActiveSprint = kind != TrackKind.Normal;   // the marathon uses the sprint maps' looks
             Maps.Active = map;
             castle = Maps.CastleFullActive;   // the castle 2.5 km builds its own track (LevelGenerator.Castle.cs)
             castleAction = castle && (CastleActionInPractice || CastleActionEverywhere);   // the "more action" castle is THE castle now (tests can switch it off)

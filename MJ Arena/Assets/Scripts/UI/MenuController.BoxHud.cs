@@ -9,6 +9,11 @@ namespace MJArena.UI
     {
         Text effectLabel, toastTitle, toastHint, soapSpeedLabel;
         int soapSpeedShown = -1;
+        // MARATHON 10 KM: your STAMINA so far, and the button that fires the kept SPEED BOOST (once a run)
+        Text staminaLabel;
+        Button boostButton;
+        int staminaShown = -1, boostShownKey = -1;
+        bool reelMarathon;
         RectTransform fogRamp, fogSolid;
         UIFlames fogFlames;   // DARK MAGE fog: its edge burns
         ParticleSystem fogFire;   // ... with real dark flames in the world too
@@ -81,6 +86,15 @@ namespace MJArena.UI
                 NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(26, -98), new Vector2(420, 20));
             soapSpeedLabel.raycastTarget = false;
             soapSpeedLabel.gameObject.SetActive(false);
+            staminaLabel = NeonUI.Label(root, "", NeonUI.Display, 15, BoxEffects.ColorOf(BoxEffect.Stamina), TextAnchor.MiddleLeft,
+                NeonUI.TopLeft, NeonUI.TopLeft, new Vector2(26, -76), new Vector2(420, 22));
+            staminaLabel.raycastTarget = false;
+            NeonUI.GlowText(staminaLabel, BoxEffects.ColorOf(BoxEffect.Stamina));
+            staminaLabel.gameObject.SetActive(false);
+            // big, on the right above the progress strip: a thumb reaches it while the other taps to jump
+            boostButton = NeonUI.Button(root, "BOOST", ButtonStyle.Primary, 18, NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 128), new Vector2(190, 58));
+            boostButton.onClick.AddListener(() => { if (game.runner != null) game.runner.FireBoost(); });
+            boostButton.gameObject.SetActive(false);
 
             var toast = NeonUI.Node("BoxToast", root);
             // above the progress strip at the very bottom
@@ -123,7 +137,7 @@ namespace MJArena.UI
             if (e == BoxEffect.Freeze && r != null && r.FrozeOthers)
             {
                 title = "ICE STORM!";
-                hint = "Every rival is frozen for " + BoxEffects.SprintFreezeSeconds.ToString("0") + " s - shields don't help";
+                hint = "Every rival is frozen for " + BoxEffects.SprintFreezeSeconds.ToString("0") + " s (a shield stops it)";
             }
             else if (e == BoxEffect.Freeze && straight && r != null && r.StraightFreezes > 0)
                 hint += "  ·  FREEZE " + r.StraightFreezes + "/" + BoxEffects.FreezeOthersFrom
@@ -132,6 +146,17 @@ namespace MJArena.UI
                 hint = "Strikes " + r.LightningTargetsNow + " rivals: 1 s stun" + (r.LightningBoxes > 1 ? "  ·  +1 with every LIGHTNING" : "");
             if (e == BoxEffect.Soap && r != null && r.SprintSoaps > 0)
                 hint = "Thrown ahead  ·  you: +" + r.SoapSpeedPercent + "% speed for this run";
+            bool marathon = game.level != null && game.level.IsMarathon;
+            if (marathon && r != null)
+            {
+                if (e == BoxEffect.Stamina) hint = "Faster until the finish  ·  STAMINA now +" + r.StaminaPercent + "%";
+                else if (e == BoxEffect.SpeedBoost)
+                {
+                    title = r.BoostFired ? "SPEED BOOST" : "SPEED BOOST  x" + r.KeptBoostFactor.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                    hint = r.BoostFired ? "Already used this run - nothing more" : "Kept: press BOOST when you want it (15 s, once)  ·  more boxes make it stronger";
+                }
+            }
+            reelMarathon = marathon;
             StartReel(title, hint, BoxEffects.ColorOf(e), straight);
             if (e == BoxEffect.Fog)
             {
@@ -160,6 +185,47 @@ namespace MJArena.UI
             else ShowToast("SECOND LIFE!", "Back 10 m - keep going", BoxEffects.ColorOf(e));
         }
 
+        /// <summary>MARATHON: the STAMINA line and the BOOST button (B or Shift on a keyboard).</summary>
+        void UpdateMarathonHud(RunnerController r, bool live)
+        {
+            bool marathon = live && game.level != null && game.level.IsMarathon;
+            int sta = marathon ? r.StaminaPercent : 0;
+            NeonUI.SetShown(staminaLabel, sta > 0);
+            if (sta > 0)
+            {
+                // under the effect line when one is shown (the SPEED BOOST while it runs)
+                var rt = staminaLabel.rectTransform;
+                float y = effectLabel.gameObject.activeSelf ? -98f : -76f;
+                if (!Mathf.Approximately(rt.anchoredPosition.y, y)) rt.anchoredPosition = new Vector2(26f, y);
+                if (sta != staminaShown) { staminaShown = sta; staminaLabel.text = "STAMINA +" + sta + "%"; }
+            }
+            bool show = marathon && (r.KeptBoosts > 0 || r.BoostFired);
+            NeonUI.SetShown(boostButton, show);
+            if (!show) { boostShownKey = -1; return; }
+            int key = r.BoostFired ? (r.MarathonBoosting ? 1000 + Mathf.CeilToInt(r.EffectSecondsLeft) : 999) : r.KeptBoosts;
+            if (key != boostShownKey)
+            {
+                boostShownKey = key;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                NeonUI.SetText(boostButton, !r.BoostFired ? "BOOST  x" + r.KeptBoostFactor.ToString("0.0", inv)
+                                           : r.MarathonBoosting ? "BOOSTING " + Mathf.CeilToInt(r.EffectSecondsLeft) + "s" : "BOOST USED");
+                NeonUI.SetEnabled(boostButton, r.CanFireBoost);
+            }
+            if (r.CanFireBoost)
+            {
+                var kb = UnityEngine.InputSystem.Keyboard.current;
+                if (kb != null && (kb.bKey.wasPressedThisFrame || kb.leftShiftKey.wasPressedThisFrame || kb.rightShiftKey.wasPressedThisFrame)) r.FireBoost();
+            }
+        }
+
+        /// <summary>You fired your SPEED BOOST: a big message.</summary>
+        void OnBoostLaunched()
+        {
+            var r = game.runner;
+            ShowToast("SPEED BOOST  x" + (r != null ? r.CurrentBoostFactor.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : ""), "15 seconds - go go go!", BoxEffects.ColorOf(BoxEffect.SpeedBoost));
+            popAge = 0f;
+        }
+
         /// <summary>A rival's ICE STORM caught you.</summary>
         void OnIcedByRival()
         {
@@ -170,9 +236,9 @@ namespace MJArena.UI
         void WatchRunner(RunnerController r)
         {
             if (r == boxRunner) return;
-            if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; boxRunner.Stunned -= OnStunned; boxRunner.IcedByRival -= OnIcedByRival; }
+            if (boxRunner != null) { boxRunner.BoxTaken -= OnBoxTaken; boxRunner.Saved -= OnSaved; boxRunner.Crossed -= OnCrossed; boxRunner.Stunned -= OnStunned; boxRunner.IcedByRival -= OnIcedByRival; boxRunner.BoostLaunched -= OnBoostLaunched; }
             boxRunner = r;
-            if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; r.Stunned += OnStunned; r.IcedByRival += OnIcedByRival; }
+            if (r != null) { r.BoxTaken += OnBoxTaken; r.Saved += OnSaved; r.Crossed += OnCrossed; r.Stunned += OnStunned; r.IcedByRival += OnIcedByRival; r.BoostLaunched += OnBoostLaunched; }
         }
 
         /// <summary>Starts the box-opening reel; it lands on `title` and then shows like any other message.</summary>
@@ -213,7 +279,7 @@ namespace MJArena.UI
                     if (step != reelStep)
                     {
                         reelStep = step;
-                        var pool = reelSprint ? BoxEffects.Sprint : BoxEffects.All;
+                        var pool = reelMarathon ? BoxEffects.Marathon : reelSprint ? BoxEffects.Sprint : BoxEffects.All;
                         BoxEffect e;
                         do e = pool[Random.Range(0, pool.Length)]; while (e == reelLast && pool.Length > 1);
                         reelLast = e;
@@ -271,6 +337,11 @@ namespace MJArena.UI
             // SPRINT 1 KM: the speed every PINK SOAP has added this run (it stays to the end; under the effect line)
             int soapPct = live ? r.SoapSpeedPercent : 0;
             NeonUI.SetShown(soapSpeedLabel, soapPct > 0);
+            UpdateMarathonHud(r, live);
+            // right under the distance when no effect line is up, else under the effect line (no empty gap)
+            var soapRt = soapSpeedLabel.rectTransform;
+            float soapY = showStatus ? -98f : -76f;
+            if (!Mathf.Approximately(soapRt.anchoredPosition.y, soapY)) soapRt.anchoredPosition = new Vector2(26f, soapY);
             if (soapPct > 0 && soapPct != soapSpeedShown)
             {
                 soapSpeedShown = soapPct;
