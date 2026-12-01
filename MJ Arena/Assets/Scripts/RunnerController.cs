@@ -69,7 +69,7 @@ namespace MJArena
         public float GravityDir { get; private set; } = 1f;
         public bool Boosted { get { return Time.time < boostUntil + 0.3f; } }
         /// <summary>A press right now would start a jump (on the ground or within coyote time).</summary>
-        public bool CanJumpNow { get { return IsGrounded || Time.time - lastGroundedTime <= coyoteTime; } }
+        public bool CanJumpNow { get { return !MarathonBoosting && (IsGrounded || Time.time - lastGroundedTime <= coyoteTime); } }
 
         public event Action<string> Died;
 
@@ -316,7 +316,9 @@ namespace MJArena
 
             // held still while we should be running (pressed against a castle slab's side, a pocket at the end of a
             // trough...): that's a wall - a crash beats running on the spot forever
-            if (IsRunning && !frozen && !IsStunned && CurrentSpeed > 1f && rb.linearVelocity.x < CurrentSpeed * 0.2f) stuckFor += Time.fixedDeltaTime;
+            // (the marathon flies a jump at the plain pace, not CurrentSpeed - compare with what we really ask for)
+            float wantX = level != null && level.IsMarathon && !IsGrounded ? Mathf.Min(CurrentSpeed, LevelGenerator.MarathonPace) : CurrentSpeed;
+            if (IsRunning && !frozen && !IsStunned && wantX > 1f && rb.linearVelocity.x < wantX * 0.2f) stuckFor += Time.fixedDeltaTime;
             else stuckFor = 0f;
             if (stuckFor > 0.4f) { Die("stuck"); return; }
 
@@ -331,6 +333,11 @@ namespace MJArena
                 CurrentSpeed = gap > 0.02f ? Mathf.Min(QueueWalkSpeed, gap / Time.fixedDeltaTime) : 0f;
             }
             v.x = CurrentSpeed;
+            // MARATHON (developer 2026-12-01): a jump never flies you far at a high speed - in the air you move at the
+            // plain pace, so every box jumped for costs a little time (and the next box, 25 m on, is still in reach)
+            if (IsRunning && level != null && level.IsMarathon && !IsGrounded) v.x = Mathf.Min(CurrentSpeed, LevelGenerator.MarathonPace);
+            // MARATHON: no jumping while the fired SPEED BOOST runs (developer 2026-12-01)
+            if (MarathonBoosting) lastJumpPressedTime = -10f;
             // no jumping out of the ice or while stunned; stay in contact with the ground
             if (frozen || IsStunned) { lastJumpPressedTime = -10f; rb.WakeUp(); }
 

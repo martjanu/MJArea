@@ -75,9 +75,9 @@ namespace MJArena
         /// <summary>MARATHON: the share of boxes that are STAMINA (the rest are SPEED BOOST).</summary>
         public const float MarathonStaminaChance = 0.65f;
         /// <summary>STAMINA: each one adds this much to your speed (random between) until the run ends.</summary>
-        public const float StaminaMin = 0.10f, StaminaMax = 0.25f;
-        /// <summary>MARATHON SPEED BOOST: kept until you fire it; one = x1.5, each more +0.5; fired once, for this long.</summary>
-        public const float MarathonBoostBase = 1.5f, MarathonBoostStep = 0.5f, MarathonBoostSeconds = 15f;
+        public const float StaminaMin = 0.01f, StaminaMax = 0.025f;
+        /// <summary>MARATHON SPEED BOOST: kept until you fire it; one = x1.5, each more +0.01 (a box every 25 m: ~140 of them -> ~x2.9); fired once, for this long.</summary>
+        public const float MarathonBoostBase = 1.5f, MarathonBoostStep = 0.01f, MarathonBoostSeconds = 15f;
 
         /// <summary>A random MARATHON box effect.</summary>
         public static BoxEffect RandomMarathon() { return UnityEngine.Random.value < MarathonStaminaChance ? BoxEffect.Stamina : BoxEffect.SpeedBoost; }

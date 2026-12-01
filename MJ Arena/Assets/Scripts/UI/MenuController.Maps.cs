@@ -37,7 +37,7 @@ namespace MJArena.UI
         /// <summary>A mode runs on the sprint maps (sprint and marathon) or on the full-track maps.</summary>
         static bool SprintMaps(int mode) { return mode != MJArena.Net.MultiplayerGame.ModeFull; }
         /// <summary>The mode window's icon for a mode.</summary>
-        static int ModeIcon(int mode) { return mode == MJArena.Net.MultiplayerGame.ModeFull ? UIMapIcon.Gauntlet : mode == MJArena.Net.MultiplayerGame.ModeMarathon ? Maps.SpartaSprint : Maps.NeonDash; }
+        static int ModeIcon(int mode) { return mode == MJArena.Net.MultiplayerGame.ModeFull ? UIMapIcon.ModeFull : mode == MJArena.Net.MultiplayerGame.ModeMarathon ? UIMapIcon.ModeMarathon : UIMapIcon.ModeSprint; }
         /// <summary>The mode whose maps the map window shows (for its title).</summary>
         static int pickerMode;
 
@@ -289,6 +289,8 @@ namespace MJArena.UI
     {
         public int map;   // Maps.NeonDash / DarkMageCastle, or Gauntlet / CastleTall (the full-track maps)
         public const int Gauntlet = 100, CastleTall = 101;
+        /// <summary>The mode window's own symbols (developer 2026-12-01: every mode its unique icon, not a map's).</summary>
+        public const int ModeFull = 110, ModeSprint = 111, ModeMarathon = 112;
         float t;
 
         void Update()
@@ -304,7 +306,76 @@ namespace MJArena.UI
             float s = r.height;
             Vector2 o = new Vector2(r.center.x, r.yMin);
             System.Func<float, float, Vector2> P = (x, y) => o + new Vector2(x * s, y * s);
-            if (map == Maps.DarkMageCastle)
+            if (map == ModeFull)
+            {
+                // FULL 2.5 KM: an obstacle course - two hurdles, a jump arc over them, a waving checkered flag at the end
+                Color cyan = new Color(0.13f, 0.9f, 1f), mag = new Color(1f, 0.24f, 0.66f), yel = new Color(1f, 0.85f, 0.25f), white = new Color(0.95f, 0.97f, 1f);
+                Bar(vh, P(-0.78f, 0.12f), P(0.78f, 0.12f), 3f, cyan);
+                for (int i = 0; i < 2; i++)
+                {
+                    float hx = -0.5f + i * 0.5f;
+                    Bar(vh, P(hx - 0.1f, 0.12f), P(hx - 0.1f, 0.38f), 3f, mag);
+                    Bar(vh, P(hx + 0.1f, 0.12f), P(hx + 0.1f, 0.38f), 3f, mag);
+                    Bar(vh, P(hx - 0.14f, 0.38f), P(hx + 0.14f, 0.38f), 4f, mag);
+                }
+                // the dotted jump arc over the hurdles, a dot running along it
+                for (int i = 0; i < 9; i++)
+                {
+                    float u = i / 8f, x = -0.72f + u * 0.97f, y = 0.18f + Mathf.Sin(u * Mathf.PI) * 0.5f;
+                    Bar(vh, P(x - 0.015f, y), P(x + 0.015f, y), 3f, new Color(yel.r, yel.g, yel.b, 0.5f));
+                }
+                float run = Mathf.Repeat(t * 0.5f, 1f);
+                Ring(vh, P(-0.72f + run * 0.97f, 0.18f + Mathf.Sin(run * Mathf.PI) * 0.5f), 0.045f * s, 3f, yel);
+                // the finish flag: a pole and a 3 x 2 checkered cloth that ripples
+                Bar(vh, P(0.55f, 0.12f), P(0.55f, 0.95f), 2.5f, white);
+                for (int cx = 0; cx < 3; cx++)
+                    for (int cy = 0; cy < 2; cy++)
+                    {
+                        if ((cx + cy) % 2 == 1) continue;
+                        float wave = Mathf.Sin(t * 5f + cx * 1.2f) * 0.025f;
+                        float x0 = 0.56f + cx * 0.07f, y0 = 0.8f - cy * 0.07f + wave;
+                        Bar(vh, P(x0, y0 + 0.035f), P(x0 + 0.07f, y0 + 0.035f), 0.07f * s, white);
+                    }
+                Bar(vh, P(0.56f, 0.87f + Mathf.Sin(t * 5f) * 0.025f), P(0.77f, 0.87f + Mathf.Sin(t * 5f + 2.4f) * 0.025f), 1.5f, white);
+                Bar(vh, P(0.56f, 0.73f + Mathf.Sin(t * 5f) * 0.025f), P(0.77f, 0.73f + Mathf.Sin(t * 5f + 2.4f) * 0.025f), 1.5f, white);
+            }
+            else if (map == ModeSprint)
+            {
+                // SPRINT 1 KM: a lightning bolt racing right, speed lines streaming past it
+                Color cyan = new Color(0.13f, 0.9f, 1f), yel = new Color(1f, 0.85f, 0.25f);
+                for (int i = 0; i < 5; i++)
+                {
+                    float y = 0.18f + i * 0.17f, len = 0.25f + (i % 2) * 0.15f;
+                    float x = 0.75f - Mathf.Repeat(t * 1.8f + i * 0.37f, 1.6f);
+                    float a0 = Mathf.Max(-0.78f, x), a1 = Mathf.Min(0.78f, x + len);
+                    if (a1 > a0) Bar(vh, P(a0, y), P(a1, y), 2f, new Color(cyan.r, cyan.g, cyan.b, 0.55f));
+                }
+                float j = Mathf.Sin(t * 14f) * 0.012f;   // a little buzz
+                Vector2[] bolt = { P(0.12f + j, 0.95f), P(-0.16f + j, 0.48f), P(0.04f + j, 0.48f), P(-0.12f + j, 0.05f), P(0.22f + j, 0.58f), P(0.02f + j, 0.58f), P(0.12f + j, 0.95f) };
+                for (int i = 0; i < bolt.Length - 1; i++) Bar(vh, bolt[i], bolt[i + 1], 3.5f, yel);
+            }
+            else if (map == ModeMarathon)
+            {
+                // MARATHON 10 KM: a long road running to the horizon (dashes flowing towards you) under a stopwatch
+                Color gold = new Color(1f, 0.78f, 0.25f), cyan = new Color(0.13f, 0.9f, 1f), white = new Color(0.95f, 0.97f, 1f);
+                Bar(vh, P(-0.78f, 0.02f), P(-0.06f, 0.42f), 3f, cyan);
+                Bar(vh, P(0.78f, 0.02f), P(0.06f, 0.42f), 3f, cyan);
+                Bar(vh, P(-0.5f, 0.42f), P(0.5f, 0.42f), 1.5f, new Color(cyan.r, cyan.g, cyan.b, 0.4f));   // the horizon
+                for (int i = 0; i < 3; i++)
+                {
+                    float u = Mathf.Repeat(t * 0.45f + i / 3f, 1f);   // 0 far .. 1 near
+                    float y = 0.4f - u * 0.36f, len = 0.02f + u * 0.07f;
+                    Bar(vh, P(0f, y), P(0f, Mathf.Max(0.02f, y - len)), 1.5f + u * 2.5f, gold);
+                }
+                // the stopwatch: dial, crown button, a hand going round
+                Vector2 c = P(0f, 0.7f);
+                Ring(vh, c, 0.2f * s, 3f, white);
+                Bar(vh, P(0f, 0.9f), P(0f, 0.97f), 4f, white);
+                Bar(vh, P(-0.05f, 0.98f), P(0.05f, 0.98f), 3f, white);
+                float a = -t * 2.2f;
+                Bar(vh, c, c + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 0.15f * s, 2.5f, gold);
+            }
+            else if (map == Maps.DarkMageCastle)
             {
                 Color edge = new Color(0.45f, 0.78f, 1f), stone = new Color(0.3f, 0.35f, 0.85f), violet = new Color(0.55f, 0.35f, 1f);
                 // a castle hall: floor bricks, two columns, a pointed window with the moon, a flame

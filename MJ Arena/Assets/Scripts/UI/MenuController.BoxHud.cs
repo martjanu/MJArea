@@ -152,7 +152,7 @@ namespace MJArena.UI
                 if (e == BoxEffect.Stamina) hint = "Faster until the finish  ·  STAMINA now +" + r.StaminaPercent + "%";
                 else if (e == BoxEffect.SpeedBoost)
                 {
-                    title = r.BoostFired ? "SPEED BOOST" : "SPEED BOOST  x" + r.KeptBoostFactor.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                    title = r.BoostFired ? "SPEED BOOST" : "SPEED BOOST  x" + r.KeptBoostFactor.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture);
                     hint = r.BoostFired ? "Already used this run - nothing more" : "Kept: press BOOST when you want it (15 s, once)  ·  more boxes make it stronger";
                 }
             }
@@ -207,7 +207,7 @@ namespace MJArena.UI
             {
                 boostShownKey = key;
                 var inv = System.Globalization.CultureInfo.InvariantCulture;
-                NeonUI.SetText(boostButton, !r.BoostFired ? "BOOST  x" + r.KeptBoostFactor.ToString("0.0", inv)
+                NeonUI.SetText(boostButton, !r.BoostFired ? "BOOST  x" + r.KeptBoostFactor.ToString("0.0#", inv)
                                            : r.MarathonBoosting ? "BOOSTING " + Mathf.CeilToInt(r.EffectSecondsLeft) + "s" : "BOOST USED");
                 NeonUI.SetEnabled(boostButton, r.CanFireBoost);
             }

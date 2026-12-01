@@ -451,7 +451,11 @@ namespace MJArena
                 for (int k = events.Count - 1; k >= 0; k--) if (events[k].x < x + 0.3f) events.RemoveAt(k);
             }
             float v = Mathf.Max(1f, runner.CurrentSpeed);
-            if (level.IsMarathon) MarathonBoost(v);
+            if (level.IsMarathon)
+            {
+                MarathonBoost(v);
+                v = Mathf.Min(v, LevelGenerator.MarathonPace);   // jumps fly at the plain pace in the marathon (RunnerController)
+            }
 
             // a castle chase just started after us: read the stretch ahead again, now looking for the way out
             var chasing = CastleChase.All.Count > 0 ? CastleChase.After(runner) : null;

@@ -64,7 +64,7 @@ namespace MJArena
         public const float NormalFinish = 2500f, NormalFlatFrom = 2000f, SprintFinish = 1000f;
         /// <summary>MARATHON 10 KM (developer 2026-12-01): the flat straight, 10 km, a box every MarathonBoxSpacing m,
         /// no speed-up with distance (only STAMINA boxes and the one SPEED BOOST make you faster).</summary>
-        public const float MarathonFinish = 10000f, MarathonBoxSpacing = 250f, MarathonPace = 9f;
+        public const float MarathonFinish = 10000f, MarathonBoxSpacing = 25f, MarathonPace = 9f;
         public bool IsMarathon { get { return Kind == TrackKind.Marathon; } }
         const float AfterFinish = 60f;
 

@@ -96,7 +96,7 @@ namespace MJArena.Net
             if (marathon) sprint = false;
             Sprint = sprint;
             Runs = Mathf.Clamp(runs, 1, MatchState.MaxRuns);
-            Difficulty = sprint ? BotDifficulty.Normal : difficulty;   // a sprint has no difficulty levels
+            Difficulty = sprint || marathon ? BotDifficulty.Normal : difficulty;   // a sprint / the marathon has no difficulty levels
             bots = Mathf.Clamp(bots, 1, MaxBots);
 
             // same timing as online matches (values from the MatchState prefab)
@@ -125,7 +125,7 @@ namespace MJArena.Net
                 r.level = g.level;
                 var brain = go.AddComponent<BotBrain>();
                 // a sprint has no difficulty levels: every bot is the same (Normal timing, average talent)
-                if (sprint) brain.Setup(r, g.level, BotDifficulty.Normal, 1f, rnd.Next());
+                if (sprint || marathon) brain.Setup(r, g.level, BotDifficulty.Normal, 1f, rnd.Next());
                 else brain.Setup(r, g.level, difficulty, Talent(rnd), rnd.Next());
                 if (r.Outfit != null) r.Outfit.look = Cosmetics.Random(rnd);   // after Setup: no longer the local player
                 var vis = go.GetComponentInChildren<StickmanVisual>();

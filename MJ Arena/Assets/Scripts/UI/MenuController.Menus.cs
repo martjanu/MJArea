@@ -467,7 +467,7 @@ namespace MJArena.UI
             RefreshMapButtons();
             // a sprint has no difficulty: every bot plays by the same rules (BotMatch); the marathon has one (how
             // well bots catch the boxes and time their SPEED BOOST)
-            bool same = mode == MultiplayerGame.ModeSprint;
+            bool same = mode != MultiplayerGame.ModeFull;   // sprint + marathon: every bot alike
             botDiffRow.interactable = !same;
             botDiffRow.alpha = same ? 0.4f : 1f;
             SetBotDifficulty(botDiff);
@@ -476,7 +476,7 @@ namespace MJArena.UI
         void SetBotDifficulty(int n)
         {
             botDiff = Mathf.Clamp(n, 0, 2);
-            bool same = botMode == MultiplayerGame.ModeSprint;
+            bool same = botMode != MultiplayerGame.ModeFull;
             botDiffValue.text = same ? "SAME FOR ALL" : DiffNames[botDiff];
             botDiffValue.color = same ? NeonUI.Muted : DiffColors[botDiff];
             botDiffValue.fontSize = same ? 15 : 22;
