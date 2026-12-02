@@ -74,7 +74,7 @@ namespace MJArena.Net
             runner.ResetAt(SpawnPoint);
             runner.SetHidden(false);
             level.ResetTrack(UnityEngine.Random.Range(1, int.MaxValue), KindOf(PracticeMode),
-                Maps.Choice(PracticeMode != ModeFull), true);   // (the marathon runs on the sprint maps)   // practice: the "more action" castle (docs/design/CASTLE_ACTION_PLAN.md)
+                PracticeMode == ModeMarathon ? Maps.Galaxy : Maps.Choice(PracticeMode != ModeFull), true);   // (the marathon runs on the sprint maps)   // practice: the "more action" castle (docs/design/CASTLE_ACTION_PLAN.md)
             practiceRunStart = -1f;
             practiceFinishTime = -1f;
             cameraFollow.target = runner.transform;

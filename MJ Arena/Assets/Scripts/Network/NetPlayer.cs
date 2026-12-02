@@ -431,6 +431,9 @@ namespace MJArena.Net
             ghost.Dancing = Finished && !Running && !Dead;
             ghost.ShockStyle = ShockId;
             ghost.Stun = Dead ? StunKind.None : (StunKind)StunId;
+            // GALAXY RUN: everyone rides a hoverboard (flat on it while their SPEED BOOST runs)
+            ghost.Board = game.level != null && game.level.IsMarathon
+                ? (EffectId == (byte)BoxEffect.SpeedBoost ? StickmanVisual.BoardPose.Prone : StickmanVisual.BoardPose.Riding) : StickmanVisual.BoardPose.None;
             // the marathon: another player fires their SPEED BOOST - the bang and burst on their ghost too
             if (EffectId != seenEffect)
             {

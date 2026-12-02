@@ -210,7 +210,7 @@ namespace MJArena.Net
                 }
             finishers = 0;
             game.level.ClearInterestRange();
-            game.level.ResetTrack(seed, RunKind, Maps.OnlineChoice(Sprint || Marathon));   // a tie-break sprint: the same map id (castle -> castle sprint)
+            game.level.ResetTrack(seed, RunKind, Marathon ? Maps.Galaxy : Maps.OnlineChoice(Sprint));   // a tie-break sprint: the same map id (castle -> castle sprint)
             game.cameraFollow.target = game.runner.transform;
             game.cameraFollow.Snap();
             CurrentPhase = Phase.Countdown;

@@ -12,9 +12,13 @@ namespace MJArena
     public static class Maps
     {
         public const int NeonDash = 0, DarkMageCastle = 1, SpartaSprint = 2;
+        /// <summary>GALAXY RUN's own map (the 10 km hoverboard mode, developer 2026-12-01): only that mode uses it, and
+        /// that mode uses only it. It sits after the sprint maps but is never in the sprint pick lists.</summary>
+        public const int Galaxy = 3;
+        const int SprintPickable = 3;
         public const int NeonGauntlet = 0, CastleFull = 1, SpartaFull = 2;
 
-        static readonly string[] SprintNames = { "NEON DASH", "DARK MAGE CASTLE", "SPARTA" };
+        static readonly string[] SprintNames = { "NEON DASH", "DARK MAGE CASTLE", "SPARTA", "GALAXY" };
         // (SPARTA is a sprint map only - developer 2026-11-14; its 2.5 km code, `SpartaFull`, stays but can't be picked)
         static readonly string[] FullNames = { "NEON GAUNTLET", "DARK MAGE CASTLE" };
 
@@ -33,7 +37,7 @@ namespace MJArena
         /// <summary>Test switch (BotSim on SPARTA): the practice-only maps work in a bot match too.</summary>
         public static bool PracticeOnlyEverywhere;
 
-        public static int Count(bool sprint) { return sprint ? SprintNames.Length : FullNames.Length; }
+        public static int Count(bool sprint) { return sprint ? SprintPickable : FullNames.Length; }
         public static string Name(bool sprint, int map)
         {
             var n = sprint ? SprintNames : FullNames;
@@ -44,8 +48,8 @@ namespace MJArena
         /// <summary>The sprint map you picked (rooms you create, bot matches, practice). Saved on the device.</summary>
         public static int SprintChoice
         {
-            get { return Mathf.Clamp(PlayerPrefs.GetInt(SprintChoiceKey, NeonDash), 0, SprintNames.Length - 1); }
-            set { PlayerPrefs.SetInt(SprintChoiceKey, Mathf.Clamp(value, 0, SprintNames.Length - 1)); PlayerPrefs.Save(); }
+            get { return Mathf.Clamp(PlayerPrefs.GetInt(SprintChoiceKey, NeonDash), 0, SprintPickable - 1); }
+            set { PlayerPrefs.SetInt(SprintChoiceKey, Mathf.Clamp(value, 0, SprintPickable - 1)); PlayerPrefs.Save(); }
         }
 
         /// <summary>A sprint map was ever picked (until then the menus say CHOOSE MAP; NEON DASH is used).</summary>
@@ -72,6 +76,8 @@ namespace MJArena
         public static bool CastleSprintActive { get { return ActiveSprint && Active == DarkMageCastle; } }
         /// <summary>The DARK MAGE CASTLE 2.5 km: floors and branching paths (LevelGenerator.Castle.cs).</summary>
         public static bool CastleFullActive { get { return !ActiveSprint && Active == CastleFull; } }
+        /// <summary>GALAXY RUN's space: hoverboards, no ground, planets going by (GalaxyDecor).</summary>
+        public static bool GalaxyActive { get { return ActiveSprint && Active == Galaxy; } }
         /// <summary>SPARTA (the hot gates), sprint or 2.5 km: its look and music.</summary>
         public static bool SpartaActive { get { return Active == SpartaSprint; } }
         /// <summary>SPARTA 2.5 km: the shield road and the pass (LevelGenerator.Sparta.cs).</summary>

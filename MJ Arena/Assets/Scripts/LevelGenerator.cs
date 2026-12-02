@@ -64,8 +64,9 @@ namespace MJArena
         public const float NormalFinish = 2500f, NormalFlatFrom = 2000f, SprintFinish = 1000f;
         /// <summary>MARATHON 10 KM (developer 2026-12-01): the flat straight, 10 km, a box every MarathonBoxSpacing m,
         /// no speed-up with distance (only STAMINA boxes and the one SPEED BOOST make you faster).</summary>
-        public const float MarathonFinish = 10000f, MarathonBoxSpacing = 25f, MarathonPace = 9f;
+        public const float MarathonFinish = 10000f, MarathonBoxSpacing = 25f, MarathonPace = 19f;   // pace tuned so a run taking every box lasts ~3 min (a jump keeps your full speed)
         public bool IsMarathon { get { return Kind == TrackKind.Marathon; } }
+        const float MarathonBuildAhead = 400f;
         const float AfterFinish = 60f;
 
         public TrackKind Kind { get; private set; }
@@ -196,6 +197,8 @@ namespace MJArena
             sparta = Maps.SpartaFullActive;   // SPARTA 2.5 km builds its own track (LevelGenerator.Sparta.cs)
             spartaLook = Maps.SpartaActive;   // the road, the pass behind it, the SPARTA finish (both modes)
             SpartaDecor.For(this).Set(spartaLook);
+            galaxyLook = Maps.GalaxyActive;   // GALAXY RUN: space, no ground to see (the board flies)
+            GalaxyDecor.For(this).Set(galaxyLook);
             TrackSkins.ApplyTheme(this);   // your OBSTACLES theme and BOXES style (only on your screen)
             foreach (var p in pieces) if (p.go != null) Destroy(p.go);
             pieces.Clear();
@@ -207,6 +210,7 @@ namespace MJArena
             Choices.Clear();
             sections.Clear();
             nextBoxAt = boxFromDistance;
+            marathonBoxes = 0;
             pendingDrop = 0f;
             pendingOffset = 0f;
             lastRunLevel = 0f;
@@ -221,6 +225,7 @@ namespace MJArena
             // flat ground for the whole start line too (up to 15 runners, StartLineGap apart), then the safe start
             float line = kind == TrackKind.Normal ? (Net.MatchState.MaxPlayers - 1) * Net.MultiplayerGame.StartLineGap : 0f;
             BuildRun(safeStartLength + 15f + line, false);
+            GalaxyStarter.Build(transform, startX, baseGroundY, galaxyLook);   // GALAXY RUN: the astronaut's station over the start
             ResetCastle();
             ResetSparta();
             built = true;
@@ -251,8 +256,11 @@ namespace MJArena
             // others are doing (a stale far-away position used to delete the track and kill you).
             if (!runner.IsDead && !runner.IsHidden) { lo = Mathf.Min(lo, rx); hi = Mathf.Max(hi, rx); }
 
+            // MARATHON: a fired boost runs at ~300 m/s - 45 m ahead is gone within a frame (fell / hit the new piece's
+            // side), so the flat 10 km is laid well ahead (cheap: plain ground and boxes)
+            float ahead = IsMarathon ? MarathonBuildAhead : buildAhead;
             int guard = 0;
-            while (cursorX < hi + buildAhead && guard++ < 40) BuildNext();
+            while (cursorX < hi + ahead && guard++ < 40) BuildNext();
 
             // forget obstacle sections far behind everyone (second life never goes back that far)
             while (sections.Count > 1 && sections[0].end < lo - cleanupBehind - 60f) sections.RemoveAt(0);

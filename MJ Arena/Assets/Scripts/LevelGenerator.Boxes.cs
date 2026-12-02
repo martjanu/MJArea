@@ -16,6 +16,8 @@ namespace MJArena
         [System.NonSerialized] public float boxFromDistance = 40f;
         [System.NonSerialized] public Color boxColor = new Color(0.95f, 0.55f, 1f);
 
+        int marathonBoxes;
+        bool galaxyLook;   // MARATHON: boxes placed so far - every other one is low (run through it), the rest high (jump)
         float nextBoxAt;   // track distance from which the next box may go (one every ~40-60 m)
         /// <summary>On the flat home straight (from FlatFromDistance) a box comes every this many metres.</summary>
         public const float StraightBoxSpacing = 25f;
@@ -26,12 +28,22 @@ namespace MJArena
             if (runner == null || boxChance <= 0f || Dist(x1) < nextBoxAt) return false;
             float from = Mathf.Max(x0, XOf(nextBoxAt));
             float placedX;
+            if (IsMarathon)
+            {
+                // developer 2026-12-01: low and high boxes take turns - a low one is picked up running, a high one costs a jump
+                // GALAXY RUN (developer 2026-12-01): low or high at random (seeded, the same for all) - you guess where the
+                // next one is, and at a high speed you barely see it coming
+                bool low = Chance(0.5f);
+                if (!PlaceLowBox(from, x1, out placedX, low ? LowBoxHeight : LowBoxHeight + RunnerController.GalaxyLaneLift)) return false;
+                marathonBoxes++;
+                nextBoxAt = Dist(placedX) + MarathonBoxSpacing;
+                return true;
+            }
             bool risky = Chance(0.5f);
             bool ok = risky ? (PlaceRiskyBox(from, x1, out placedX) || PlacePlainBox(from, x1, out placedX))
                             : (PlacePlainBox(from, x1, out placedX) || PlaceRiskyBox(from, x1, out placedX));
             if (!ok) return false;
-            if (IsMarathon) nextBoxAt = Dist(placedX) + MarathonBoxSpacing;
-            else if (Dist(placedX) >= FlatFromDistance) nextBoxAt = Dist(placedX) + StraightBoxSpacing;
+            if (Dist(placedX) >= FlatFromDistance) nextBoxAt = Dist(placedX) + StraightBoxSpacing;
             else nextBoxAt = Dist(placedX) + R(26f, 40f);   // + the wait for a fitting spot -> ~40-60 m apart
             return true;
         }
@@ -120,6 +132,25 @@ namespace MJArena
                 if (!PathWindowClear(takeoff, PlainBoxHold, v, gTop)) continue;
                 var box = MakeMysteryBox(pos);
                 AddHint(new BotHint { kind = HintKind.Press, x = takeoff, x2 = takeoff, hold = PlainBoxHold, optional = true, box = box, boxX = takeoff, boxHold = PlainBoxHold });
+                placedX = x;
+                return true;
+            }
+            return false;
+        }
+
+        const float LowBoxHeight = 0.95f;   // its centre above the ground: a running stickman runs through it
+
+        /// <summary>MARATHON: a box at running height - you pick it up without jumping.</summary>
+        bool PlaceLowBox(float x0, float x1, out float placedX, float height)
+        {
+            placedX = 0f;
+            for (float x = x0; x <= x1; x += 0.75f)
+            {
+                float gTop = GroundTopAt(x);
+                if (float.IsNaN(gTop)) continue;
+                var pos = new Vector2(x, gTop + height);
+                if (BlockedAt(new Rect(pos.x - 0.6f, pos.y - 0.6f, 1.2f, 1.2f))) continue;
+                MakeMysteryBox(pos);
                 placedX = x;
                 return true;
             }

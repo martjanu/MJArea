@@ -65,7 +65,7 @@ namespace MJArena.Net
             PlayerPrefs.SetInt(RunsKey, runs);
             PlayerPrefs.SetInt(SprintKey, mode);
             PlayerPrefs.Save();
-            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, Maps.OnlineChoice(sprint || marathon), false, -1, marathon);
+            StartSession(NewCode(), roomName, isPublic, true, maxPlayers, runs, sprint, marathon ? Maps.Galaxy : Maps.OnlineChoice(sprint), false, -1, marathon);
         }
 
         /// <summary>

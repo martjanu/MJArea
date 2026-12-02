@@ -126,17 +126,36 @@ namespace MJArena
         public bool BoostFired { get; private set; }
         /// <summary>The SPEED BOOST running now multiplies speed by this.</summary>
         public float CurrentBoostFactor { get { return boostFactor; } }
-        public float KeptBoostFactor { get { return KeptBoosts > 0 ? BoxEffects.MarathonBoostBase + BoxEffects.MarathonBoostStep * (KeptBoosts - 1) : 1f; } }
+        public float KeptBoostFactor { get { return KeptBoosts > 0 ? BoxEffects.MarathonBoostBase + BoxEffects.MarathonBoostStep * GalaxyGain * (KeptBoosts - 1) : 1f; } }
+        /// <summary>GALAXY RUN: a bot gets less from each box than a person (BotBrain.GalaxyBotGain); people get it all.</summary>
+        float GalaxyGain { get { return input is BotBrain ? BotBrain.GalaxyBotGain : 1f; } }
         public bool CanFireBoost { get { return KeptBoosts > 0 && !BoostFired && IsRunning && !IsDead && !Finished; } }
         /// <summary>Fired when this runner fires its kept SPEED BOOST (the HUD flash, the sound).</summary>
         public event System.Action BoostLaunched;
         /// <summary>Is the marathon SPEED BOOST running right now (the big trail: `BoostTrail`).</summary>
         public bool MarathonBoosting { get { return level != null && level.IsMarathon && Effect == BoxEffect.SpeedBoost && EffectSecondsLeft > 0f; } }
 
-        /// <summary>Fires the kept SPEED BOOSTs (marathon): one burst for 15 s with an explosion. Once a run.</summary>
+        /// <summary>GALAXY RUN: BOOST pressed, the rider lies down on the board for `BoostArmSeconds` (no lane changes),
+        /// then it goes off (developer 2026-12-01).</summary>
+        public bool BoostArming { get { return boostArmUntil > 0f; } }
+        float boostArmUntil;
+        public const float BoostArmSeconds = 1f;
+
+        /// <summary>Fires the kept SPEED BOOSTs (marathon): the rider lies down for a second, then one burst for 15 s
+        /// with an explosion. Once a run.</summary>
         public bool FireBoost()
         {
             if (!CanFireBoost) return false;
+            BoostFired = true;   // (the button goes; boost boxes taken while lying down still count)
+            boostArmUntil = Time.time + BoostArmSeconds;
+            Sound(Sfx.BoostCharge, 0.9f, 0.75f);
+            return true;
+        }
+
+        void LaunchBoost()
+        {
+            boostArmUntil = 0f;
+            if (IsDead || Finished || KeptBoosts <= 0) return;
             float factor = KeptBoostFactor;
             KeptBoosts = 0;
             BoostFired = true;
@@ -149,7 +168,6 @@ namespace MJArena
             Sound(Sfx.Explosion, 1f, 0.9f);
             if (isLocalPlayer) CameraFollow.Shake(0.35f, 0.25f);
             if (BoostLaunched != null) BoostLaunched();
-            return true;
         }
 
         /// <summary>PINK SOAP boxes opened this run on a SPRINT 1 KM track (the sprint mode and the tie-break sprint).
@@ -269,15 +287,19 @@ namespace MJArena
         {
             if (e == BoxEffect.Stamina)
             {
-                StaminaBonus += UnityEngine.Random.Range(BoxEffects.StaminaMin, BoxEffects.StaminaMax);
-                if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e));
+                StaminaBonus += UnityEngine.Random.Range(BoxEffects.StaminaMin, BoxEffects.StaminaMax) * GalaxyGain;
+                // its own heartbeat chime, a touch higher the more stamina you carry (a box every 25 m: kept quiet-ish)
+                if (isLocalPlayer) AudioManager.Play(Sfx.Stamina, 1f, 1f + Mathf.Min(0.3f, StaminaBonus * 0.06f));
                 if (BoxTaken != null) BoxTaken(e);
                 return;
             }
             if (e == BoxEffect.SpeedBoost && level != null && level.IsMarathon)
             {
-                if (!BoostFired) KeptBoosts++;   // kept for later; once fired, more do nothing
-                if (isLocalPlayer) AudioManager.Play(BoxEffects.SoundOf(e), BoostFired ? 0.4f : 1f);
+                if (!BoostFired || BoostArming) KeptBoosts++;   // kept for later (lying down for the launch: still counts)
+                else if (MarathonBoosting) boostFactor += BoxEffects.MarathonBoostStep * GalaxyGain;   // during the boost: it grows (not longer, developer 2026-12-01)
+                // (after the boost has run out, more do nothing)
+                // its own charging sweep, higher with every boost kept; a dull, quiet one once the boost is spent
+                if (isLocalPlayer) AudioManager.Play(Sfx.BoostCharge, BoostFired && !MarathonBoosting ? 0.35f : 1f, BoostFired && !MarathonBoosting ? 0.7f : 1f + Mathf.Min(0.4f, KeptBoosts * 0.008f));
                 if (BoxTaken != null) BoxTaken(e);
                 return;
             }

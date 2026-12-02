@@ -92,7 +92,10 @@ namespace MJArena.UI
             NeonUI.GlowText(staminaLabel, BoxEffects.ColorOf(BoxEffect.Stamina));
             staminaLabel.gameObject.SetActive(false);
             // big, on the right above the progress strip: a thumb reaches it while the other taps to jump
-            boostButton = NeonUI.Button(root, "BOOST", ButtonStyle.Primary, 18, NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 128), new Vector2(190, 58));
+            boostButton = NeonUI.Button(root, "BOOST", ButtonStyle.Primary, 15, NeonUI.BottomRight, NeonUI.BottomRight, new Vector2(-24, 250), new Vector2(80, 38));   // small (only "x1.55"), up in the sky under the gear: clear of the track and the toasts
+            // GALAXY RUN: a tap in the top half means "up a lane" - but not a tap on this button
+            GameInput.IgnoreAt = p => boostButton != null && boostButton.gameObject.activeInHierarchy
+                && RectTransformUtility.RectangleContainsScreenPoint((RectTransform)boostButton.transform, p, null);
             boostButton.onClick.AddListener(() => { if (game.runner != null) game.runner.FireBoost(); });
             boostButton.gameObject.SetActive(false);
 
@@ -199,16 +202,15 @@ namespace MJArena.UI
                 if (!Mathf.Approximately(rt.anchoredPosition.y, y)) rt.anchoredPosition = new Vector2(26f, y);
                 if (sta != staminaShown) { staminaShown = sta; staminaLabel.text = "STAMINA +" + sta + "%"; }
             }
-            bool show = marathon && (r.KeptBoosts > 0 || r.BoostFired);
+            // the button is only the kept boost's factor; it goes away once fired (developer 2026-12-01)
+            bool show = marathon && r.KeptBoosts > 0 && !r.BoostFired;
             NeonUI.SetShown(boostButton, show);
             if (!show) { boostShownKey = -1; return; }
-            int key = r.BoostFired ? (r.MarathonBoosting ? 1000 + Mathf.CeilToInt(r.EffectSecondsLeft) : 999) : r.KeptBoosts;
+            int key = r.KeptBoosts;
             if (key != boostShownKey)
             {
                 boostShownKey = key;
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                NeonUI.SetText(boostButton, !r.BoostFired ? "BOOST  x" + r.KeptBoostFactor.ToString("0.0#", inv)
-                                           : r.MarathonBoosting ? "BOOSTING " + Mathf.CeilToInt(r.EffectSecondsLeft) + "s" : "BOOST USED");
+                NeonUI.SetText(boostButton, "x" + r.KeptBoostFactor.ToString("0.0#", System.Globalization.CultureInfo.InvariantCulture));
                 NeonUI.SetEnabled(boostButton, r.CanFireBoost);
             }
             if (r.CanFireBoost)

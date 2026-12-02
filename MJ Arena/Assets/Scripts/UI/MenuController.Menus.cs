@@ -260,7 +260,7 @@ namespace MJArena.UI
             ModeButton(s, NeonUI.BottomLeft, new Vector2(24, 16), new Vector2(170, 44), () => createMode, v =>
             {
                 createModeChosen = true;
-                createMapChosen = EntriesOf(SprintMaps(v)).Count == 1;   // a new mode needs its map picked (unless it has one)
+                createMapChosen = EntriesOf(SprintMaps(v), IsGalaxyMode(v)).Count == 1;   // a new mode needs its map picked (unless it has one)
                 SetCreateMode(v);
             }, () => createModeChosen);
             NeonUI.Label(s, "MAP", NeonUI.Display, 13, NeonUI.Muted, TextAnchor.MiddleLeft,
@@ -396,7 +396,7 @@ namespace MJArena.UI
             var start = NeonUI.Button(s, "START", ButtonStyle.Primary, 20,
                 NeonUI.Center, NeonUI.Center, new Vector2(0, -66), new Vector2(340, 60));
             start.onClick.AddListener(() => game.StartPractice(practiceMode));
-            NeonUI.Label(s, "Full track: as far as you can.  ·  Sprint / Marathon: the flat straight - your best time counts.", NeonUI.Body, 13, NeonUI.Muted,
+            NeonUI.Label(s, "Full track: as far as you can.  ·  Sprint / Galaxy Run: the flat straight - your best time counts.", NeonUI.Body, 13, NeonUI.Muted,
                 TextAnchor.MiddleCenter, NeonUI.BottomCenter, NeonUI.BottomCenter, new Vector2(0, 16), new Vector2(760, 20));
         }
 

@@ -23,7 +23,7 @@ namespace MJArena
     /// </summary>
     public class SprintGhost : MonoBehaviour
     {
-        const string SprintKeyPrefix = "MJArena.SprintGhost.", MarathonKeyPrefix = "MJArena.MarathonGhost.";
+        const string SprintKeyPrefix = "MJArena.SprintGhost.", MarathonKeyPrefix = "MJArena.MarathonGhost.", FullKeyPrefix = "MJArena.FullGhost.";
         const float SprintStep = 1f / 15f, MarathonStep = 1f / 5f;
         /// <summary>1: distances in 1/20 m (sprint records from before); 2: in 1/5 m (up to 13 km: the marathon).</summary>
         const int Version = 2;
@@ -58,7 +58,8 @@ namespace MJArena
             public float start, next;
             public int lastBoxes;
             public Rec rec;
-            public bool done;
+            public bool done, started;
+            public float ground = float.NaN;   // the full track: the ground under the runner last sample (over a gap)
         }
 
         static SprintGhost hub;
@@ -103,9 +104,23 @@ namespace MJArena
         const float MarkerBelow = 1.5f, MarkerAbove = 12f;
         int shownFrame = -1;
 
-        static bool Flat(LevelGenerator.TrackKind k) { return k == LevelGenerator.TrackKind.Sprint || k == LevelGenerator.TrackKind.Marathon; }
+        /// <summary>Every kind has a ghost now (developer 2026-12-02: the FULL 2.5 KM too). The flat ones are replayed at
+        /// their recorded height; the full track's is new every run (a new seed), so its ghost keeps its height over
+        /// the ground under it and is replayed over the ground of the track you run now.</summary>
+        static bool Flat(LevelGenerator.TrackKind k) { return true; }
+        static bool OverGround(LevelGenerator.TrackKind k) { return k == LevelGenerator.TrackKind.Normal; }
         static float StepOf(LevelGenerator.TrackKind k) { return k == LevelGenerator.TrackKind.Marathon ? MarathonStep : SprintStep; }
-        static string KeyOf(LevelGenerator.TrackKind k, int map) { return (k == LevelGenerator.TrackKind.Marathon ? MarathonKeyPrefix : SprintKeyPrefix) + map; }
+        static string KeyOf(LevelGenerator.TrackKind k, int map) { return (k == LevelGenerator.TrackKind.Marathon ? MarathonKeyPrefix : k == LevelGenerator.TrackKind.Normal ? FullKeyPrefix : SprintKeyPrefix) + map; }
+
+        /// <summary>The ground's top under x (the last one found over a gap).</summary>
+        float GroundUnder(LevelGenerator lv, float x, ref float last)
+        {
+            float g = lv.GroundTopAt(x);
+            if (float.IsNaN(g)) g = float.IsNaN(last) ? lv.baseGroundY : last;
+            last = g;
+            return g;
+        }
+        float playGround = float.NaN;
 
         /// <summary>Your saved best time on a sprint map (0 = none yet).</summary>
         public static float BestTime(int map) { return BestTime(LevelGenerator.TrackKind.Sprint, map); }
@@ -207,12 +222,24 @@ namespace MJArena
             Live l;
             if (!lives.TryGetValue(r, out l))
             {
-                if (!r.IsRunning || r.IsDead || r.Finished || r.Distance > 5f) return;   // only from the set-off
-                l = new Live { r = r, start = Time.time, next = 0f, lastBoxes = r.BoxesTaken };
+                // from the set-off only: seen waiting at the line (anywhere on it - on the full track the start line
+                // reaches ~45 m ahead), or seen running within its first metres
+                if (r.IsDead || r.Finished) return;
+                if (r.IsRunning && r.Distance > 5f) return;
+                l = new Live { r = r, start = Time.time, next = 0f, lastBoxes = r.BoxesTaken, started = r.IsRunning };
                 l.rec = new Rec { kind = lv.Kind, map = Maps.Active, step = StepOf(lv.Kind), look = r.Outfit != null ? r.Outfit.look : Look.Classic };
                 lives[r] = l;
             }
             if (l.done) return;
+            if (!l.started)
+            {
+                if (r.IsDead) { l.done = true; return; }
+                if (!r.IsRunning) return;   // still waiting at the line
+                l.started = true;
+                l.start = Time.time;
+                l.next = 0f;
+                l.lastBoxes = r.BoxesTaken;
+            }
             if (r.IsDead || (!r.IsRunning && !r.Finished)) { l.done = true; return; }   // crashed or reset: no record
             float t = Time.time - l.start;
             if (r.Finished)
@@ -223,7 +250,10 @@ namespace MJArena
                 if (l.rec.time > 0f && l.rec.frames.Count > 10) Finished(l.rec, mine);
                 return;
             }
-            if (t >= l.next) { l.next += l.rec.step; Sample(l, lv); }
+            // one sample per step of time, however long the frame (a slow frame - or a test at x8 - must not squeeze
+            // the run: the replay plays one frame per step)
+            int guard = 0;
+            while (t >= l.next && guard++ < 20) { l.next += l.rec.step; Sample(l, lv); }
         }
 
         void Sample(Live l, LevelGenerator lv)
@@ -232,7 +262,7 @@ namespace MJArena
             var f = new Frame
             {
                 d = r.Distance,
-                y = r.transform.position.y - lv.baseGroundY,
+                y = r.transform.position.y - (OverGround(l.rec.kind) ? GroundUnder(lv, r.transform.position.x, ref l.ground) : lv.baseGroundY),
                 grounded = r.IsGrounded,
                 frozen = r.IsFrozen,
                 stun = r.Stun,
@@ -400,19 +430,21 @@ namespace MJArena
             var b = best[j];
             bool finished = Mathf.FloorToInt(pos) >= best.Count - 1;
             float d = Mathf.Lerp(a.d, b.d, k), y = Mathf.Lerp(a.y, b.y, k);
-            vis.transform.position = new Vector3(lv.XOf(d), lv.baseGroundY + y, 0f);
-            marker.position = new Vector3(lv.XOf(d), lv.baseGroundY, 0f);   // the line stays upright on the ground below it
+            float gx = lv.XOf(d), ground = OverGround(shown.kind) ? GroundUnder(lv, gx, ref playGround) : lv.baseGroundY;
+            vis.transform.position = new Vector3(gx, ground + y, 0f);
+            marker.position = new Vector3(gx, ground, 0f);   // the line stays upright on the ground below it
             float speed = finished ? 0f : Mathf.Max(0f, (b.d - a.d) / shown.step);
             vis.SetState(a.grounded, speed, !finished && !a.frozen);
             vis.Dancing = finished;
             vis.Stun = a.stun;
+            vis.Board = lv.IsMarathon ? StickmanVisual.BoardPose.Riding : StickmanVisual.BoardPose.None;
             int fz = shown.look[CosmeticSlot.Freeze];
             vis.Frozen = a.frozen ? EffectSkins.PoseFor(fz) : StickmanVisual.FrozenPose.None;
             if (a.frozen && ice == null) ice = EffectSkins.MakeFreeze(vis.transform, fz, 0.35f, 5, 12);
             else if (!a.frozen) ClearIce();
             // a box opened by the ghost: a small puff in that effect's colour (once per sample passed)
             for (int f = shownFrame + 1; f <= i && f < best.Count; f++)
-                if (best[f].box > 0) Explosion.Spawn(vis.transform.position, BoxEffects.ColorOf((BoxEffect)(best[f].box - 1)), 1f, 0.25f);
+                if (best[f].box > 0 && !lv.IsMarathon) Explosion.Spawn(vis.transform.position, BoxEffects.ColorOf((BoxEffect)(best[f].box - 1)), 1f, 0.25f);
             shownFrame = Mathf.Max(shownFrame, i);
         }
 

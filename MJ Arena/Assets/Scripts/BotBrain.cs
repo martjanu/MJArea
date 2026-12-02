@@ -95,6 +95,8 @@ namespace MJArena
             greed = diff == BotDifficulty.Easy ? Mathf.Lerp(0.25f, 0.6f, Rand())
                   : diff == BotDifficulty.Normal ? Mathf.Lerp(0.04f, 0.18f, Rand())
                   : Mathf.Lerp(0.02f, 0.1f, Rand());
+            // GALAXY RUN: how well this bot reads lanes - some are sharper, some sloppier (spreads the run times)
+            galaxySkill = Mathf.Lerp(0.75f, 1.3f, Rand());
             r.input = this;
             r.isLocalPlayer = false;
         }
@@ -103,6 +105,8 @@ namespace MJArena
         public void ResetForRun()
         {
             boostAim = -1f;
+            laneBox = null; WantedLane = -1;
+            galaxyStart = -1f; galaxyFloor = -1f;
             dodgeRolledUntilX = dodgeSkipUntilX = float.MinValue;
             events.Clear();
             seen.Clear();
@@ -261,6 +265,129 @@ namespace MJArena
         /// no "tip top" 15 s); most fire too early, some a little late. Better bots are closer.</summary>
         float boostAim = -1f;
 
+        /// <summary>GALAXY RUN: the lane this bot wants now (0 low, 1 high; -1 = no wish). Read by the runner each step.</summary>
+        public int WantedLane = -1;
+        MysteryBox laneBox;     // the next box the bot is thinking about
+        float laneSeenAt = -1f; // when it came into view (the reaction runs from then)
+        bool laneReads;         // this box: does the bot manage to read it at all (rolled once, worse the faster)
+        /// <summary>This bot's lane-reading mistakes x this (0.75 sharp .. 1.3 sloppy).</summary>
+        public float galaxySkill = 1f;
+
+        /// <summary>GALAXY RUN bot run times are held to this window (developer 2026-12-01: "never under 2:58, up to
+        /// 3:10"; then 2:40-2:50 - a bot must not post a time a person can't reach).</summary>
+        public const float GalaxyFastest = 155f, GalaxySlowest = 165f;   // 2:35 .. 2:45 (developer 2026-12-02)
+        float galaxyStart = -1f, galaxyFloor = -1f;
+
+        /// <summary>Holds a GALAXY RUN bot's speed inside its time window: never so fast it would finish before its own
+        /// fastest time (178-184 s, picked per run), and over the last 3 km never so slow it would finish after 190 s.
+        /// Called by the runner with the speed it would have; returns the speed to use.</summary>
+        /// <summary>GALAXY RUN: a bot gets this share of what a box gives a person (STAMINA and the SPEED BOOST step):
+        /// tuned so bots fly ~2:58-3:10 on their own, the governor below only trims the odd one.</summary>
+        public static float GalaxyBotGain = 1f;   // measured (10 runners, no governor): 1.0 -> 155-171 s, 0.7 -> 183-205 s; window 155-165 s: 1.0 + governor -> 156.2-163.6 s
+
+        /// <summary>Seconds this bot would need for the `left` metres at speed `v`: a running boost only lasts its
+        /// seconds, a kept one will be fired (15 s at its factor), the rest goes at the plain speed (more STAMINA to
+        /// come is not counted, so it errs slow - fine: it's exact near the line, where it matters).</summary>
+        float GalaxyProjected(float v, float left)
+        {
+            if (runner.MarathonBoosting)
+            {
+                float bf = Mathf.Max(1f, runner.CurrentBoostFactor), tb = runner.EffectSecondsLeft;
+                return left <= v * tb ? left / v : tb + (left - v * tb) / (v / bf);
+            }
+            if (runner.KeptBoosts > 0 && !runner.BoostFired)
+            {
+                float kb = runner.KeptBoostFactor, d = Mathf.Min(left, v * kb * BoxEffects.MarathonBoostSeconds);
+                return d / (v * kb) + (left - d) / v;
+            }
+            return left / v;
+        }
+
+        /// <summary>Test switch: bots fly free (to measure their natural times).</summary>
+        public static bool GalaxyGovernOff;
+
+        public float GalaxyGovern(float v)
+        {
+            if (GalaxyGovernOff || runner == null || level == null || !runner.IsRunning) return v;
+            if (galaxyStart < 0f)
+            {
+                galaxyStart = Time.time;
+                galaxyFloor = GalaxyFastest + Rand() * 8f;   // each bot its own floor: the times spread over the window
+            }
+            float elapsed = Time.time - galaxyStart;
+            float left = level.FinishDistance - runner.Distance;
+            if (left <= 0f) return v;
+            // (no cap at all once the bot's floor time has come: before that, a "metres left / time left" cap only
+            // ever crept up to the line - the bots stood at 9999.99 m)
+            if (v < 0.1f) return v;
+            float proj = GalaxyProjected(v, left);
+            if (elapsed < galaxyFloor - 0.05f)
+            {
+                // it would finish before its floor time: slow it just enough (only then - a flat "metres left / time
+                // left" cap choked every boost mid-run and the bots all came in at the slowest time)
+                float wanted = galaxyFloor - elapsed;
+                if (proj < wanted) v *= Mathf.Max(0.05f, proj / wanted);
+            }
+            if (left < 5000f)
+            {
+                // over the second half: one that would come in after the slowest time is helped along a little
+                float wanted = Mathf.Max(0.25f, GalaxySlowest - 1f - elapsed);
+                if (proj > wanted) v *= Mathf.Min(3f, proj / wanted);   // (aims at the slowest time: never past its floor)
+            }
+            return v;
+        }
+
+        /// <summary>The chance a bot fails to read the next box's lane at this speed (developer 2026-12-01: hardly
+        /// any mistakes at the start, more and more the faster it flies - nobody can react at a few hundred m/s).</summary>
+        public static float GalaxyBaseMiss = 0.105f, GalaxyMissRamp = 80f;
+        public static float GalaxyMissChance(float v)
+        {
+            // (tuned so bot runs last ~2:50-3:10, developer 2026-12-01: a few slips even slow, then quickly more)
+            return Mathf.Clamp01(GalaxyBaseMiss + Mathf.Clamp01((v - LevelGenerator.MarathonPace) / GalaxyMissRamp) * 0.9f);
+        }
+        /// <summary>How much track ahead a player sees (the camera): at a few hundred m/s that's a blink.</summary>
+        public const float GalaxyViewAhead = 16f;
+
+        /// <summary>GALAXY RUN lanes, like a person: right after a box the bot guesses the next one's lane; a moment
+        /// before it arrives the bot reads it - or, more often the faster it flies (GalaxyMissChance), fails to and
+        /// keeps its guess. Slow = every box; at ~100 m/s about one in four is missed, flat out about one in two.</summary>
+        void GalaxyLane(float v)
+        {
+            float x = runner.transform.position.x;
+            MysteryBox next = null;
+            var live = MysteryBox.Live;
+            for (int i = 0; i < live.Count; i++)
+            {
+                var b = live[i];
+                if (b == null || b.TakenBy(runner)) continue;
+                float bx = b.transform.position.x;
+                if (bx < x + 0.3f) continue;
+                if (next == null || bx < next.transform.position.x) next = b;
+            }
+            if (next == null) return;
+            float ground = level.baseGroundY;
+            int need = next.transform.position.y - ground > 2f ? 1 : 0;
+            if (next != laneBox)
+            {
+                // a new box ahead: a guess for now (stay where you are a bit more often than not)
+                laneBox = next;
+                laneSeenAt = -1f;
+                if (!perfect) WantedLane = Rand() < 0.55f ? runner.Lane : 1 - runner.Lane;
+            }
+            float dx = next.transform.position.x - x;
+            if (perfect) { WantedLane = need; return; }
+            // it starts reading a box a little before it arrives (time, not metres: at any speed there's room to move);
+            // whether it reads it right is the speed-based chance below - that is the only thing that gets harder
+            if (dx > Mathf.Max(GalaxyViewAhead, v * 0.45f)) return;
+            if (laneSeenAt < 0f)
+            {
+                laneSeenAt = Time.time;
+                laneReads = Rand() >= GalaxyMissChance(v) * galaxySkill;   // too fast to make it out: it stays with its guess
+            }
+            if (!laneReads) return;
+            WantedLane = need;
+        }
+
         void MarathonBoost(float v)
         {
             if (!runner.CanFireBoost) return;
@@ -271,7 +398,7 @@ namespace MJArena
                 boostAim = Mathf.Max(4f, BoxEffects.MarathonBoostSeconds + early + Gauss() * sigma);
             }
             float left = level.FinishDistance - runner.Distance;
-            if (left <= v * runner.KeptBoostFactor * boostAim) runner.FireBoost();
+            if (left <= v * (RunnerController.BoostArmSeconds + runner.KeptBoostFactor * boostAim)) runner.FireBoost();   // (it lies down a second first)
         }
         const int WeakLoserPercent = 40;
 
@@ -451,11 +578,7 @@ namespace MJArena
                 for (int k = events.Count - 1; k >= 0; k--) if (events[k].x < x + 0.3f) events.RemoveAt(k);
             }
             float v = Mathf.Max(1f, runner.CurrentSpeed);
-            if (level.IsMarathon)
-            {
-                MarathonBoost(v);
-                v = Mathf.Min(v, LevelGenerator.MarathonPace);   // jumps fly at the plain pace in the marathon (RunnerController)
-            }
+            if (level.IsMarathon) { MarathonBoost(v); GalaxyLane(v); return; }   // GALAXY RUN: no jumps, only lanes
 
             // a castle chase just started after us: read the stretch ahead again, now looking for the way out
             var chasing = CastleChase.All.Count > 0 ? CastleChase.After(runner) : null;

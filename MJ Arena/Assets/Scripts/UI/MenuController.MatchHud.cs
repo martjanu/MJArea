@@ -181,7 +181,7 @@ namespace MJArena.UI
             if (key == shownRun) return;
             shownRun = key;
             string runName = final ? "FINAL RUN  ·  1 KM SPRINT"
-                           : marathon ? (pursuit ? "MARATHON  ·  PURSUIT  " : "MARATHON  ·  RUN ") + run + " / " + runs
+                           : marathon ? (pursuit ? "GALAXY RUN  ·  PURSUIT  " : "GALAXY RUN  ·  RUN ") + run + " / " + runs
                            : (sprintMatch ? "SPRINT  ·  RUN " : "RUN ") + run + " / " + runs;
             hudRun.text = runName;
             countdownLabel.text = runName;
@@ -217,7 +217,8 @@ namespace MJArena.UI
             }
             // last one standing: the distance to beat (the finish line on the track)
             float chase = game.ChaseTarget;
-            bool beat = !watching && chase >= 0f;
+            // (not in GALAXY RUN: nobody crashes there, it's times - the line just said "BEAT 0 m")
+            bool beat = !watching && chase >= 0f && !(game.level != null && game.level.IsMarathon);
             bool showMine = (watching && mine > 0.5f) || beat;
             NeonUI.SetShown(hudMine, showMine);
             if (!showMine) return;

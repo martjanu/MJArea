@@ -13,7 +13,7 @@ namespace MJArena.Net
         /// **Change it whenever a [Networked] field, an RPC, the BoxEffect enum or the track generation changes** -
         /// the same moments the notes say "new builds". Rooms carry it as the session property "ver".
         /// </summary>
-        public const int NetVersion = 2026120103;   // 2026-12-01 (3rd): marathon boxes every 25 m (track generation); (2nd): MARATHON 10 KM (BoxEffect.Stamina, TrackMode 3, MatchState times / pursuit / fastest run), match ghost RPCs; before: 2026120101 sprint ghost
+        public const int NetVersion = 2026120106;   // 2026-12-01 (6th): GALAXY RUN (map 3, hoverboard lanes, random box heights); (5th): marathon jumps keep full speed, pace 19; (4th): marathon low / high boxes, pace 20; (3rd): marathon boxes every 25 m (track generation); (2nd): MARATHON 10 KM (BoxEffect.Stamina, TrackMode 3, MatchState times / pursuit / fastest run), match ghost RPCs; before: 2026120101 sprint ghost
         public const float QuickPlayWait = 30f;
 
         float quickPlayAt = -1f, quickPlayStartAt = -1f;

@@ -76,8 +76,8 @@ namespace MJArena
         public const float MarathonStaminaChance = 0.65f;
         /// <summary>STAMINA: each one adds this much to your speed (random between) until the run ends.</summary>
         public const float StaminaMin = 0.01f, StaminaMax = 0.025f;
-        /// <summary>MARATHON SPEED BOOST: kept until you fire it; one = x1.5, each more +0.01 (a box every 25 m: ~140 of them -> ~x2.9); fired once, for this long.</summary>
-        public const float MarathonBoostBase = 1.5f, MarathonBoostStep = 0.01f, MarathonBoostSeconds = 15f;
+        /// <summary>MARATHON SPEED BOOST: kept until you fire it; one = x1.5, each more +0.06 (developer: worth taking early too; ~90 taken -> ~x6.9); fired once, for this long.</summary>
+        public const float MarathonBoostBase = 1.5f, MarathonBoostStep = 0.06f, MarathonBoostSeconds = 15f;
 
         /// <summary>A random MARATHON box effect.</summary>
         public static BoxEffect RandomMarathon() { return UnityEngine.Random.value < MarathonStaminaChance ? BoxEffect.Stamina : BoxEffect.SpeedBoost; }
@@ -191,7 +191,7 @@ namespace MJArena
                 case BoxEffect.Lightning: return Sfx.Explosion;
                 case BoxEffect.LoserBoost: return Sfx.FxBoost;
                 case BoxEffect.Soap: return Sfx.FxThaw;
-                case BoxEffect.Stamina: return Sfx.FxBoost;
+                case BoxEffect.Stamina: return Sfx.Stamina;
             }
             return Sfx.Click;
         }
@@ -204,6 +204,10 @@ namespace MJArena
     public class MysteryBox : MonoBehaviour
     {
         readonly HashSet<RunnerController> takenBy = new HashSet<RunnerController>();
+        /// <summary>Every box on the track now, in the order built (GALAXY RUN: swept at high speed, read by bots).</summary>
+        public static readonly List<MysteryBox> Live = new List<MysteryBox>();
+        void OnEnable() { Live.Add(this); }
+        void OnDisable() { Live.Remove(this); }
         Transform body;
         float phase;
         bool hiddenForMe;

@@ -22,8 +22,14 @@ namespace MJArena.UI
         readonly Dictionary<Button, System.Action> mapPicked = new Dictionary<Button, System.Action>();
 
         /// <summary>Every map you can pick: (its mode - sprint track?, map of that track).</summary>
-        static readonly bool[] EntrySprint = { false, false, true, true, true };
-        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.CastleFull, Maps.NeonDash, Maps.DarkMageCastle, Maps.SpartaSprint };
+        static readonly bool[] EntrySprint = { false, false, true, true, true, true };
+        static readonly int[] EntryMap = { Maps.NeonGauntlet, Maps.CastleFull, Maps.NeonDash, Maps.DarkMageCastle, Maps.SpartaSprint, Maps.Galaxy };
+        /// <summary>GALAXY RUN has its own map and only it (the sprint maps aren't offered there, GALAXY isn't offered elsewhere).</summary>
+        static bool IsGalaxyEntry(int e) { return EntrySprint[e] && EntryMap[e] == Maps.Galaxy; }
+        static bool IsGalaxyMode(int mode) { return mode == MJArena.Net.MultiplayerGame.ModeMarathon; }
+        readonly List<int> mapButtonModeIndex = new List<int>();
+        /// <summary>The mode of a map button's screen (its mode button), or -1.</summary>
+        int MapButtonMode(int i) { int m = mapButtonModeIndex[i]; return m >= 0 && m < modeButtonMode.Count ? modeButtonMode[m]() : -1; }
         /// <summary>The picker being opened belongs to PRACTICE (the only screen that lists practice-only maps).</summary>
         static bool pickingForPractice;
         readonly List<bool> mapButtonPractice = new List<bool>();
@@ -32,7 +38,7 @@ namespace MJArena.UI
         /// <summary>How a mode is named in the menus.</summary>
         static string ModeName(int mode)
         {
-            return mode == MJArena.Net.MultiplayerGame.ModeMarathon ? "MARATHON 10 KM" : TrackName(mode == MJArena.Net.MultiplayerGame.ModeSprint);
+            return mode == MJArena.Net.MultiplayerGame.ModeMarathon ? "GALAXY RUN" : TrackName(mode == MJArena.Net.MultiplayerGame.ModeSprint);
         }
         /// <summary>A mode runs on the sprint maps (sprint and marathon) or on the full-track maps.</summary>
         static bool SprintMaps(int mode) { return mode != MJArena.Net.MultiplayerGame.ModeFull; }
@@ -44,18 +50,20 @@ namespace MJArena.UI
         static string EntryName(int e) { return Maps.Name(EntrySprint[e], EntryMap[e]); }
         static string EntryTrack(int e) { return TrackName(EntrySprint[e]); }
         static int EntryIcon(int e) { return EntrySprint[e] ? EntryMap[e] : (EntryMap[e] == Maps.CastleFull ? UIMapIcon.CastleTall : EntryMap[e] == Maps.SpartaFull ? Maps.SpartaSprint : UIMapIcon.Gauntlet); }
-        static int EntryOf(bool sprint)
+        static int EntryOf(bool sprint, bool galaxy = false)
         {
+            for (int e = 0; e < EntrySprint.Length; e++)
+                if (galaxy && IsGalaxyEntry(e)) return e;
             for (int e = 0; e < EntrySprint.Length; e++)
                 if (EntrySprint[e] == sprint && EntryMap[e] == Maps.Choice(sprint)) return e;
             return 0;
         }
         /// <summary>The maps of one mode.</summary>
-        static List<int> EntriesOf(bool sprint)
+        static List<int> EntriesOf(bool sprint, bool galaxy = false)
         {
             var list = new List<int>();
             for (int e = 0; e < EntrySprint.Length; e++)
-                if (EntrySprint[e] == sprint && (pickingForPractice || !Maps.PracticeOnly(sprint, EntryMap[e]))) list.Add(e);
+                if (EntrySprint[e] == sprint && IsGalaxyEntry(e) == galaxy && (pickingForPractice || !Maps.PracticeOnly(sprint, EntryMap[e]))) list.Add(e);
             return list;
         }
 
@@ -78,7 +86,7 @@ namespace MJArena.UI
                     {
                         if (mapButtons[i] == null || !mapButtons[i].transform.IsChildOf(scr)) continue;
                         sprint = mapButtonSprint[i]();
-                        map = mapButtonPractice[i] ? Maps.Choice(sprint) : Maps.OnlineChoice(sprint);
+                        map = IsGalaxyMode(MapButtonMode(i)) ? Maps.Galaxy : mapButtonPractice[i] ? Maps.Choice(sprint) : Maps.OnlineChoice(sprint);
                         break;
                     }
             }
@@ -183,27 +191,29 @@ namespace MJArena.UI
             ShowPicker("CHOOSE A MODE", Modes.Length,
                 i => ModeIcon(Modes[i]),
                 i => ModeName(Modes[i]),
-                i => { int c = EntriesOf(SprintMaps(Modes[i])).Count; return c == 1 ? "1 MAP" : c + " MAPS"; },
+                i => { int c = EntriesOf(SprintMaps(Modes[i]), IsGalaxyMode(Modes[i])).Count; return (IsGalaxyMode(Modes[i]) ? "10 KM  ·  " : "") + (c == 1 ? "1 MAP" : c + " MAPS"); },
                 System.Array.IndexOf(Modes, modeNow),
                 i =>
                 {
                     setMode(Modes[i]);
                     RefreshMapButtons();
                     pickerMode = Modes[i];
-                    if (EntriesOf(SprintMaps(Modes[i])).Count > 1) OpenMapPicker(SprintMaps(Modes[i]), onMapPicked);
+                    if (EntriesOf(SprintMaps(Modes[i]), IsGalaxyMode(Modes[i])).Count > 1) OpenMapPicker(SprintMaps(Modes[i]), onMapPicked);
+                    else if (onMapPicked != null && IsGalaxyMode(Modes[i])) onMapPicked();   // its one map is picked with it
                 });
         }
 
         /// <summary>The map window: the maps of the screen's mode; the current map's card is lit.</summary>
         void OpenMapPicker(bool sprint, System.Action onPicked)
         {
-            var list = EntriesOf(sprint);
-            int current = MapPicked || list.Count == 1 ? list.IndexOf(EntryOf(sprint)) : -1;
-            ShowPicker("CHOOSE A MAP  ·  " + (sprint && pickerMode == MJArena.Net.MultiplayerGame.ModeMarathon ? ModeName(pickerMode) : TrackName(sprint)), list.Count,
+            bool galaxy = IsGalaxyMode(pickerMode);
+            var list = EntriesOf(sprint, galaxy);
+            int current = MapPicked || list.Count == 1 ? list.IndexOf(EntryOf(sprint, galaxy)) : -1;
+            ShowPicker("CHOOSE A MAP  ·  " + (galaxy ? ModeName(pickerMode) : TrackName(sprint)), list.Count,
                 i => EntryIcon(list[i]), i => EntryName(list[i]), i => EntryTrack(list[i]), current,
                 i =>
                 {
-                    Maps.SetChoice(sprint, EntryMap[list[i]]);
+                    if (!IsGalaxyEntry(list[i])) Maps.SetChoice(sprint, EntryMap[list[i]]);
                     PlayerPrefs.SetInt(MapPickedKey, 1);
                     PlayerPrefs.Save();
                     if (onPicked != null) onPicked();
@@ -250,6 +260,7 @@ namespace MJArena.UI
                 else { pickerMode = modeIndex >= 0 ? modeButtonMode[modeIndex]() : 0; OpenMapPicker(sprint(), onPicked); }
             });
             mapButtons.Add(b);
+            mapButtonModeIndex.Add(modeIndex);
             mapButtonPractice.Add(practice);
             mapButtonSprint.Add(sprint);
             mapButtonChosen.Add(chosen);
@@ -268,12 +279,13 @@ namespace MJArena.UI
                 var b = mapButtons[i];
                 if (b == null) continue;
                 bool sprint = mapButtonSprint[i]();
+                bool galaxy = IsGalaxyMode(MapButtonMode(i));
                 pickingForPractice = mapButtonPractice[i];
                 // a mode with one map needs no choosing; CREATE shows its map only once picked there
-                bool shown = mapButtonChosen[i] != null ? mapButtonChosen[i]() : MapPicked || EntriesOf(sprint).Count == 1;
-                int e = EntryOf(sprint);
+                bool shown = galaxy || (mapButtonChosen[i] != null ? mapButtonChosen[i]() : MapPicked || EntriesOf(sprint).Count == 1);
+                int e = EntryOf(sprint, galaxy);
                 // (a practice-only pick shows as the first map on the other screens: that is what they will use)
-                if (!pickingForPractice && Maps.PracticeOnly(sprint, EntryMap[e])) e = EntriesOf(sprint)[0];
+                if (!galaxy && !pickingForPractice && Maps.PracticeOnly(sprint, EntryMap[e])) e = EntriesOf(sprint)[0];
                 var label = NeonUI.LabelOf(b);
                 NeonUI.SetText(label, shown ? EntryName(e) : "CHOOSE MAP");
                 var g = b.GetComponentInChildren<UIMapIcon>(true);
@@ -356,24 +368,67 @@ namespace MJArena.UI
             }
             else if (map == ModeMarathon)
             {
-                // MARATHON 10 KM: a long road running to the horizon (dashes flowing towards you) under a stopwatch
-                Color gold = new Color(1f, 0.78f, 0.25f), cyan = new Color(0.13f, 0.9f, 1f), white = new Color(0.95f, 0.97f, 1f);
-                Bar(vh, P(-0.78f, 0.02f), P(-0.06f, 0.42f), 3f, cyan);
-                Bar(vh, P(0.78f, 0.02f), P(0.06f, 0.42f), 3f, cyan);
-                Bar(vh, P(-0.5f, 0.42f), P(0.5f, 0.42f), 1.5f, new Color(cyan.r, cyan.g, cyan.b, 0.4f));   // the horizon
+                // GALAXY RUN: a stickman on a hoverboard streaking past a ringed planet, stars around
+                Color cyan = new Color(0.13f, 0.9f, 1f), mag = new Color(1f, 0.24f, 0.66f), gold = new Color(1f, 0.78f, 0.35f), white = new Color(0.95f, 0.97f, 1f);
+                Vector2 pc = P(-0.45f, 0.62f);
+                Ring(vh, pc, 0.22f * s, 3f, gold);
+                for (int i = 0; i < 20; i++)   // the ring round it, tilted
+                {
+                    float a0 = i * Mathf.PI * 2f / 20f, a1 = (i + 1) * Mathf.PI * 2f / 20f;
+                    Vector2 e0 = new Vector2(Mathf.Cos(a0) * 0.4f, Mathf.Sin(a0) * 0.09f), e1 = new Vector2(Mathf.Cos(a1) * 0.4f, Mathf.Sin(a1) * 0.09f);
+                    Bar(vh, pc + Rot(e0, 0.3f) * s, pc + Rot(e1, 0.3f) * s, 2f, new Color(gold.r, gold.g, gold.b, 0.7f));
+                }
+                for (int i = 0; i < 6; i++)   // twinkling stars
+                {
+                    float tw = 0.5f + 0.5f * Mathf.Sin(t * 3f + i * 1.7f);
+                    Vector2 sp = P(-0.7f + (i * 0.29f) % 1.4f, 0.15f + (i * 0.37f) % 0.8f);
+                    Bar(vh, sp - new Vector2(0.02f * s, 0f), sp + new Vector2(0.02f * s, 0f), 2.5f, new Color(1f, 1f, 1f, tw));
+                }
+                float bob = Mathf.Sin(t * 3f) * 0.03f;
+                Vector2 bd = P(0.25f, 0.28f + bob);
+                // speed streaks behind the board
                 for (int i = 0; i < 3; i++)
                 {
-                    float u = Mathf.Repeat(t * 0.45f + i / 3f, 1f);   // 0 far .. 1 near
-                    float y = 0.4f - u * 0.36f, len = 0.02f + u * 0.07f;
-                    Bar(vh, P(0f, y), P(0f, Mathf.Max(0.02f, y - len)), 1.5f + u * 2.5f, gold);
+                    float y = 0.2f + i * 0.07f + bob, len = Mathf.Repeat(t * 1.5f + i * 0.3f, 1f) * 0.35f;
+                    Bar(vh, P(-0.15f - len, y), P(-0.05f, y), 2f, new Color(cyan.r, cyan.g, cyan.b, 0.5f));
                 }
-                // the stopwatch: dial, crown button, a hand going round
-                Vector2 c = P(0f, 0.7f);
-                Ring(vh, c, 0.2f * s, 3f, white);
-                Bar(vh, P(0f, 0.9f), P(0f, 0.97f), 4f, white);
-                Bar(vh, P(-0.05f, 0.98f), P(0.05f, 0.98f), 3f, white);
-                float a = -t * 2.2f;
-                Bar(vh, c, c + new Vector2(Mathf.Sin(a), Mathf.Cos(a)) * 0.15f * s, 2.5f, gold);
+                // the board: deck + upturned nose, a flame at the tail
+                Bar(vh, bd + new Vector2(-0.28f * s, 0f), bd + new Vector2(0.24f * s, 0f), 4f, cyan);
+                Bar(vh, bd + new Vector2(0.24f * s, 0f), bd + new Vector2(0.32f * s, 0.05f * s), 4f, cyan);
+                Bar(vh, bd + new Vector2(-0.3f * s, 0f), bd + new Vector2(-0.4f * s, 0f), 5f, new Color(1f, 0.55f, 0.25f, 0.6f + 0.4f * Mathf.Sin(t * 20f)));
+                // the rider: knees bent, arms out
+                Vector2 hip = bd + new Vector2(0f, 0.22f * s), neck = hip + new Vector2(0.04f * s, 0.2f * s);
+                Bar(vh, hip, neck, 3f, white);
+                Ring(vh, neck + new Vector2(0.02f * s, 0.08f * s), 0.065f * s, 2.5f, white);
+                Bar(vh, hip, bd + new Vector2(0.12f * s, 0.11f * s), 3f, white); Bar(vh, bd + new Vector2(0.12f * s, 0.11f * s), bd + new Vector2(0.1f * s, 0.01f * s), 3f, white);
+                Bar(vh, hip, bd + new Vector2(-0.12f * s, 0.1f * s), 3f, white); Bar(vh, bd + new Vector2(-0.12f * s, 0.1f * s), bd + new Vector2(-0.13f * s, 0.01f * s), 3f, white);
+                Vector2 sh = Vector2.Lerp(hip, neck, 0.85f);
+                Bar(vh, sh, sh + new Vector2(0.16f * s, 0.05f * s), 3f, mag); Bar(vh, sh, sh + new Vector2(-0.16f * s, -0.02f * s), 3f, mag);
+            }
+            else if (map == Maps.Galaxy)
+            {
+                // GALAXY: a turning spiral galaxy, a little planet and stars
+                Color arm = new Color(0.75f, 0.45f, 1f), core = new Color(1f, 0.85f, 0.6f), blue = new Color(0.35f, 0.7f, 1f);
+                Vector2 c = P(0f, 0.5f);
+                for (int a = 0; a < 2; a++)
+                {
+                    Vector2 prev = c;
+                    for (int i = 1; i < 22; i++)
+                    {
+                        float th = i * 0.28f + a * Mathf.PI + t * 0.8f, rr = i * 0.018f;
+                        Vector2 pt = c + new Vector2(Mathf.Cos(th) * rr, Mathf.Sin(th) * rr * 0.6f) * s;
+                        Bar(vh, prev, pt, 3f - i * 0.1f, new Color(arm.r, arm.g, arm.b, 1f - i / 26f));
+                        prev = pt;
+                    }
+                }
+                Ring(vh, c, 0.05f * s, 4f, core);
+                Ring(vh, P(0.55f, 0.82f), 0.09f * s, 3f, blue);
+                for (int i = 0; i < 5; i++)
+                {
+                    float tw = 0.5f + 0.5f * Mathf.Sin(t * 2.5f + i * 2.1f);
+                    Vector2 sp = P(-0.7f + i * 0.33f, 0.12f + (i % 3) * 0.33f);
+                    Bar(vh, sp - new Vector2(0.018f * s, 0f), sp + new Vector2(0.018f * s, 0f), 2.5f, new Color(1f, 1f, 1f, tw));
+                }
             }
             else if (map == Maps.DarkMageCastle)
             {
@@ -453,6 +508,8 @@ namespace MJArena.UI
                 Bar(vh, P(-0.7f, 0.82f), P(0.7f, 0.82f), 2f, new Color(cyan.r, cyan.g, cyan.b, 0.4f));
             }
         }
+
+        static Vector2 Rot(Vector2 v, float ang) { float c = Mathf.Cos(ang), sn = Mathf.Sin(ang); return new Vector2(v.x * c - v.y * sn, v.x * sn + v.y * c); }
 
         static void Bar(VertexHelper vh, Vector2 a, Vector2 b, float w, Color col)
         {

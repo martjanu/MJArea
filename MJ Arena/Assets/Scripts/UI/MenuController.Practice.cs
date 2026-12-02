@@ -61,7 +61,7 @@ namespace MJArena.UI
             // texts are only rebuilt when the number on screen changes. A sprint shows your time; the full track shows
             // how far you got. The best is a time in both (a finished run, BACKLOG 16).
             bool sprint = game.PracticeIsSprint || game.PracticeIsMarathon;   // (both show your time)
-            NeonUI.SetText(practiceTag, game.PracticeIsMarathon ? "MARATHON PRACTICE  ·  10 KM" : sprint ? "SPRINT PRACTICE  ·  1 KM" : "SOLO PRACTICE");
+            NeonUI.SetText(practiceTag, game.PracticeIsMarathon ? "GALAXY RUN PRACTICE  ·  10 KM" : sprint ? "SPRINT PRACTICE  ·  1 KM" : "SOLO PRACTICE");
             int main = sprint ? Mathf.FloorToInt(game.PracticeTime * 10f) * 2 + 1 : NeonUI.DistanceKey(game.PracticeDistance) * 2;
             int best = Mathf.RoundToInt(game.PracticeBest * 10f);
             if (main != shownPracticeDistance)

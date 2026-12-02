@@ -156,6 +156,7 @@ namespace MJArena
             // only your own start sets the clock: bots set off a moment later, and restarting it
             // for them would make every moving obstacle jump mid-run
             if (isLocalPlayer) RunClock.Restart();
+            if (Maps.GalaxyActive) GalaxyStarter.Fire();   // GALAXY RUN: the astronaut's flare - the signal to go
         }
 
         /// <summary>Puts the runner back at the start, alive and standing (used between runs).</summary>
@@ -173,6 +174,7 @@ namespace MJArena
             IsRunning = false;
             QueueTargetX = float.NaN;
             Finished = false;
+            Lane = 0; pendingLane = -1; lastSweepX = float.NaN;
             lastFrameTime = 0f;
             LastFloorTop = float.NaN;
             groundCol = null;
@@ -209,6 +211,7 @@ namespace MJArena
             StaminaBonus = 0f;
             KeptBoosts = 0;
             BoostFired = false;
+            boostArmUntil = 0f;
             LightningBoxes = 0;
             FrozeOthers = false;
             effectUntil = 0f;
@@ -255,9 +258,18 @@ namespace MJArena
                 jumpHeld = GameInput.IsHeld();
                 if (IsRunning && Time.frameCount != startFrame && pressed)
                     lastJumpPressedTime = Time.time;
+                // GALAXY RUN: up / down picks the lane (also while waiting in the pursuit queue, so you start from it)
+                if (level != null && level.IsMarathon)
+                {
+                    int lp = GameInput.LanePressThisFrame();
+                    // a tap switches to the other lane (two quick taps before the next physics step: back again)
+                    if (lp == GameInput.LaneToggle) pendingLane = 1 - (pendingLane >= 0 ? pendingLane : Lane);
+                    else if (lp != 0) pendingLane = lp > 0 ? 1 : 0;
+                }
             }
 
             if (visual != null) { visual.SetState(IsGrounded, CurrentSpeed, IsRunning || CurrentSpeed > 0.05f); visual.ShockStyle = ShockStyle; visual.Stun = Stun; visual.Hanging = Hanging != null; }
+            if (visual != null) visual.Board = level != null && level.IsMarathon ? (MarathonBoosting || BoostArming ? StickmanVisual.BoardPose.Prone : StickmanVisual.BoardPose.Riding) : StickmanVisual.BoardPose.None;
 
             if (level != null && (transform.position.y < level.KillY || transform.position.y > level.KillTopY)) Die("fell");
 
@@ -277,7 +289,7 @@ namespace MJArena
             }
             lastFrameDistance = Distance;
             lastFrameTime = Time.time;
-            if (Finished && IsRunning && Distance >= level.FinishDistance + RunOutAfterFinish && IsGrounded)
+            if (Finished && IsRunning && Distance >= level.FinishDistance + RunOutAfterFinish && (IsGrounded || level.IsMarathon))
             {
                 Freeze();
                 if (visual != null) visual.Dancing = true;
@@ -291,7 +303,7 @@ namespace MJArena
 
             if (input != null)
             {
-                if (input is BotBrain) ((BotBrain)input).Think();
+                if (input is BotBrain) { var bb = (BotBrain)input; bb.Think(); if (level != null && level.IsMarathon && bb.WantedLane >= 0) pendingLane = bb.WantedLane; }
                 bool pressed = input.PressedThisFrame();
                 jumpHeld = input.IsHeld();
                 if (IsRunning && pressed) lastJumpPressedTime = Time.time;
@@ -316,9 +328,7 @@ namespace MJArena
 
             // held still while we should be running (pressed against a castle slab's side, a pocket at the end of a
             // trough...): that's a wall - a crash beats running on the spot forever
-            // (the marathon flies a jump at the plain pace, not CurrentSpeed - compare with what we really ask for)
-            float wantX = level != null && level.IsMarathon && !IsGrounded ? Mathf.Min(CurrentSpeed, LevelGenerator.MarathonPace) : CurrentSpeed;
-            if (IsRunning && !frozen && !IsStunned && wantX > 1f && rb.linearVelocity.x < wantX * 0.2f) stuckFor += Time.fixedDeltaTime;
+            if (IsRunning && !frozen && !IsStunned && CurrentSpeed > 1f && rb.linearVelocity.x < CurrentSpeed * 0.2f) stuckFor += Time.fixedDeltaTime;
             else stuckFor = 0f;
             if (stuckFor > 0.4f) { Die("stuck"); return; }
 
@@ -326,6 +336,8 @@ namespace MJArena
             float baseSpeed = (IsRunning && level != null) ? level.SpeedAt(Distance) : 0f;
             CurrentSpeed = frozen || IsStunned ? 0f
                          : baseSpeed * BoostFactor() * EffectSpeedFactor() * JoltFactor + ThrowBonus();
+            // GALAXY RUN bots: their run time is held to ~2:58-3:10 (BotBrain.GalaxyGovern)
+            if (IsRunning && level != null && level.IsMarathon && input is BotBrain) CurrentSpeed = ((BotBrain)input).GalaxyGovern(CurrentSpeed);
             // MARATHON pursuit: waiting in the start queue, walking up towards the line (BotMatch / the room moves the target)
             if (!IsRunning && !float.IsNaN(QueueTargetX))
             {
@@ -333,13 +345,17 @@ namespace MJArena
                 CurrentSpeed = gap > 0.02f ? Mathf.Min(QueueWalkSpeed, gap / Time.fixedDeltaTime) : 0f;
             }
             v.x = CurrentSpeed;
-            // MARATHON (developer 2026-12-01): a jump never flies you far at a high speed - in the air you move at the
-            // plain pace, so every box jumped for costs a little time (and the next box, 25 m on, is still in reach)
-            if (IsRunning && level != null && level.IsMarathon && !IsGrounded) v.x = Mathf.Min(CurrentSpeed, LevelGenerator.MarathonPace);
             // MARATHON: no jumping while the fired SPEED BOOST runs (developer 2026-12-01)
             if (MarathonBoosting) lastJumpPressedTime = -10f;
             // no jumping out of the ice or while stunned; stay in contact with the ground
             if (frozen || IsStunned) { lastJumpPressedTime = -10f; rb.WakeUp(); }
+
+            if (level != null && level.IsMarathon)
+            {
+                if (BoostArming && Time.time >= boostArmUntil) LaunchBoost();   // lay down a second: now it goes off
+                GalaxyFlight(v);
+                return;
+            }
 
             bool buffered = Time.time - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = Time.time - lastGroundedTime <= coyoteTime;
@@ -426,8 +442,67 @@ namespace MJArena
             rb.linearVelocity = v;
         }
 
+        void TakeBox(MysteryBox box)
+        {
+            if (!box.TryTake(this)) return;
+            if (isLocalPlayer && Cosmetics.IsDarkMage(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.DmBox, 0.8f);   // a spell book opens
+            if (isLocalPlayer && Cosmetics.IsSpartan(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.SpBox, 0.8f);   // a shield clang
+            OpenBox(RollBox());
+        }
+
         /// <summary>Test counter: how often a marathon runner was flung up faster than a jump (seam catch).</summary>
         public static int MarathonLiftClamps;
+
+        // ---------- GALAXY RUN (the 10 km mode): a hoverboard in two lanes (developer 2026-12-01) ----------
+
+        /// <summary>How far above the low lane the high lane flies (boxes: LevelGenerator.LowBoxHeight / + this).</summary>
+        public const float GalaxyLaneLift = 2.2f;
+        /// <summary>The lane the board flies in: 0 = low, 1 = high.</summary>
+        public int Lane { get; private set; }
+        int pendingLane = -1;
+        float lastSweepX = float.NaN;
+
+        /// <summary>Flies the board: no jumps and no gravity - it slides to its lane's height. Up / down only while the
+        /// fired boost isn't running (you lie on the board then); the queue before a pursuit start can pick a lane too.</summary>
+        void GalaxyFlight(Vector2 v)
+        {
+            lastJumpPressedTime = -10f;
+            canCutJump = false;
+            if (pendingLane >= 0 && !MarathonBoosting && !BoostArming && !Finished && !frozen && !IsStunned)
+            {
+                if (pendingLane != Lane) Sound(Sfx.Jump, 0.6f, pendingLane == 1 ? 1.25f : 0.85f);
+                Lane = pendingLane;
+            }
+            pendingLane = -1;
+            if (Finished) Lane = 0;
+            float feet = Collider != null ? transform.position.y - Collider.bounds.min.y : 1f;
+            float baseY = level.baseGroundY + feet;
+            float target = baseY + (Lane == 1 ? GalaxyLaneLift : -0.04f);
+            v.y = Mathf.Clamp((target - transform.position.y) * 30f, -22f, 22f);   // snappy: ~0.15 s lane to lane
+            rb.gravityScale = 0f;
+            rb.linearVelocity = v;
+            SweepBoxes();
+        }
+
+        /// <summary>At a few hundred m/s a physics step moves ~6 m and a box's trigger can be skipped: take every box
+        /// whose spot the body passed through since the last step (same rule as the trigger: one per runner).</summary>
+        void SweepBoxes()
+        {
+            float x = transform.position.x;
+            if (!IsRunning || Collider == null) { lastSweepX = x; return; }
+            float from = float.IsNaN(lastSweepX) ? x : lastSweepX;
+            lastSweepX = x;
+            var b = Collider.bounds;
+            for (int i = 0; i < MysteryBox.Live.Count; i++)
+            {
+                var box = MysteryBox.Live[i];
+                if (box == null) continue;
+                Vector3 p = box.transform.position;
+                if (p.x < from - 0.7f || p.x > b.max.x + 0.6f) continue;
+                if (p.y < b.min.y - 0.55f || p.y > b.max.y + 0.55f) continue;
+                if (!box.TakenBy(this)) TakeBox(box);
+            }
+        }
 
         float BoostFactor()
         {
@@ -476,16 +551,7 @@ namespace MJArena
             if (soap != null) { if (soap.TryStep(this)) Slip(soap.Style); return; }
 
             var box = other.GetComponentInParent<MysteryBox>();
-            if (box != null)
-            {
-                if (box.TryTake(this))
-                {
-                    if (isLocalPlayer && Cosmetics.IsDarkMage(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.DmBox, 0.8f);   // a spell book opens
-                    if (isLocalPlayer && Cosmetics.IsSpartan(CosmeticSlot.Boxes, Cosmetics.Mine[CosmeticSlot.Boxes])) AudioManager.Play(Sfx.SpBox, 0.8f);   // a shield clang
-                    OpenBox(RollBox());
-                }
-                return;
-            }
+            if (box != null) { TakeBox(box); return; }
 
             var pad = other.GetComponentInParent<JumpPad>();
             if (pad != null) { Launch(pad); return; }

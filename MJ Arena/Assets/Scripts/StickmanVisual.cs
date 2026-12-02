@@ -111,6 +111,24 @@ namespace MJArena
         /// <summary>Swinging on a castle chandelier: both arms straight up, legs dangling.</summary>
         public bool Hanging { get; set; }
 
+        /// <summary>GALAXY RUN: standing on a hoverboard (Riding) or lying flat on it holding on (Prone: the SPEED BOOST).</summary>
+        public enum BoardPose { None, Riding, Prone }
+        public BoardPose Board
+        {
+            get { return board; }
+            set
+            {
+                if (value == board) return;
+                board = value;
+                if (board == BoardPose.None) { if (hoverBoard != null) { Destroy(hoverBoard.gameObject); hoverBoard = null; } }
+                else if (hoverBoard == null) hoverBoard = HoverBoard.Make(transform, BoardY, 20 + SortingOffset);
+            }
+        }
+        BoardPose board;
+        HoverBoard hoverBoard;
+        /// <summary>The board's deck, under the feet.</summary>
+        public const float BoardY = HipY - Thigh - Shin - 0.06f;
+
         /// <summary>How a frozen stickman holds still in some FREEZE styles (typing at a desk, asleep...).</summary>
         public enum FrozenPose { None, Typing, Sleeping, Hero, Phone, Lotus, Crouch }
         public FrozenPose Frozen { get; set; }
@@ -174,6 +192,7 @@ namespace MJArena
             ShowBody(true);
             if (stun == StunKind.Slipped) { SlipPose(); return; }
             if (stun == StunKind.Surfed) { SurfPose(); return; }
+            if (board != BoardPose.None && !Dancing) { BoardPoseNow(); return; }
             if (Frozen != FrozenPose.None && stun != StunKind.Zapped) { FrozenPoseNow(); return; }
 
             float lean = running ? Mathf.Clamp(speed * 0.014f, 0f, 0.2f) : 0f;
@@ -398,6 +417,31 @@ namespace MJArena
                 if (slipProp.childCount > 0) slipProp.GetChild(0).localScale = new Vector3(1.5f * Mathf.Cos(stunAge * 16f), 1.5f, 1f);
                 if (t >= 0.8f) slipProp.localScale = Vector3.one * Mathf.Clamp01(1f - (t - 0.8f) / 0.2f);
             }
+        }
+
+        float boardAge;
+        void BoardPoseNow()
+        {
+            boardAge += Time.deltaTime;
+            float bob = Mathf.Sin(boardAge * 5f) * 0.025f;
+            if (hoverBoard != null) hoverBoard.Prone = board == BoardPose.Prone;
+            StickPose p;
+            if (board == BoardPose.Prone)
+            {
+                // flat on the deck, head forward, hands gripping the nose, legs trailing
+                var hip = new Vector2(-0.38f, BoardY + 0.16f + bob);
+                var neck = new Vector2(0.22f, BoardY + 0.22f + bob);
+                p = StickPose.Make(hip, neck, -1.48f, 0.05f, -1.62f, 0.1f, 0.55f, 0.35f, 0.35f, 0.25f);
+            }
+            else
+            {
+                // a surfer's stance: knees bent, feet apart on the deck, arms out for balance (a little sway)
+                float sway = Mathf.Sin(boardAge * 2.3f) * 0.12f;
+                var hip = new Vector2(0f, HipY - 0.17f + bob);
+                var neck = hip + new Vector2(0.1f, 0.5f);
+                p = StickPose.Make(hip, neck, 0.6f, 0.95f, -0.55f, -0.45f, 1.55f + sway, 0.3f, -1.65f + sway, -0.3f);
+            }
+            ApplyPose(p);
         }
 
         /// <summary>A pose turned around its hips (degrees, positive = backwards) and moved.</summary>
